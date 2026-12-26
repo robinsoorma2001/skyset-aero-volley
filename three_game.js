@@ -43,7 +43,7 @@ scene.fog = new THREE.Fog(0x0a6fc2, 28, 75);
 const camera = new THREE.PerspectiveCamera(58, 16 / 9, .1, 120);
 camera.up.set(0, 1, 0);
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.0));
 renderer.setSize(window.innerWidth, window.innerHeight, false);
 // Soft contact shadows ground the glossy stickmen and keep the camera readable
 // during jumps without paying for a large cascaded shadow system.
