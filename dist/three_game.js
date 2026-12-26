@@ -14,7 +14,7 @@ const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const lerp = (a, b, t) => a + (b - a) * t;
 const v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const keys = Object.create(null), just = Object.create(null);
-const moveForward = new THREE.Vector3(), moveRight = new THREE.Vector3();
+const look = { yaw: 0, pitch: 0, dragging: false };
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0879ce);
 scene.fog = new THREE.Fog(0x0a6fc2, 28, 75);
@@ -95,7 +95,7 @@ function createAvatar(color, accent, name) {
   for (const p of [[-.42, 0, 0], [.42, 0, 0]]) { const foot = new THREE.Mesh(new THREE.SphereGeometry(.16, 12, 9), accentMat); foot.scale.set(1.2, .55, 1.65); foot.userData.side = p[0] < 0 ? 'L' : 'R'; root.add(foot); parts['foot' + foot.userData.side] = foot; }
   const ring = torus(.74, .028, new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: .78 })); ring.rotation.x = -Math.PI / 2; ring.position.y = .03; scene.add(ring);
   const shadow = new THREE.Mesh(new THREE.CircleGeometry(.65, 32), new THREE.MeshBasicMaterial({ color: 0x06296d, transparent: true, opacity: .18, depthWrite: false })); shadow.rotation.x = -Math.PI / 2; shadow.position.y = .018; scene.add(shadow);
-  root.userData = { root, parts, ring, shadow, name, color, accent, vx: 0, vz: 0, vy: 0, y: 0, x: 0, z: 0, energy: 100, action: 'idle', actionTimer: 0, launchT: 0, launchFrom: v(), launchTarget: v(), launchHit: false, launchCooldown: 0 };
+  root.userData = { root, parts, ring, shadow, name, color, accent, vx: 0, vz: 0, vy: 0, y: 0, x: 0, z: 0, facing: 0, energy: 100, action: 'idle', actionTimer: 0, launchT: 0, launchFrom: v(), launchTarget: v(), launchHit: false, launchCooldown: 0 };
   root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); scene.add(root); return root.userData;
 }
 const player = createAvatar(0xffd11c, 0xff7c12, 'you'); player.x = -2.1; player.z = -5.4;
@@ -122,30 +122,35 @@ function tryTouch(type) { if (state.screen !== 'live' || state.touchCooldown > 0
 function launchMate() { if (state.screen !== 'live' || mate.launchCooldown > 0 || mate.launchT > 0) return; mate.launchT = .001; mate.launchFrom.set(mate.x, mate.y, mate.z); mate.launchTarget.set(clamp(ballGroup.position.x, -8, 8), 0, -1.0); mate.launchHit = false; mate.launchCooldown = 2.6; mate.action = 'launch'; mate.actionTimer = 1.1; ragdollImpulse(mate, { x: mate.vx * .12, y: 7.5, z: -1.2 }, .8); showCallout('TWIN BOOST', 'launch your teammate sky-high', '#ffffff'); setMessage('teammate launch · aim for the spike'); }
 function updateMate(dt) { if (mate.launchT > 0) { mate.launchT += dt / 1.15; const p = clamp(mate.launchT, 0, 1); mate.x = lerp(mate.launchFrom.x, mate.launchTarget.x, p); mate.z = lerp(mate.launchFrom.z, mate.launchTarget.z, p); mate.y = Math.sin(p * Math.PI) * 5.1; mate.vx = (mate.x - mate.launchFrom.x) / 1.15; mate.vz = (mate.z - mate.launchFrom.z) / 1.15; if (!mate.launchHit && p > .48) { mate.launchHit = true; ballGroup.position.set(mate.x, Math.max(ballGroup.position.y, mate.y + .25), mate.z + .18); sendBall('mate', 'spike'); } if (p >= 1) { mate.launchT = 0; mate.y = 0; mate.vx = mate.vz = 0; mate.action = 'idle'; } } else { mate.x = lerp(mate.x, player.x + 2.35, dt * 3.5); mate.z = lerp(mate.z, -5.55, dt * 3.5); mate.y = 0; mate.vx = (player.x + 2.35 - mate.x) * 3.5; mate.vz = (-5.55 - mate.z) * 3.5; mate.launchCooldown = Math.max(0, mate.launchCooldown - dt); } }
 function updateAvatar(a, dt, input = false) {
-  const ax = input ? ((keys.d ? 1 : 0) - (keys.a ? 1 : 0)) : 0;
-  const az = input ? ((keys.w ? 1 : 0) - (keys.s ? 1 : 0)) : 0;
+  let ax = 0, az = 0;
   if (input) {
-    // Convert keyboard input from the camera's view instead of raw world axes.
-    // This keeps W forward and D right even while the camera tracks the ball.
-    camera.getWorldDirection(moveForward);
-    moveForward.y = 0;
-    if (moveForward.lengthSq() < .001) moveForward.set(0, 0, 1);
-    else moveForward.normalize();
-    // Three.js camera-forward uses the opposite horizontal handedness for
-    // screen-right, so negate this basis to keep D on the right and A left.
-    moveRight.set(-moveForward.z, 0, moveForward.x).normalize();
-    const moveX = moveRight.x * ax + moveForward.x * az;
-    const moveZ = moveRight.z * ax + moveForward.z * az;
-    const dash = just.shift && a.energy > 22;
+    // The court has a stable orientation. Keep movement in that coordinate
+    // space so the follow camera cannot feed a changing direction back into
+    // the controls.
+    ax = (keys.d ? 1 : 0) - (keys.a ? 1 : 0);
+    az = (keys.w ? 1 : 0) - (keys.s ? 1 : 0);
+    const inputLength = Math.hypot(ax, az);
+    if (inputLength > 1) { ax /= inputLength; az /= inputLength; }
+    const dash = just.shift && inputLength > 0 && a.energy > 22;
     const speed = dash ? 12.5 : 6.8;
-    a.vx = lerp(a.vx, moveX * speed, Math.min(1, dt * 12));
-    a.vz = lerp(a.vz, moveZ * speed, Math.min(1, dt * 12));
-    if (dash && (ax || az)) { a.energy -= 22; burst(v(a.x, .7 + a.y, a.z), 0xffffff, 8); }
+    const response = inputLength > 0 ? 20 : 14;
+    a.vx = lerp(a.vx, ax * speed, Math.min(1, dt * response));
+    a.vz = lerp(a.vz, az * speed, Math.min(1, dt * response));
+    if (dash) { a.energy -= 22; burst(v(a.x, .7 + a.y, a.z), 0xffffff, 8); }
     if ((just[' '] || just.space) && a.y <= .02) { a.vy = 13.1; ragdollImpulse(a, { x: a.vx * .08, y: 1.8, z: a.vz * .08 }, .34); a.action = 'jump'; a.actionTimer = .55; burst(v(a.x, .15, a.z), 0x9cffff, 7); }
-  } else { a.vx = lerp(a.vx, 0, Math.min(1, dt * 5)); a.vz = lerp(a.vz, 0, Math.min(1, dt * 5)); }
+  } else {
+    a.vx = lerp(a.vx, 0, Math.min(1, dt * 9));
+    a.vz = lerp(a.vz, 0, Math.min(1, dt * 9));
+  }
   if (a !== mate || a.launchT <= 0) { a.x += a.vx * dt; a.z += a.vz * dt; }
   a.vy -= 20 * dt; a.y += a.vy * dt; if (a.y < 0) { a.y = 0; a.vy = 0; }
-  const bounds = a === cpu || a === cpuMate ? [0.75, 8.25] : [-8.25, -.75]; a.x = clamp(a.x, -12.1, 12.1); a.z = clamp(a.z, bounds[0], bounds[1]); a.energy = clamp(a.energy + dt * 18, 0, 100); a.actionTimer = Math.max(0, a.actionTimer - dt); if (a.actionTimer === 0 && a.action !== 'idle' && a.action !== 'launch') a.action = 'idle'; a.launchCooldown = Math.max(0, a.launchCooldown - dt); }
+  const bounds = a === cpu || a === cpuMate ? [0.75, 8.25] : [-8.25, -.75];
+  const previousX = a.x, previousZ = a.z;
+  a.x = clamp(a.x, -12.1, 12.1); a.z = clamp(a.z, bounds[0], bounds[1]);
+  if (a.x !== previousX) a.vx = 0;
+  if (a.z !== previousZ) a.vz = 0;
+  if (input && Math.hypot(a.vx, a.vz) > .15) a.facing = Math.atan2(a.vx, a.vz);
+  a.energy = clamp(a.energy + dt * 18, 0, 100); a.actionTimer = Math.max(0, a.actionTimer - dt); if (a.actionTimer === 0 && a.action !== 'idle' && a.action !== 'launch') a.action = 'idle'; a.launchCooldown = Math.max(0, a.launchCooldown - dt); }
 function updateCpu(dt) { if (state.mode === 'local') { const ax = (keys.arrowright ? 1 : 0) - (keys.arrowleft ? 1 : 0); const az = (keys.arrowdown ? 1 : 0) - (keys.arrowup ? 1 : 0); cpu.vx = lerp(cpu.vx, ax * 6.2, dt * 10); cpu.vz = lerp(cpu.vz, az * 6.2, dt * 10); if (just.enter && cpu.y < .03) cpu.vy = 10; } else { const target = clamp(ballGroup.position.x + (ballGroup.position.z > 0 ? 0 : -1), -10.7, 10.7); cpu.vx = lerp(cpu.vx, (target - cpu.x) * 2.4, dt * 4); cpu.vz = lerp(cpu.vz, (5.0 - cpu.z) * 2.4, dt * 4); if (ballGroup.position.y > 3.3 && Math.abs(ballGroup.position.x - cpu.x) < 1.5 && cpu.y < .03) cpu.vy = 9.2; } }
 function updateBall(dt) { if (state.screen !== 'live') return; state.roundTime += dt; state.grace = Math.max(0, state.grace - dt); state.touchCooldown = Math.max(0, state.touchCooldown - dt); ballState.netLock = Math.max(0, ballState.netLock - dt); ballState.vy -= 17.5 * dt; ballGroup.position.x += ballState.vx * dt; ballGroup.position.y += ballState.vy * dt; ballGroup.position.z += ballState.vz * dt; ballGroup.rotation.x += dt * 4.4; ballGroup.rotation.z += dt * 3.5; if (ballGroup.position.x < -13 || ballGroup.position.x > 13) { ballGroup.position.x = clamp(ballGroup.position.x, -13, 13); ballState.vx *= -.8; }
   if (ballGroup.position.z < -8.7 || ballGroup.position.z > 8.7) { ballGroup.position.z = clamp(ballGroup.position.z, -8.7, 8.7); ballState.vz *= -.82; }
@@ -160,21 +165,20 @@ function poseAvatar(a, t) { const root = a.root; root.position.set(a.x, a.y, a.z
   const elbowL = shoulderL.clone().lerp(handL, .52).add(v(0, set ? .13 : receive ? -.12 : -.04, -.08)), elbowR = shoulderR.clone().lerp(handR, .52).add(v(0, set ? .13 : receive ? -.12 : -.04, -.08));
   const footL = v(-.38, airborne ? .18 : .08, airborne ? .18 : -.06 + swing), footR = v(.38, airborne ? .18 : .08, airborne ? -.18 : .06 - swing); const kneeL = hipL.clone().lerp(footL, .52).add(v(0, .04, .08)), kneeR = hipR.clone().lerp(footR, .52).add(v(0, .04, .08));
   placeLimb(p.upperL, shoulderL, elbowL); placeLimb(p.lowerL, elbowL, handL); placeLimb(p.upperR, shoulderR, elbowR); placeLimb(p.lowerR, elbowR, handR); placeLimb(p.thighL, hipL, kneeL); placeLimb(p.shinL, kneeL, footL); placeLimb(p.thighR, hipR, kneeR); placeLimb(p.shinR, kneeR, footR); p.handL.position.copy(handL); p.handR.position.copy(handR); p.footL.position.copy(footL); p.footR.position.copy(footR);
-  const yaw = Math.atan2(a.vx, 1.0); root.rotation.y = THREE.MathUtils.lerp(root.rotation.y, yaw, .14); root.rotation.z = THREE.MathUtils.lerp(root.rotation.z, clamp(a.vx * .025, -.18, .18), .12); a.ring.position.set(a.x, .035, a.z); a.ring.scale.setScalar(1 + (action === 'launch' ? .2 : 0) + Math.sin(t * 7) * .025); a.ring.material.opacity = a === player ? .8 : .32; a.shadow.position.set(a.x, .022, a.z); a.shadow.scale.set(1 + a.y * .08, 1 / (1 + a.y * .08), 1); syncRagdollPose(a); applyRagdollVisuals(a); }
+  const yaw = a.facing ?? 0; root.rotation.y = THREE.MathUtils.lerp(root.rotation.y, yaw, .14); root.rotation.z = THREE.MathUtils.lerp(root.rotation.z, clamp(a.vx * .025, -.18, .18), .12); a.ring.position.set(a.x, .035, a.z); a.ring.scale.setScalar(1 + (action === 'launch' ? .2 : 0) + Math.sin(t * 7) * .025); a.ring.material.opacity = a === player ? .8 : .32; a.shadow.position.set(a.x, .022, a.z); a.shadow.scale.set(1 + a.y * .08, 1 / (1 + a.y * .08), 1); syncRagdollPose(a); applyRagdollVisuals(a); }
 function updateCamera(dt) {
-  // Keep the third-person view level. The previous implementation changed
-  // camera.rotation.z after lookAt, which made the view roll diagonally as
-  // soon as the player moved.
+  // The camera stays attached to the player, while mouse look changes its
+  // orbit independently from the court-space movement controls.
+  const cp = Math.cos(look.pitch), sp = Math.sin(look.pitch);
+  const forwardX = Math.sin(look.yaw) * cp;
+  const forwardY = sp;
+  const forwardZ = Math.cos(look.yaw) * cp;
   const focus = v(
-    lerp(player.x, ballGroup.position.x, .14),
-    2.02 + clamp(ballGroup.position.y * .10, 0, .52),
-    lerp(player.z + 2.5, ballGroup.position.z, .14),
+    lerp(player.x + forwardX * 4.2, ballGroup.position.x, .14),
+    2.02 + forwardY * 2.2 + clamp(ballGroup.position.y * .10, 0, .52),
+    lerp(player.z + forwardZ * 4.2, ballGroup.position.z, .14),
   );
-  const desired = v(
-    player.x + .22 + player.vx * .035,
-    2.32 + clamp(ballGroup.position.y * .045, 0, .32),
-    player.z - 5.35 + player.vz * .035,
-  );
+  const desired = v(player.x + .22 - forwardX * 5.35, 2.32, player.z - forwardZ * 5.35);
   camera.position.lerp(desired, Math.min(1, dt * 7));
   camera.lookAt(focus);
   const fov = 62 + clamp(ballGroup.position.y * .24, 0, 4) + (player.action === 'spike' ? 2.2 : 0);
@@ -187,8 +191,14 @@ function update(dt, t) { updateBallTrail(); if (state.screen === 'live') { updat
 function loop(now) { const dt = Math.min(.034, (now - (loop.last || now)) / 1000 || .016); loop.last = now; update(dt, now / 1000); renderer.render(scene, camera); requestAnimationFrame(loop); }
 function resize() { const w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 window.addEventListener('resize', resize);
-window.addEventListener('keydown', e => { const k = e.key.toLowerCase(); keys[k] = true; if (!just[k]) just[k] = true; if ([' ', 'space', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault(); if (k === 'r') resetGame(); if (k === 'z') tryTouch('receive'); if (k === 'x') tryTouch('set'); if (k === 'c') tryTouch('spike'); if (k === 'v') launchMate(); });
-window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+const keyboardKey = e => ({ KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd', ShiftLeft: 'shift', ShiftRight: 'shift', Space: ' ', ArrowUp: 'arrowup', ArrowDown: 'arrowdown', ArrowLeft: 'arrowleft', ArrowRight: 'arrowright' }[e.code] || e.key.toLowerCase());
+window.addEventListener('keydown', e => { const k = keyboardKey(e); keys[k] = true; if (!just[k]) just[k] = true; if ([' ', 'space', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault(); if (k === 'r') resetGame(); if (k === 'z') tryTouch('receive'); if (k === 'x') tryTouch('set'); if (k === 'c') tryTouch('spike'); if (k === 'v') launchMate(); });
+window.addEventListener('keyup', e => { keys[keyboardKey(e)] = false; });
+window.addEventListener('blur', () => { Object.keys(keys).forEach(k => delete keys[k]); Object.keys(just).forEach(k => delete just[k]); look.dragging = false; });
+function updateMouseLook(dx, dy) { look.yaw = clamp(look.yaw + dx * .0024, -2.5, 2.5); look.pitch = clamp(look.pitch - dy * .0018, -.5, .4); }
+canvas.addEventListener('pointerdown', e => { if (e.button !== 0) return; look.dragging = true; try { canvas.setPointerCapture?.(e.pointerId); } catch {} try { canvas.requestPointerLock?.(); } catch {} });
+canvas.addEventListener('pointermove', e => { if (document.pointerLockElement === canvas || look.dragging) updateMouseLook(e.movementX || 0, e.movementY || 0); });
+window.addEventListener('pointerup', e => { if (e.button === 0) { look.dragging = false; try { canvas.releasePointerCapture?.(e.pointerId); } catch {} } });
 document.querySelectorAll('.mode').forEach(b => b.addEventListener('click', () => { state.mode = b.dataset.mode; document.querySelectorAll('.mode').forEach(x => x.classList.toggle('active', x === b)); }));
 document.getElementById('start-btn').addEventListener('click', resetGame); document.getElementById('again-btn').addEventListener('click', resetGame);
 resetRound(); poseAvatar(player, 0); poseAvatar(mate, 0); poseAvatar(cpu, 0); poseAvatar(cpuMate, 0); updateHud(); resize(); loop(performance.now());
