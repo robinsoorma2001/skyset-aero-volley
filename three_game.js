@@ -81,6 +81,7 @@ floorMat.envMapIntensity = .16; floorMat.specularIntensity = .42; floorMat.rough
 const frameMat = mat(0x052e87, { roughness: .18, metalness: .45, clearcoat: .86 });
 const glassMat = mat(0x28c6f1, { roughness: .05, transparent: true, opacity: .07, side: THREE.DoubleSide });
 const whiteMat = mat(0xe9ffff, { roughness: .16, clearcoat: 1 });
+const courtLineMat = mat(0xe9ffff, { roughness: .18, clearcoat: .8 });
 const cyanMat = new THREE.MeshBasicMaterial({ color: 0x9cffff, transparent: true, opacity: .84 });
 const glowMat = new THREE.MeshBasicMaterial({ color: 0xa8ffff, transparent: true, opacity: .18, side: THREE.DoubleSide });
 
@@ -443,8 +444,8 @@ function applyRagdollVisuals(a) {
 
 // Frutiger Aero training hall, with an open sky and saturated glass architecture.
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(36, 30), floorMat); floor.rotation.x = -Math.PI / 2; floor.position.y = -.03; floor.receiveShadow = true; scene.add(floor);
-box([36, .08, .09], [0, .03, -14.5], whiteMat); box([36, .08, .09], [0, .03, 14.5], whiteMat); box([.09, .08, 29], [-17.5, .03, 0], whiteMat); box([.09, .08, 29], [17.5, .03, 0], whiteMat);
-box([20, .045, .075], [0, .04, -7.2], whiteMat); box([20, .045, .075], [0, .04, 7.2], whiteMat); box([.075, .045, 14.4], [-10, .04, 0], whiteMat); box([.075, .045, 14.4], [10, .04, 0], whiteMat); box([20, .045, .05], [0, .04, 0], new THREE.MeshBasicMaterial({ color: 0x99ffff, transparent: true, opacity: .52 }));
+box([36, .08, .09], [0, .03, -14.5], courtLineMat); box([36, .08, .09], [0, .03, 14.5], courtLineMat); box([.09, .08, 29], [-17.5, .03, 0], courtLineMat); box([.09, .08, 29], [17.5, .03, 0], courtLineMat);
+box([20, .045, .075], [0, .04, -7.2], courtLineMat); box([20, .045, .075], [0, .04, 7.2], courtLineMat); box([.075, .045, 14.4], [-10, .04, 0], courtLineMat); box([.075, .045, 14.4], [10, .04, 0], courtLineMat); box([20, .045, .05], [0, .04, 0], new THREE.MeshBasicMaterial({ color: 0x99ffff, transparent: true, opacity: .52 }));
 // Blue glass walls and roof framing.
 box([36, 12, .08], [0, 6, 14.5], glassMat); box([36, 12, .08], [0, 6, -14.5], glassMat); box([.08, 12, 29], [-17.5, 6, 0], glassMat); box([.08, 12, 29], [17.5, 6, 0], glassMat);
 const roofDeck = box([36, .10, 29], [0, 11.82, 0], new THREE.MeshBasicMaterial({ color: 0x05246d }));
@@ -570,6 +571,7 @@ function applyMap(mapId = 'atrium') {
   const cfg = MAPS[mapId] || MAPS.atrium;
   state.map = mapId in MAPS ? mapId : 'atrium';
   floorMat.color.setHex(0xffffff); frameMat.color.setHex(cfg.frame); glassMat.color.setHex(cfg.glass);
+  courtLineMat.color.setHex(state.map === 'pool' || state.map === 'arcade' ? 0x06215d : 0xe9ffff);
   scene.background.setHex(cfg.bg); scene.fog.color.setHex(cfg.bg);
   redrawSky(state.map); redrawFloor(state.map);
   sky.material.color.setHex(state.map === 'arcade' ? 0xffe6bc : state.map === 'skyrail' ? 0xd7f2ff : 0xffffff);
@@ -861,6 +863,8 @@ const bandB = torus(.255, .016, new THREE.MeshBasicMaterial({ color: 0xffcc1f, t
 const ballGlow = new THREE.Mesh(new THREE.SphereGeometry(.33, 16, 10), new THREE.MeshBasicMaterial({ color: 0xdfffff, transparent: true, opacity: .12, side: THREE.DoubleSide, depthWrite: false })); ballGroup.add(ballGlow);
 scene.add(ballGroup);
 const ballRing = torus(.46, .024, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .62 })); ballRing.rotation.x = -Math.PI / 2; scene.add(ballRing);
+// Navy backing keeps the landing ring readable on pale courts.
+const ballRingBack = torus(.46, .06, new THREE.MeshBasicMaterial({ color: 0x06215d, transparent: true, opacity: .8, depthWrite: false })); ballRingBack.position.z = -.012; ballRing.add(ballRingBack);
 const trailColors = [0xfff078, 0xff6fba, 0x8c7cff, 0x61e9ff, 0xc4ffff, 0xffffff];
 const ballTrail = trailColors.map((color, i) => {
   const m = new THREE.Mesh(new THREE.SphereGeometry(.085 - i * .009, 8, 6), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .42 - i * .05, depthWrite: false }));
@@ -905,7 +909,7 @@ function updateBallTrail() {
   trailRibbonGeometry.attributes.color.needsUpdate = true;
 }
 
-const state = { screen: 'menu', mode: 'cpu', map: 'atrium', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', cpuCooldown: .6, cpuSetUp: 0, mateComboReady: 0, mateSetSpot: null, touchCooldown: 0, lastTouch: 'cpu', playerTouched: false, userActed: false, cpuSaveAttemptRally: -1, bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 1 };
+const state = { screen: 'menu', mode: 'cpu', map: 'atrium', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', cpuCooldown: .6, cpuSetUp: 0, mateComboReady: 0, mateSetSpot: null, touchCooldown: 0, lastTouch: 'cpu', playerTouched: false, userActed: false, cpuSaveAttemptRally: -1, bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 2 };
 const MAPS = {
   atrium: { title: 'SUN DECK', detail: 'open sky · balanced flight', gravity: 17.5, wind: 0, jumpMult: 1, accelMult: 1, brakeMult: 1, wallTimer: .9, netUpdraft: 0, styleBonus: 0, floor: 0x075ac4, frame: 0x052e87, glass: 0x28c6f1, bg: 0x0879ce, accent: 0xffe238 },
   pool: { title: 'BLISS MEADOW', detail: 'emerald waterlight · slow loft · ripple lanes', gravity: 15.8, wind: .16, jumpMult: 1, accelMult: .86, brakeMult: .78, wallTimer: .9, netUpdraft: 2.4, styleBonus: 2, floor: 0x056fba, frame: 0x06438d, glass: 0x3be7f0, bg: 0x13b7d3, accent: 0x8efaff },
@@ -992,6 +996,27 @@ function solveBallisticVelocity(fromPos, targetPos, baseTime, minNetClearY = 0, 
   };
 }
 
+// Fly the solved shot with the live ball's own forces (wind, look curve,
+// topspin, updraft): drives land on their target, lofted balls stay in court.
+function landOnTarget(shot, from, target, topspin, driven) {
+  for (let pass = 0; pass < 3; pass++) {
+    let { x, y, z } = from, { vx, vy, vz } = shot, t = 0;
+    let curve = driven ? clamp(aimState.dir.x * 3.2, -3.8, 3.8) : 0, spin = topspin;
+    const step = 1 / 60;
+    while (y > .27 && t < 2.5) {
+      vx += (curve + (ballState.wind || 0)) * step; vy -= (spin + mapGravity()) * step;
+      curve = approach(curve, 0, step * 2.25); spin = approach(spin, 0, step * 2.0);
+      if (activeMap().netUpdraft && Math.abs(z) < 1.8 && y > 2.2) vy += activeMap().netUpdraft * step;
+      x += vx * step; y += vy * step; z += vz * step; t += step;
+    }
+    if (t < .1) return;
+    // Lofted touches keep their arc and are only pulled back inside the lines.
+    const goalX = driven ? target.x : clamp(x, -9.4, 9.4);
+    const goalZ = driven ? target.z : Math.min(z, 6.8);
+    shot.vx += (goalX - x) / t; shot.vz += (goalZ - z) / t;
+  }
+}
+
 function computePlayerShotFromLookRay(type, fromPos, pace = 1) {
   const { origin, dir } = computeLookRay(v(), v());
   const flatLen = Math.hypot(dir.x, dir.z);
@@ -1069,11 +1094,11 @@ function computePlayerShotFromLookRay(type, fromPos, pace = 1) {
   // goes to the setter, anything else stays clearly on the side it was aimed.
   if (type !== 'spike' && Math.abs(target.z) < 1.1) target.z = type === 'receive' && state.lastTouch === 'cpu' ? -1.1 : target.z >= 0 ? 1.1 : -1.1;
 
-  // A receive aimed into your own half is a setter call by default. The look
+  // A level or downward look is a setter call by default. The look
   // ray still controls lateral intent and an explicit look over the tape still
   // sends the ball across, but the cooperative rhythm no longer asks the
   // player to stare at the floor just to find their teammate.
-  if (type === 'receive' && target.z < -.4 && state.lastTouch === 'cpu' && mate && !mate.ragdoll?.active) {
+  if (type === 'receive' && (target.z < -.4 || pitch < .16) && state.lastTouch === 'cpu' && mate && !mate.ragdoll?.active) {
     const setterX = clamp(lerp(mate.x, player.x, .18) + fx * .45, -8.6, 8.6);
     target = v(setterX, 1.72, -1.65);
     flightTime = clamp(.92 + Math.hypot(target.x - fromPos.x, target.z - fromPos.z) * .035, .92, 1.22);
@@ -1084,6 +1109,8 @@ function computePlayerShotFromLookRay(type, fromPos, pace = 1) {
   // compensation flag so their support arcs remain readable and consistent.
   const compensateForWind = type === 'receive' && target.z < -.35;
   const solved = solveBallisticVelocity(fromPos, target, flightTime / pace, minNetClearY, compensateForWind, type === 'spike' ? 2.7 : type === 'setterDump' ? 1.6 : 0);
+  const drive = type === 'spike' || type === 'setterDump';
+  if (target.z > .4) landOnTarget(solved, fromPos, target, type === 'spike' ? 2.7 : drive ? 1.6 : 0, drive);
   aimState.lastTouchType = type;
   aimState.lastTarget.copy(target);
   return { ...solved, target };
@@ -1256,7 +1283,7 @@ window.__aeroDebug = () => {
 };
 
 function resetRound() {
-  state.roundTime = 0; state.roundRally = 0; state.grace = 7.0; state.cpuCooldown = .8; state.touchCooldown = .4; state.lastTouch = 'cpu'; state.playerTouched = false; state.userActed = false; state.cpuSaveAttemptRally = -1;
+  state.roundTime = 0; state.roundRally = 0; state.grace = 7.0; state.cpuCooldown = .8; state.touchCooldown = .4; state.lastTouch = 'cpu'; state.playerTouched = false; state.userActed = false; state.engaged = false; state.cpuSaveAttemptRally = -1;
   state.hitstop = 0; state.slowMo = 0; state.cpuSetUp = 0; state.mateComboReady = 0; state.mateSetSpot = null; frame.classList.remove('slowmo'); ballState.bounces = 0; ballState.netLock = 0; ballState.curveX = 0; ballState.topspin = 0; ballState.wind = activeMap().wind * (Math.random() < .5 ? -1 : 1);
   for (const avatar of [player, mate, cpu, cpuMate]) { avatar.vy = 0; avatar.action = 'idle'; avatar.actionTimer = 0; avatar.wallRun = false; avatar.wallSide = 0; }
   ballGroup.position.set(clamp(player.x * .2, -2.5, 2.5), 3.25, -1.15);
@@ -1303,7 +1330,7 @@ function sendBall(from, type = 'receive', opts = {}) {
     ballState.vy = shot.vy;
     ballState.vz = shot.vz;
     if (type === 'receive' && shot.target.z < -.35) {
-      state.mateComboReady = shot.flightTime + .35;
+      state.mateComboReady = shot.flightTime + .8;
       state.mateSetSpot = { x: shot.target.x, z: shot.target.z };
       mate.assistCooldown = 0;
     }
@@ -1585,7 +1612,7 @@ function updateMate(dt) {
     // The teammate is cooperative after the player has made a readable play.
     // It must never steal the opening serve and turn an untouched fresh run
     // into an unavoidable CPU loss.
-    const assisting = state.userActed && (ballIncoming || playerCalledSet) && mate.assistCooldown <= 0 && state.touchCooldown <= 0 && mateDistance < 8.5 && playerDistance > 2.2;
+    const assisting = state.userActed && (ballIncoming || playerCalledSet) && mate.assistCooldown <= 0 && state.touchCooldown <= 0 && mateDistance < 8.5 && (playerDistance > 2.2 || playerCalledSet);
     const setterCall = playerCalledSet && state.lastTouch === 'you' && state.mateSetSpot;
     const desiredX = setterCall ? clamp(state.mateSetSpot.x, -8.6, 8.6) : assisting ? clamp(landing.x, -9.2, 9.2) : clamp(player.x + 2.35, -10.5, 10.5);
     const desiredZ = setterCall ? clamp(state.mateSetSpot.z, -6.9, -1.2) : assisting ? clamp(landing.z, -7.4, -1.2) : -5.55;
@@ -1643,9 +1670,9 @@ function updateAvatar(a, dt, input = false) {
     const az = (keys.w ? 1 : 0) - (keys.s ? 1 : 0);
     inputLength = Math.hypot(ax, az);
     // A fresh run stays in a readable serve loop until the player actually
-    // engages. Moving, dashing, diving, tricking, or calling a touch is a
-    // deliberate opt-in to normal point scoring.
-    if (a === player && (inputLength > 0 || just.shift || just.f || just.q || just.v || inputBuffer.z !== undefined || inputBuffer.x !== undefined || inputBuffer.c !== undefined)) state.userActed = true;
+    // engages. Engaging starts the seven second serve clock; the teammate and
+    // normal scoring still wait for the player's first touch or boost.
+    if (a === player && (inputLength > 0 || just.shift || just.f || just.q || just.v || inputBuffer.z !== undefined || inputBuffer.x !== undefined || inputBuffer.c !== undefined) && !state.engaged) { state.engaged = true; state.grace = 7.0; }
     const n = inputLength > 0 ? 1 / inputLength : 0;
     const basis = getLookBasis(look.yaw, 0);
     wishX = (basis.right.x * ax + basis.flatForward.x * az) * n;
@@ -1819,9 +1846,9 @@ function updateCpu(dt) {
 
 function cpuTier() {
   const tiers = [
-    { name: 'rookie', speed: 4.2, anticipation: .30, reach: 1.48, jump: 8.0, save: .34 },
-    { name: 'pro', speed: 5.2, anticipation: .58, reach: 1.72, jump: 9.0, save: .50 },
-    { name: 'aero', speed: 6.2, anticipation: .82, reach: 1.96, jump: 10.0, save: .66 }
+    { name: 'rookie', speed: 5.0, anticipation: .30, reach: 1.70, jump: 8.0, save: .62 },
+    { name: 'pro', speed: 6.0, anticipation: .58, reach: 1.85, jump: 9.0, save: .74 },
+    { name: 'aero', speed: 7.0, anticipation: .82, reach: 2.05, jump: 10.0, save: .86 }
   ];
   return tiers[clamp(Math.round(state.cpuDifficulty) - 1, 0, tiers.length - 1)];
 }
@@ -1935,7 +1962,9 @@ function updateBall(dt) {
       if (contact < reach) break;
     }
     const canAttempt = state.cpuSaveAttemptRally !== state.roundRally;
-    const saveChance = defender ? clamp(tier.save + clamp(1 - bestContact / Math.max(bestReach, .01), 0, 1) * .24, .35, .97) : 0;
+    // Fast balls are harder to dig, so a set-up spike beats a floated receive.
+    const heat = clamp((Math.hypot(ballState.vx, ballState.vy, ballState.vz) - 12) / 8, 0, 1) * .55;
+    const saveChance = defender ? clamp(tier.save - heat + clamp(1 - bestContact / Math.max(bestReach, .01), 0, 1) * .24, .12, .97) : 0;
     if (defender && bestContact < bestReach && canAttempt && (state.cpuSaveAttemptRally = state.roundRally, Math.random() < saveChance)) {
       const action = ballGroup.position.y > 2.75 ? 'set' : 'receive';
       defender.action = action; defender.actionDuration = .4; defender.actionTimer = .4;
@@ -1962,7 +1991,7 @@ function updateBall(dt) {
       // impulse hands off to the Rapier ragdoll instead of teleporting a save.
       state.cpuSaveAttemptRally = state.roundRally;
       const lungeReach = bestReach + .62;
-      const lungeSuccess = bestContact < lungeReach && Math.random() < clamp(tier.save * .58 + (lungeReach - bestContact) * .12, .18, .62);
+      const lungeSuccess = bestContact < lungeReach && Math.random() < clamp((tier.save - heat) * .58 + (lungeReach - bestContact) * .12, .08, .62);
       defender.action = 'dive'; defender.actionDuration = .42; defender.actionTimer = .42;
       defender.vx = clamp((ballGroup.position.x - defender.x) * 3.4, -8.5, 8.5);
       defender.vz = clamp((ballGroup.position.z - defender.z) * 3.4, -8.5, 8.5);
@@ -1997,9 +2026,11 @@ function updateBall(dt) {
     // turn an idle launch into an unavoidable match loss.
     if (!state.userActed) {
       // Never end a fresh run while the player is still reading the court.
-      // Once they move or touch the ball, the normal scoring state machine is
-      // armed and missed contacts become fair points.
-      if (state.grace <= 0) state.grace = 7.0;
+      // Once they engage, an untouched serve costs the point when the clock ends.
+      if (state.grace <= 0) {
+        if (state.engaged) { finishPoint('cpu', 'serve missed · move under it'); return; }
+        state.grace = 7.0;
+      }
       ballState.bounces = 0; ballState.netLock = 0;
       ballGroup.position.set(clamp(player.x * .2, -2.5, 2.5), 3.25, -1.15);
       ballState.vx = (Math.random() - .5) * .9; ballState.vy = 4.2; ballState.vz = -2.8;
