@@ -435,7 +435,7 @@ box([36, .08, .09], [0, .03, -14.5], whiteMat); box([36, .08, .09], [0, .03, 14.
 box([20, .045, .075], [0, .04, -7.2], whiteMat); box([20, .045, .075], [0, .04, 7.2], whiteMat); box([.075, .045, 14.4], [-10, .04, 0], whiteMat); box([.075, .045, 14.4], [10, .04, 0], whiteMat); box([20, .045, .05], [0, .04, 0], new THREE.MeshBasicMaterial({ color: 0x99ffff, transparent: true, opacity: .52 }));
 // Blue glass walls and roof framing.
 box([36, 12, .08], [0, 6, 14.5], glassMat); box([36, 12, .08], [0, 6, -14.5], glassMat); box([.08, 12, 29], [-17.5, 6, 0], glassMat); box([.08, 12, 29], [17.5, 6, 0], glassMat);
-box([36, .10, 29], [0, 11.82, 0], new THREE.MeshBasicMaterial({ color: 0x05246d }));
+const roofDeck = box([36, .10, 29], [0, 11.82, 0], new THREE.MeshBasicMaterial({ color: 0x05246d }));
 // Inner court glass apron keeps the parkour lane visually attached to the playable walls.
 for (const side of [-1, 1]) { box([.045, 9.2, 21.5], [side * 12.65, 4.6, 0], glassMat); }
 for (const x of [-16, -12, -8, -4, 0, 4, 8, 12, 16]) { box([.12, 12, .14], [x, 6, 14.35], frameMat); box([.12, 12, .14], [x, 6, -14.35], frameMat); }
@@ -453,9 +453,10 @@ skyCtx.fillStyle = 'rgba(255,255,255,.58)';
 for (const cloud of [[110,86,90,28],[280,62,76,22],[505,102,120,30],[690,70,62,20]]) { skyCtx.beginPath(); skyCtx.ellipse(cloud[0], cloud[1], cloud[2], cloud[3], 0, 0, Math.PI * 2); skyCtx.fill(); }
 skyCtx.fillStyle = '#4cc56b'; skyCtx.beginPath(); skyCtx.moveTo(0, 260); for (let x = 0; x <= skyCanvas.width; x += 32) skyCtx.quadraticCurveTo(x + 16, 218 + Math.sin(x * .018) * 16, x + 32, 260); skyCtx.lineTo(skyCanvas.width, skyCanvas.height); skyCtx.lineTo(0, skyCanvas.height); skyCtx.closePath(); skyCtx.fill();
 const skyTexture = new THREE.CanvasTexture(skyCanvas); skyTexture.colorSpace = THREE.SRGBColorSpace;
-const sky = new THREE.Mesh(new THREE.PlaneGeometry(34, 12), new THREE.MeshBasicMaterial({ map: skyTexture, transparent: true, opacity: .96 })); sky.position.set(0, 5.4, 14.4); scene.add(sky);
+const sky = new THREE.Mesh(new THREE.PlaneGeometry(34, 12), new THREE.MeshBasicMaterial({ map: skyTexture, transparent: true, opacity: .96, side: THREE.DoubleSide })); sky.position.set(0, 5.4, 14.4); scene.add(sky);
 const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .68 });
-for (const [x, y, s] of [[-12, 6.3, 1.3], [-5, 4.8, .8], [4, 6.2, 1.4], [12, 5.2, .9]]) { const c = new THREE.Group(); c.position.set(x, y, 14.33); for (let i = 0; i < 4; i++) { const q = new THREE.Mesh(new THREE.SphereGeometry(s * (.6 + i * .12), 12, 8), cloudMat); q.position.set((i - 1.5) * s * .7, Math.sin(i) * .13, 0); c.add(q); } scene.add(c); }
+const cloudGroups = [];
+for (const [x, y, s] of [[-12, 6.3, 1.3], [-5, 4.8, .8], [4, 6.2, 1.4], [12, 5.2, .9]]) { const c = new THREE.Group(); c.position.set(x, y, 14.33); for (let i = 0; i < 4; i++) { const q = new THREE.Mesh(new THREE.SphereGeometry(s * (.6 + i * .12), 12, 8), cloudMat); q.position.set((i - 1.5) * s * .7, Math.sin(i) * .13, 0); c.add(q); } scene.add(c); cloudGroups.push(c); }
 const hill = new THREE.Mesh(new THREE.SphereGeometry(12, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x43b74a })); hill.scale.set(1, .14, .25); hill.position.set(0, .05, 14.28); scene.add(hill);
 const aeroBubbles = [];
 const bubbleMat = new THREE.MeshPhysicalMaterial({ color: 0x9cfaff, transparent: true, opacity: .24, roughness: .05, metalness: .05, clearcoat: 1, depthWrite: false });
@@ -502,6 +503,14 @@ function applyMap(mapId = 'atrium') {
   floorMat.color.setHex(cfg.floor); frameMat.color.setHex(cfg.frame); glassMat.color.setHex(cfg.glass);
   scene.background.setHex(cfg.bg); scene.fog.color.setHex(cfg.bg);
   sky.material.color.setHex(cfg.bg); hill.material.color.setHex(state.map === 'pool' ? 0x3bd8a1 : state.map === 'arcade' ? 0x7f54c8 : 0x4cc56b);
+  // The courts keep the same readable footprint, but each one has a distinct
+  // amount of architecture in the frame. Tideglass opens the roof to the sky,
+  // while Arcade 2004 suppresses the soft garden dressing for a harder neon
+  // silhouette.
+  roofDeck.visible = state.map !== 'pool';
+  sky.material.opacity = state.map === 'arcade' ? .58 : state.map === 'pool' ? .82 : .96;
+  hill.visible = state.map !== 'arcade';
+  cloudGroups.forEach(c => { c.visible = state.map !== 'arcade'; });
   cyanLight.color.setHex(state.map === 'arcade' ? 0x7f8cff : 0x26dbff);
   pinkLight.color.setHex(state.map === 'pool' ? 0x55fff0 : 0xff4fa7);
   goldLight.color.setHex(state.map === 'skyrail' ? 0xfff06a : 0xffbb31);
@@ -512,15 +521,15 @@ function applyMap(mapId = 'atrium') {
       const ripple = new THREE.Mesh(new THREE.TorusGeometry(1.15, .018, 8, 48), glow(0x75ffff));
       ripple.rotation.x = -Math.PI / 2; ripple.position.set(0, .055, z); mapSetGroup.add(ripple);
     }
-    for (const x of [-8.4, 8.4]) box([.08, 2.8, .08], [x, 1.4, 0], glow(0x8efaff), mapSetGroup);
+    for (const x of [-13.35, 13.35]) box([.08, 2.8, .08], [x, 1.4, 0], glow(0x8efaff), mapSetGroup);
   } else if (state.map === 'skyrail') {
-    for (const x of [-10.8, 10.8]) {
+    for (const x of [-13.35, 13.35]) {
       for (const y of [2.4, 5.0, 7.6]) {
         const rail = box([.08, .06, 5.6], [x, y, 0], glow(0xfff06a), mapSetGroup);
         rail.rotation.y = Math.PI * .5;
       }
     }
-    for (const [x, z] of [[-7.5, -4.0], [7.5, -1.0], [-7.5, 4.5], [7.5, 6.5]]) {
+    for (const [x, z] of [[-14.15, -4.0], [14.15, -1.0], [-14.15, 4.5], [14.15, 6.5]]) {
       const pylon = box([.18, 6.8, .18], [x, 3.4, z], glow(0x8efaff), mapSetGroup);
       pylon.rotation.z = x < 0 ? -.08 : .08;
     }
@@ -749,6 +758,10 @@ for (const avatar of [player, mate, cpu, cpuMate]) avatar.ragdoll = makeRagdollR
 
 const ballGroup = new THREE.Group();
 const ball = new THREE.Mesh(new THREE.SphereGeometry(.26, 20, 14), mat(0xfff8e7, { roughness: .08, clearcoat: 1 })); ballGroup.add(ball);
+// Keep the ball readable against the cyan glass and sky. The dark reversed
+// shell gives every flight a crisp silhouette while the two source-style bands
+// still carry the bright arcade color.
+const ballOutline = new THREE.Mesh(new THREE.SphereGeometry(.276, 20, 14), new THREE.MeshBasicMaterial({ color: 0x08235e, transparent: true, opacity: .88, side: THREE.BackSide, depthWrite: false })); ballGroup.add(ballOutline);
 const bandA = torus(.255, .048, new THREE.MeshBasicMaterial({ color: 0x3e82ff }), ballGroup); bandA.rotation.y = .65;
 const bandB = torus(.255, .041, new THREE.MeshBasicMaterial({ color: 0xffcc1f }), ballGroup); bandB.rotation.x = 1.15;
 const ballGlow = new THREE.Mesh(new THREE.SphereGeometry(.41, 16, 10), glowMat); ballGroup.add(ballGlow);
@@ -780,16 +793,16 @@ function updateBallTrail() {
   trailRibbonGeometry.attributes.position.needsUpdate = true;
 }
 
-const state = { screen: 'menu', mode: 'cpu', map: 'atrium', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', cpuCooldown: .6, cpuSetUp: 0, mateComboReady: 0, touchCooldown: 0, lastTouch: 'cpu', bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 1 };
+const state = { screen: 'menu', mode: 'cpu', map: 'atrium', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', cpuCooldown: .6, cpuSetUp: 0, mateComboReady: 0, mateSetSpot: null, touchCooldown: 0, lastTouch: 'cpu', bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 1 };
 const MAPS = {
-  atrium: { title: 'SUN DECK', detail: 'open sky · balanced flight', gravity: 17.5, wind: 0, floor: 0x075ac4, frame: 0x052e87, glass: 0x28c6f1, bg: 0x0879ce, accent: 0xffe238 },
-  pool: { title: 'TIDEGLASS', detail: 'pool light · slow loft · ripple lanes', gravity: 15.8, wind: .16, floor: 0x056fba, frame: 0x06438d, glass: 0x3be7f0, bg: 0x13b7d3, accent: 0x8efaff },
-  skyrail: { title: 'SKYRAIL', detail: 'high roof · wall-kick routes · crosswind', gravity: 14.8, wind: .42, floor: 0x1555c7, frame: 0x24359a, glass: 0x55c9ff, bg: 0x394fd1, accent: 0xfff06a },
-  arcade: { title: 'ARCADE 2004', detail: 'cobalt neon · tight angles · style bonus', gravity: 18.4, wind: -.18, floor: 0x1642a8, frame: 0x171d72, glass: 0x3e9ce5, bg: 0x151f82, accent: 0xff70c2 }
+  atrium: { title: 'SUN DECK', detail: 'open sky · balanced flight', gravity: 17.5, wind: 0, jumpMult: 1, accelMult: 1, brakeMult: 1, wallTimer: .9, netUpdraft: 0, styleBonus: 0, floor: 0x075ac4, frame: 0x052e87, glass: 0x28c6f1, bg: 0x0879ce, accent: 0xffe238 },
+  pool: { title: 'TIDEGLASS', detail: 'pool light · slow loft · ripple lanes', gravity: 15.8, wind: .16, jumpMult: 1, accelMult: .86, brakeMult: .78, wallTimer: .9, netUpdraft: 2.4, styleBonus: 2, floor: 0x056fba, frame: 0x06438d, glass: 0x3be7f0, bg: 0x13b7d3, accent: 0x8efaff },
+  skyrail: { title: 'SKYRAIL', detail: 'high roof · wall-kick routes · crosswind', gravity: 14.8, wind: .42, jumpMult: 1.08, accelMult: 1, brakeMult: 1, wallTimer: 1.35, netUpdraft: 0, styleBonus: 5, floor: 0x1555c7, frame: 0x24359a, glass: 0x55c9ff, bg: 0x394fd1, accent: 0xfff06a },
+  arcade: { title: 'ARCADE 2004', detail: 'cobalt neon · tight angles · style bonus', gravity: 18.4, wind: -.18, jumpMult: 1, accelMult: 1.08, brakeMult: 1.04, wallTimer: .9, netUpdraft: 0, styleBonus: 8, floor: 0x1642a8, frame: 0x171d72, glass: 0x3e9ce5, bg: 0x151f82, accent: 0xff70c2 }
 };
 const activeMap = () => MAPS[state.map] || MAPS.atrium;
 const mapGravity = () => activeMap().gravity;
-const ballState = { vx: 0, vy: 0, vz: 0, curveX: 0, topspin: 0, bounces: 0, netLock: 0 };
+const ballState = { vx: 0, vy: 0, vz: 0, curveX: 0, topspin: 0, wind: 0, bounces: 0, netLock: 0 };
 const aimState = {
   target: v(0, .27, 4.5),
   dir: v(0, 0, 1),
@@ -845,7 +858,9 @@ function updateAimReticle() {
 }
 
 function solveBallisticVelocity(fromPos, targetPos, baseTime, minNetClearY = 0) {
-  let T = Math.max(.26, baseTime);
+  // Keep the visual arc family consistent while letting each map's gravity
+  // change the actual hang time instead of merely flattening the trajectory.
+  let T = Math.max(.26, baseTime * Math.sqrt(BALL_GRAVITY / mapGravity()));
   const crossesNet = (fromPos.z < -.05 && targetPos.z > .05) || (fromPos.z > .05 && targetPos.z < -.05);
   if (crossesNet && minNetClearY > 0) {
     const f = clamp((0 - fromPos.z) / (targetPos.z - fromPos.z), .08, .92);
@@ -857,7 +872,7 @@ function solveBallisticVelocity(fromPos, targetPos, baseTime, minNetClearY = 0) 
     }
   }
   return {
-    vx: (targetPos.x - fromPos.x) / T,
+    vx: (targetPos.x - fromPos.x) / T - .5 * (ballState.wind || 0) * T,
     vy: (targetPos.y - fromPos.y + .5 * mapGravity() * T * T) / T,
     vz: (targetPos.z - fromPos.z) / T,
     flightTime: T
@@ -1099,7 +1114,7 @@ window.__aeroDebug = () => {
       torsoQuat: q ? { x: q.x, y: q.y, z: q.z, w: q.w } : null,
       headY: h ? h.y : null
     },
-    ball: { x: ballGroup.position.x, y: ballGroup.position.y, z: ballGroup.position.z, vx: ballState.vx, vy: ballState.vy, vz: ballState.vz, curveX: ballState.curveX, topspin: ballState.topspin },
+    ball: { x: ballGroup.position.x, y: ballGroup.position.y, z: ballGroup.position.z, vx: ballState.vx, vy: ballState.vy, vz: ballState.vz, curveX: ballState.curveX, topspin: ballState.topspin, wind: ballState.wind },
     hitstop: state.hitstop,
     styleMeter: state.styleMeter,
     aim: {
@@ -1118,7 +1133,7 @@ window.__aeroDebug = () => {
 
 function resetRound() {
   state.roundTime = 0; state.roundRally = 0; state.grace = 4.0; state.cpuCooldown = .8; state.touchCooldown = .4; state.lastTouch = 'cpu';
-  state.hitstop = 0; state.slowMo = 0; state.cpuSetUp = 0; state.mateComboReady = 0; frame.classList.remove('slowmo'); ballState.bounces = 0; ballState.netLock = 0; ballState.curveX = 0; ballState.topspin = 0;
+  state.hitstop = 0; state.slowMo = 0; state.cpuSetUp = 0; state.mateComboReady = 0; state.mateSetSpot = null; frame.classList.remove('slowmo'); ballState.bounces = 0; ballState.netLock = 0; ballState.curveX = 0; ballState.topspin = 0; ballState.wind = activeMap().wind * (Math.random() < .5 ? -1 : 1);
   for (const avatar of [player, mate, cpu, cpuMate]) { avatar.vy = 0; avatar.action = 'idle'; avatar.actionTimer = 0; avatar.wallRun = false; avatar.wallSide = 0; }
   ballGroup.position.set(clamp(player.x * .2, -2.5, 2.5), 3.25, -1.15);
   ballState.vx = (Math.random() - .5) * .9; ballState.vy = -1.6; ballState.vz = -3.45;
@@ -1142,7 +1157,7 @@ function resetGame() {
 
 function finishPoint(winner, reason) {
   if (state.screen !== 'live') return;
-  if (winner === 'you') { state.scoreYou++; setMessage(reason || 'clean finish'); }
+  if (winner === 'you') { state.scoreYou++; state.styleMeter = clamp(state.styleMeter + activeMap().styleBonus, 0, 100); setMessage(reason || 'clean finish'); }
   else { state.scoreCpu++; setMessage(reason || 'ball down'); }
   const winnerAvatar = winner === 'you' ? player : cpu;
   winnerAvatar.vy = 6.4; winnerAvatar.action = 'celebrate'; winnerAvatar.actionDuration = .62; winnerAvatar.actionTimer = .62;
@@ -1162,7 +1177,11 @@ function sendBall(from, type = 'receive', opts = {}) {
     ballState.vx = shot.vx;
     ballState.vy = shot.vy;
     ballState.vz = shot.vz;
-    if (type === 'receive' && shot.target.z < -.35) { state.mateComboReady = .95; mate.assistCooldown = 0; }
+    if (type === 'receive' && shot.target.z < -.35) {
+      state.mateComboReady = shot.flightTime + .35;
+      state.mateSetSpot = { x: shot.target.x, z: shot.target.z };
+      mate.assistCooldown = 0;
+    }
     if (opts.charged) {
       ballState.vx *= 1.22; ballState.vy *= 1.14; ballState.vz *= 1.22;
       state.trickSpikes++; state.styleMeter = clamp(state.styleMeter + 24, 0, 100);
@@ -1407,16 +1426,16 @@ function updateMate(dt) {
     const playerDistance = Math.hypot(ballGroup.position.x - player.x, ballGroup.position.z - player.z);
     const playerCalledSet = state.mateComboReady > 0 && state.lastTouch === 'you' && state.touchCooldown <= 0;
     const assisting = (ballIncoming || playerCalledSet) && mate.assistCooldown <= 0 && state.touchCooldown <= 0 && mateDistance < 8.5 && playerDistance > 2.2;
-    const setterCall = playerCalledSet && state.lastTouch === 'you';
-    const desiredX = setterCall ? clamp(lerp(mate.x, player.x, .26), -8.6, 8.6) : assisting ? clamp(landing.x, -9.2, 9.2) : clamp(player.x + 2.35, -10.5, 10.5);
-    const desiredZ = setterCall ? -1.65 : assisting ? clamp(landing.z, -7.4, -1.2) : -5.55;
+    const setterCall = playerCalledSet && state.lastTouch === 'you' && state.mateSetSpot;
+    const desiredX = setterCall ? clamp(state.mateSetSpot.x, -8.6, 8.6) : assisting ? clamp(landing.x, -9.2, 9.2) : clamp(player.x + 2.35, -10.5, 10.5);
+    const desiredZ = setterCall ? clamp(state.mateSetSpot.z, -6.9, -1.2) : assisting ? clamp(landing.z, -7.4, -1.2) : -5.55;
     const moveRate = setterCall ? 9.0 : assisting ? 7.4 : 3.5;
     const maxMove = moveRate * dt;
     const moveX = clamp(desiredX - mate.x, -maxMove, maxMove);
     const moveZ = clamp(desiredZ - mate.z, -maxMove, maxMove);
     mate.x += moveX; mate.z += moveZ;
     mate.vx = moveX / Math.max(dt, .001); mate.vz = moveZ / Math.max(dt, .001);
-    if (assisting && ballGroup.position.y > 2.25 && mate.y <= .03 && Math.hypot(ballGroup.position.x - mate.x, ballGroup.position.z - mate.z) < 2.25) {
+    if (assisting && ballGroup.position.y > 2.25 && ballState.vy <= -3 && mate.y <= .03 && Math.hypot(ballGroup.position.x - mate.x, ballGroup.position.z - mate.z) < 2.25) {
       mate.vy = 10.8;
       mate.action = 'jump'; mate.actionDuration = .42; mate.actionTimer = .42;
     }
@@ -1488,7 +1507,7 @@ function updateAvatar(a, dt, input = false) {
     if (!a.wallRun && a.wallCooldown <= 0 && nearWall && inputLength > 0) {
       a.wallRun = true;
       a.wallSide = a.x >= 0 ? 1 : -1;
-      a.wallTimer = .9;
+      a.wallTimer = activeMap().wallTimer;
       a.action = 'wallrun';
       a.actionDuration = .9;
       a.actionTimer = .9;
@@ -1507,9 +1526,11 @@ function updateAvatar(a, dt, input = false) {
       const targetVz = wishZ * practice.speed;
       const currentSpeed = Math.hypot(a.vx, a.vz);
       const alignment = currentSpeed > .05 ? (a.vx * wishX + a.vz * wishZ) / currentSpeed : 1;
-      let response = inputLength > 0 ? practice.accel : practice.brake;
-      if (inputLength > 0 && alignment < 0) response = practice.brake + practice.accel * .65;
-      else if (inputLength > 0 && alignment < .7) response = lerp(practice.accel, practice.brake, (.7 - alignment) / .7);
+      const mapAccel = practice.accel * activeMap().accelMult;
+      const mapBrake = practice.brake * activeMap().brakeMult;
+      let response = inputLength > 0 ? mapAccel : mapBrake;
+      if (inputLength > 0 && alignment < 0) response = mapBrake + mapAccel * .65;
+      else if (inputLength > 0 && alignment < .7) response = lerp(mapAccel, mapBrake, (.7 - alignment) / .7);
       if (a.y > .02) response *= .78;
       const dvx = targetVx - a.vx, dvz = targetVz - a.vz, distance = Math.hypot(dvx, dvz), maxStep = response * dt;
       if (distance <= maxStep) { a.vx = targetVx; a.vz = targetVz; }
@@ -1535,7 +1556,7 @@ function updateAvatar(a, dt, input = false) {
         a.jumpBuffer = 0;
         delete inputBuffer.space;
       } else if (a.y <= .02 || (a.coyoteTimer || 0) > 0) {
-        a.vy = 12.2 * (state.map === 'skyrail' ? 1.08 : 1); a.action = 'jump'; a.actionDuration = .45; a.actionTimer = .45;
+        a.vy = 12.2 * activeMap().jumpMult; a.action = 'jump'; a.actionDuration = .45; a.actionTimer = .45;
         a.spring.headVelY -= 2.4;
         a.coyoteTimer = 0; a.jumpBuffer = 0;
         delete inputBuffer.space;
@@ -1543,7 +1564,7 @@ function updateAvatar(a, dt, input = false) {
       }
     }
   } else {
-    const response = a === player ? practice.brake : 12;
+    const response = a === player ? practice.brake * activeMap().brakeMult : 12;
     const speed = Math.hypot(a.vx, a.vz), maxStep = response * dt;
     if (speed <= maxStep) { a.vx = 0; a.vz = 0; } else { const s = (speed - maxStep) / speed; a.vx *= s; a.vz *= s; }
   }
@@ -1588,7 +1609,7 @@ function estimateBallLanding(position, velocity, floorY = .27) {
   const discriminant = Math.max(0, velocity.vy * velocity.vy + 2 * g * (position.y - floorY));
   const flight = Math.max(0, (velocity.vy + Math.sqrt(discriminant)) / g);
   return {
-    x: position.x + velocity.vx * flight,
+    x: position.x + velocity.vx * flight + .5 * (velocity.wind || 0) * flight * flight,
     z: position.z + velocity.vz * flight,
     time: flight
   };
@@ -1620,9 +1641,9 @@ function updateCpu(dt) {
 
 function cpuTier() {
   const tiers = [
-    { name: 'rookie', speed: 4.2, anticipation: .30, reach: 1.48, jump: 8.0 },
-    { name: 'pro', speed: 5.2, anticipation: .58, reach: 1.72, jump: 9.0 },
-    { name: 'aero', speed: 6.2, anticipation: .82, reach: 1.96, jump: 10.0 }
+    { name: 'rookie', speed: 4.2, anticipation: .30, reach: 1.48, jump: 8.0, save: .48 },
+    { name: 'pro', speed: 5.2, anticipation: .58, reach: 1.72, jump: 9.0, save: .64 },
+    { name: 'aero', speed: 6.2, anticipation: .82, reach: 1.96, jump: 10.0, save: .78 }
   ];
   return tiers[clamp(Math.round(state.cpuDifficulty) - 1, 0, tiers.length - 1)];
 }
@@ -1657,11 +1678,17 @@ function updateBall(dt) {
   // Curvature is a gentle lateral acceleration, while topspin bleeds vertical
   // velocity into a readable dive. Both decay so every touch remains finite.
   ballState.vx += ballState.curveX * dt;
-  ballState.vx += activeMap().wind * Math.sin(state.roundTime * 1.35) * dt;
+  ballState.vx += ballState.wind * dt;
   ballState.vy -= ballState.topspin * dt;
   ballState.curveX = approach(ballState.curveX, 0, dt * 2.25);
   ballState.topspin = approach(ballState.topspin, 0, dt * 2.0);
   ballState.vy -= mapGravity() * dt;
+  // Tideglass lifts the ball as it crosses the waterline. This is a small,
+  // deterministic updraft so the map changes timing without teleporting or
+  // invalidating the landing prediction.
+  if (activeMap().netUpdraft && Math.abs(ballGroup.position.z) < 1.8 && ballGroup.position.y > 2.2) {
+    ballState.vy += activeMap().netUpdraft * dt;
+  }
   ballGroup.position.x += ballState.vx * dt;
   ballGroup.position.y += ballState.vy * dt;
   ballGroup.position.z += ballState.vz * dt;
@@ -1679,14 +1706,21 @@ function updateBall(dt) {
   // like physical teammates rather than a single character teleporting to the ball.
   if (state.mode === 'cpu' && state.cpuSetUp > 0 && ballGroup.position.z > .7 && ballState.vz < -.05 && state.cpuCooldown <= 0 && ballGroup.position.y < 5.4) {
     const contact = Math.hypot(ballGroup.position.x - cpu.x, ballGroup.position.z - cpu.z, ballGroup.position.y - (cpu.y + 1.25));
-    const reach = cpu.y > .25 ? cpuTier().reach + .50 : cpuTier().reach + .30;
-    if (contact < reach) {
+    const tier = cpuTier();
+    const reach = cpu.y > .25 ? tier.reach + .50 : tier.reach + .30;
+    const saveChance = clamp(tier.save + clamp(1 - contact / Math.max(reach, .01), 0, 1) * .22, .35, .96);
+    if (contact < reach && Math.random() < saveChance) {
       cpu.action = 'spike'; cpu.actionDuration = .46; cpu.actionTimer = .46;
       sendBall('cpu', 'spike');
       state.cpuSetUp = 0; state.cpuCooldown = .82;
       setMessage('cpu finish · read the hitter');
       showCallout('CPU SPIKE', 'close the tape', '#ff82c5');
       impactRing(ballGroup.position, 0xff82c5);
+    } else if (contact < reach) {
+      cpu.action = 'dive'; cpu.actionDuration = .42; cpu.actionTimer = .42;
+      ragdollImpulse(cpu, { x: (ballGroup.position.x - cpu.x) * 1.1, y: 2.2, z: -1.6 }, .58, { activeStrength: .08 });
+      state.cpuSetUp = 0; state.cpuCooldown = .55;
+      setMessage('cpu mistimed the finish · punish the gap');
     }
   }
   if (state.mode === 'cpu' && ballGroup.position.z > .7 && ballState.vz > 0 && state.cpuCooldown <= 0 && ballGroup.position.y < 4.8) {
@@ -1702,14 +1736,15 @@ function updateBall(dt) {
       if (contact < bestContact) { bestContact = contact; bestHorizontal = horizontal; bestReach = reach; defender = candidate; }
       if (contact < reach) break;
     }
-    if (defender && bestContact < bestReach) {
+    const saveChance = defender ? clamp(tier.save + clamp(1 - bestContact / Math.max(bestReach, .01), 0, 1) * .24, .35, .97) : 0;
+    if (defender && bestContact < bestReach && Math.random() < saveChance) {
       const action = ballGroup.position.y > 2.75 ? 'set' : 'receive';
       defender.action = action; defender.actionDuration = .4; defender.actionTimer = .4;
       sendBall(defender === cpuMate ? 'cpuMate' : 'cpu', action);
       setMessage(action === 'set' ? 'cpu set · close the hitter' : defender === cpuMate ? 'cpu mate return · zone covered' : 'cpu return · body contact');
       if (action === 'set') showCallout('CPU SET', 'read the approach', '#ff82c5');
       aeroTone(action === 'set' ? 430 : 300, .06, .018, 'sine');
-    } else if (bestHorizontal < 2.8 && ballGroup.position.y < 1.8 && defender) {
+    } else if (defender && bestContact < bestReach && bestHorizontal < 2.8 && ballGroup.position.y < 2.25) {
       defender.action = 'dive'; defender.actionTimer = .5;
       ragdollImpulse(defender, { x: (ballGroup.position.x - defender.x) * 1.2, y: 2.4, z: -1.8 }, .62, { activeStrength: .1 });
       setMessage(defender === cpuMate ? 'cpu mate mistimed the read' : 'cpu mistimed the read · punish the gap');
@@ -1717,7 +1752,10 @@ function updateBall(dt) {
     }
   }
   if (ballGroup.position.y < .26) {
-    if (state.roundRally > 0) {
+    // The opening grace window is a real playable buffer. A teammate assist
+    // can happen during it, but that first accidental drop cannot award a
+    // point before the player has had time to read the serve and move.
+    if (state.roundRally > 0 && state.grace <= 0) {
       const inCourt = Math.abs(ballGroup.position.x) <= 10.05 && Math.abs(ballGroup.position.z) <= 7.25;
       const lastWasPlayer = state.lastTouch === 'you' || state.lastTouch === 'mate';
       if (!inCourt) { finishPoint(lastWasPlayer ? 'cpu' : 'you', 'out of bounds · read the line'); return; }
@@ -1727,6 +1765,7 @@ function updateBall(dt) {
       ballState.bounces = 0; ballState.netLock = 0;
       ballGroup.position.set(clamp(player.x * .2, -2.5, 2.5), 3.25, -1.15);
       ballState.vx = (Math.random() - .5) * .9; ballState.vy = -1.6; ballState.vz = -3.45;
+      state.roundRally = 0; state.lastTouch = 'cpu'; state.mateComboReady = 0; state.mateSetSpot = null;
       state.cpuCooldown = .8; state.touchCooldown = 0;
       setMessage('serve incoming · move under it');
       return;
