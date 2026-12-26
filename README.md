@@ -27,10 +27,10 @@ The menu also includes a local-duel toggle. The solo CPU return has a generous t
 - Close over-the-shoulder third-person camera that keeps the player, ball, and net in the same composition.
 - Procedural glossy AEROSET-style stickmen with a floating spherical head, tapered pear torso, four continuous noodle limbs, visible neck/shoulder/hip air gaps, and distinct receive, set, spike, jump, and launch poses.
 - Cobalt glass gym, fluorescent ceiling strips, sky and green horizon beyond the glass, hanging plants, reflective court lines, digital wall board, translucent floor rings, and a restrained early-2000s chrome/cyan interface.
-- Rapier-backed articulated ragdoll proxies with low damping, jointed limbs, launch torque, wall/net/floor colliders, and a short active ragdoll window for spikes and teammate launch. The procedural noodle silhouette stays continuous while bodies tumble, then returns to control. Ball state machine with receive, set, spike, teammate launch, CPU return, bounce, point reset, and first-to-five set flow.
+- Rapier-backed ragdoll proxies inside wall, net, and floor colliders. An impulse-driven active ragdoll pose gives the limbs a loose, tumbling launch silhouette while the procedural noodle body stays continuous, then returns to control. Ball state machine with receive, set, spike, teammate launch, CPU return, bounce, point reset, and first-to-five set flow.
 - Four-second safe opening serve. If that serve is missed, the ball is respawned without awarding a point. A run cannot end until the player has had a live rally and the score reaches five.
 - Render loop is `requestAnimationFrame` with a capped pixel ratio for 60–120 FPS when the browser and hardware allow it.
 
 ## Known limitation
 
-This is a focused MVP. The ragdoll is an active prototype rather than a production animation rig, and the local-duel mode is intentionally lightweight. The court, camera, actions, and state machine are built to validate the reference clip feel and the immediate playability requirement.
+This is a focused MVP. The ragdoll uses a controlled proxy pose for stability instead of a full production joint solver, and the local-duel mode is intentionally lightweight. The court, camera, actions, and state machine are built to validate the reference clip feel and the immediate playability requirement.
