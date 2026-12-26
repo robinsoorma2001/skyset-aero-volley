@@ -43,7 +43,16 @@ scene.fog = new THREE.Fog(0x0a6fc2, 28, 75);
 const camera = new THREE.PerspectiveCamera(58, 16 / 9, .1, 120);
 camera.up.set(0, 1, 0);
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.0));
+// Keep the small-window image crisp, then trade a little supersampling for a
+// stable frame budget on large canvases where stacked translucent glass is the
+// dominant cost. This only changes the internal drawing buffer, never the CSS
+// layout or camera framing.
+function renderPixelRatio() {
+  const area = window.innerWidth * window.innerHeight;
+  const cap = area >= 3000000 ? .82 : area >= 2000000 ? .90 : 1.0;
+  return Math.min(window.devicePixelRatio || 1, cap);
+}
+renderer.setPixelRatio(renderPixelRatio());
 renderer.setSize(window.innerWidth, window.innerHeight, false);
 // Soft contact shadows ground the glossy stickmen and keep the camera readable
 // during jumps without paying for a large cascaded shadow system.
@@ -2339,7 +2348,7 @@ function update(dt, t) {
 }
 
 function loop(now) { const dt = Math.min(.034, (now - (loop.last || now)) / 1000 || .016); loop.last = now; update(dt, now / 1000); renderer.render(scene, camera); requestAnimationFrame(loop); }
-function resize() { const w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+function resize() { const w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight; renderer.setPixelRatio(renderPixelRatio()); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 window.addEventListener('resize', resize);
 
 const keyboardKey = e => ({ KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd', ShiftLeft: 'shift', ShiftRight: 'shift', Space: ' ', ArrowUp: 'arrowup', ArrowDown: 'arrowdown', ArrowLeft: 'arrowleft', ArrowRight: 'arrowright' }[e.code] || e.key.toLowerCase());
