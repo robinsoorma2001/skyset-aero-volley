@@ -18,6 +18,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0879ce);
 scene.fog = new THREE.Fog(0x0a6fc2, 28, 75);
 const camera = new THREE.PerspectiveCamera(58, 16 / 9, .1, 120);
+camera.up.set(0, 1, 0);
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight, false);
@@ -138,7 +139,26 @@ function poseAvatar(a, t) { const root = a.root; root.position.set(a.x, a.y, a.z
   const footL = v(-.38, airborne ? .18 : .08, airborne ? .18 : -.06 + swing), footR = v(.38, airborne ? .18 : .08, airborne ? -.18 : .06 - swing); const kneeL = hipL.clone().lerp(footL, .52).add(v(0, .04, .08)), kneeR = hipR.clone().lerp(footR, .52).add(v(0, .04, .08));
   placeLimb(p.upperL, shoulderL, elbowL); placeLimb(p.lowerL, elbowL, handL); placeLimb(p.upperR, shoulderR, elbowR); placeLimb(p.lowerR, elbowR, handR); placeLimb(p.thighL, hipL, kneeL); placeLimb(p.shinL, kneeL, footL); placeLimb(p.thighR, hipR, kneeR); placeLimb(p.shinR, kneeR, footR); p.handL.position.copy(handL); p.handR.position.copy(handR); p.footL.position.copy(footL); p.footR.position.copy(footR);
   const yaw = Math.atan2(a.vx, 1.0); root.rotation.y = THREE.MathUtils.lerp(root.rotation.y, yaw, .14); root.rotation.z = THREE.MathUtils.lerp(root.rotation.z, clamp(a.vx * .025, -.18, .18), .12); a.ring.position.set(a.x, .035, a.z); a.ring.scale.setScalar(1 + (action === 'launch' ? .2 : 0) + Math.sin(t * 7) * .025); a.ring.material.opacity = a === player ? .8 : .32; a.shadow.position.set(a.x, .022, a.z); a.shadow.scale.set(1 + a.y * .08, 1 / (1 + a.y * .08), 1); syncRagdollPose(a); applyRagdollVisuals(a); }
-function updateCamera(dt) { const focus = v(lerp(player.x, ballGroup.position.x, .32), 2.22 + ballGroup.position.y * .14, lerp(player.z + 2.4, ballGroup.position.z, .25)); const desired = v(player.x + .28 + player.vx * .08, 2.5 + ballGroup.position.y * .075, player.z - 6.2 + player.vz * .08); camera.position.lerp(desired, Math.min(1, dt * 8.5)); camera.lookAt(focus); camera.rotation.z = THREE.MathUtils.lerp(camera.rotation.z, clamp(-player.vx * .0007, -.018, .018), dt * 8); const fov = 63 + clamp(ballGroup.position.y * .56, 0, 9) + (player.action === 'spike' ? 3.5 : 0); camera.fov = lerp(camera.fov, fov, dt * 5.2); camera.updateProjectionMatrix(); }
+function updateCamera(dt) {
+  // Keep the third-person view level. The previous implementation changed
+  // camera.rotation.z after lookAt, which made the view roll diagonally as
+  // soon as the player moved.
+  const focus = v(
+    lerp(player.x, ballGroup.position.x, .14),
+    2.02 + clamp(ballGroup.position.y * .10, 0, .52),
+    lerp(player.z + 2.5, ballGroup.position.z, .14),
+  );
+  const desired = v(
+    player.x + .22 + player.vx * .035,
+    2.32 + clamp(ballGroup.position.y * .045, 0, .32),
+    player.z - 5.35 + player.vz * .035,
+  );
+  camera.position.lerp(desired, Math.min(1, dt * 7));
+  camera.lookAt(focus);
+  const fov = 62 + clamp(ballGroup.position.y * .24, 0, 4) + (player.action === 'spike' ? 2.2 : 0);
+  camera.fov = lerp(camera.fov, fov, dt * 4.5);
+  camera.updateProjectionMatrix();
+}
 function update(dt, t) { updateBallTrail(); if (state.screen === 'live') { updateAvatar(player, dt, true); updateCpu(dt); updateAvatar(cpu, dt); updateAvatar(cpuMate, dt); updateMate(dt); updateBall(dt); } else if (state.screen === 'point') { state.pointTimer -= dt; updateMate(dt); if (state.pointTimer <= 0) { if (state.scoreYou >= 5 || state.scoreCpu >= 5) { state.screen = 'end'; ui.end.hidden = false; ui.endTitle.textContent = state.scoreYou >= 5 ? 'Gold side wins.' : 'Rally reset.'; ui.endCopy.textContent = state.scoreYou >= 5 ? `You closed the set ${state.scoreYou}–${state.scoreCpu}. The final touch landed with ${state.rally} rally beats.` : `CPU takes the set ${state.scoreCpu}–${state.scoreYou}. Launch another run and read the first serve.`; } else { state.set++; state.screen = 'live'; resetRound(); } } } else { updateMate(dt); }
   if (state.mode === 'cpu' && state.screen === 'live') { state.cpuCooldown = Math.max(0, state.cpuCooldown - dt); } for (const p of particles) { p.userData.life -= dt; p.position.addScaledVector(p.userData.v, dt); p.userData.v.y -= 8 * dt; p.material.opacity = clamp(p.userData.life, 0, 1); } for (let i = particles.length - 1; i >= 0; i--) if (particles[i].userData.life <= 0) { scene.remove(particles[i]); particles.splice(i, 1); }
   if (state.callout > 0) { state.callout -= dt; if (state.callout <= 0) frame.classList.remove('callout'); } physics.step(); for (const a of [player, mate, cpu, cpuMate]) { if (a.ragdoll?.active) { a.ragdoll.timer -= dt; if (a.ragdoll.timer <= 0) a.ragdoll.active = false; } } poseAvatar(player, t); poseAvatar(mate, t); poseAvatar(cpu, t); poseAvatar(cpuMate, t); ballRing.position.set(ballGroup.position.x, .045, ballGroup.position.z); ballRing.scale.setScalar(1 + Math.sin(t * 7) * .06); updateCamera(dt); updateHud(); Object.keys(just).forEach(k => delete just[k]); }
