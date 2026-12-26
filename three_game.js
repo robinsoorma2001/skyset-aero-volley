@@ -16,6 +16,7 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const smoothstep = t => { const c = clamp(t, 0, 1); return c * c * (3 - 2 * c); };
 const lerpAngle = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
 const damp = (current, target, lambda, dt) => lerp(current, target, 1 - Math.exp(-lambda * dt));
+const approach = (current, target, delta) => current < target ? Math.min(current + delta, target) : Math.max(current - delta, target);
 const dampAngle = (current, target, lambda, dt) => lerpAngle(current, target, 1 - Math.exp(-lambda * dt));
 const wrapAngle = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 const v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -1080,42 +1081,59 @@ function updateMate(dt) {
     mate.vx = (mate.x - prevX) / Math.max(dt, .001);
     mate.vy = (mate.y - prevY) / Math.max(dt, .001);
     mate.vz = (mate.z - prevZ) / Math.max(dt, .001);
-    if (!mate.launchHit && p > .64) {
-      mate.launchHit = true;
-      ballGroup.position.set(mate.x, Math.max(ballGroup.position.y, mate.y + 1.65), mate.z + .2);
-      sendBall('mate', 'spike');
-      // Release teammate into a genuine Rapier jointed ragdoll tumble right after aerial spike contact!
-      mate.launchT = 0;
-      ragdollImpulse(mate, { x: (Math.random() - .5) * 3.2, y: 1.6, z: -2.6 }, 1.1, {
-        spinX: -5.2,
-        spinY: (Math.random() - .5) * 4.5,
-        spinZ: (Math.random() - .5) * 4.5
-      });
-    } else if (p >= 1) {
+    if (!mate.launchHit && p > .40) {
+      const contact = Math.hypot(ballGroup.position.x - mate.x, ballGroup.position.z - mate.z, ballGroup.position.y - (mate.y + 1.35));
+      if (contact < 2.15 && state.touchCooldown <= 0) {
+        mate.launchHit = true;
+        mate.action = 'spike'; mate.actionDuration = .34; mate.actionTimer = .34;
+        sendBall('mate', 'spike');
+        showCallout('TWIN SPIKE', 'contact made in flight', '#fff06a');
+        burst(v(mate.x, mate.y + 1.2, mate.z), 0xfff078, 16);
+        // Release teammate into a genuine Rapier jointed ragdoll tumble after actual contact.
+        mate.launchT = 0;
+        ragdollImpulse(mate, { x: (Math.random() - .5) * 3.2, y: 1.6, z: -2.6 }, 1.1, {
+          spinX: -5.2,
+          spinY: (Math.random() - .5) * 4.5,
+          spinZ: (Math.random() - .5) * 4.5
+        });
+      }
+    }
+    if (!mate.launchHit && p >= 1) {
       mate.launchT = 0; mate.y = 0; mate.vx = mate.vz = mate.vy = 0; mate.action = 'idle';
+      setMessage('twin boost missed · lead the launch');
     }
   } else {
     mate.assistCooldown = Math.max(0, mate.assistCooldown - dt);
     const ballIncoming = state.screen === 'live' && ballGroup.position.z < -.25 && ballState.vz < -.15 && ballGroup.position.y < 5.6;
-    const mateDistance = Math.hypot(ballGroup.position.x - mate.x, ballGroup.position.z - mate.z);
+    const landing = estimateBallLanding(ballGroup.position, ballState);
+    const mateDistance = Math.hypot(landing.x - mate.x, landing.z - mate.z);
     const playerDistance = Math.hypot(ballGroup.position.x - player.x, ballGroup.position.z - player.z);
-    const assisting = ballIncoming && mate.assistCooldown <= 0 && state.touchCooldown <= 0 && mateDistance < 3.0 && playerDistance > 2.0;
-    const desiredX = assisting ? clamp(ballGroup.position.x, -9.2, 9.2) : clamp(player.x + 2.35, -10.5, 10.5);
-    const desiredZ = assisting ? clamp(ballGroup.position.z + .42, -7.4, -1.2) : -5.55;
-    mate.x = lerp(mate.x, desiredX, dt * (assisting ? 6.5 : 3.5));
-    mate.z = lerp(mate.z, desiredZ, dt * (assisting ? 6.5 : 3.5));
-    mate.y = 0;
-    mate.vx = (desiredX - mate.x) * (assisting ? 6.5 : 3.5);
-    mate.vz = (desiredZ - mate.z) * (assisting ? 6.5 : 3.5);
-    if (assisting) {
-      mate.action = ballGroup.position.y > 3.0 ? 'set' : 'receive';
+    const assisting = ballIncoming && mate.assistCooldown <= 0 && state.touchCooldown <= 0 && mateDistance < 8.5 && playerDistance > 2.2;
+    const desiredX = assisting ? clamp(landing.x, -9.2, 9.2) : clamp(player.x + 2.35, -10.5, 10.5);
+    const desiredZ = assisting ? clamp(landing.z, -7.4, -1.2) : -5.55;
+    const moveRate = assisting ? 7.4 : 3.5;
+    const maxMove = moveRate * dt;
+    const moveX = clamp(desiredX - mate.x, -maxMove, maxMove);
+    const moveZ = clamp(desiredZ - mate.z, -maxMove, maxMove);
+    mate.x += moveX; mate.z += moveZ;
+    mate.vx = moveX / Math.max(dt, .001); mate.vz = moveZ / Math.max(dt, .001);
+    if (assisting && ballGroup.position.y > 2.25 && mate.y <= .03 && Math.hypot(ballGroup.position.x - mate.x, ballGroup.position.z - mate.z) < 2.25) {
+      mate.vy = 10.8;
+      mate.action = 'jump'; mate.actionDuration = .42; mate.actionTimer = .42;
+    }
+    mate.vy -= (mate.vy > 0 ? 26 : 32) * dt;
+    mate.y += mate.vy * dt;
+    if (mate.y < 0) { mate.y = 0; mate.vy = 0; }
+    const contact = Math.hypot(ballGroup.position.x - mate.x, ballGroup.position.z - mate.z, ballGroup.position.y - (mate.y + 1.25));
+    if (assisting && contact < (mate.y > .3 ? 2.05 : 1.7) && ballGroup.position.y < 4.9) {
+      mate.action = ballGroup.position.y > 2.9 ? 'set' : 'receive';
       mate.actionDuration = .48;
       mate.actionTimer = mate.actionDuration;
-      ballGroup.position.set(mate.x, Math.max(ballGroup.position.y, 1.55), mate.z + .28);
       sendBall('mate', 'set');
       mate.assistCooldown = 1.45;
-      showCallout('MATE SET', 'teammate kept the rally alive', '#fff36e');
+      showCallout('MATE SET', 'contact made · jump in for the finish', '#fff36e');
       setMessage('teammate assist · jump in for the finish');
+      burst(v(mate.x, mate.y + 1.15, mate.z), 0xfff078, 12);
     }
     mate.launchCooldown = Math.max(0, mate.launchCooldown - dt);
   }
@@ -1251,6 +1269,17 @@ function updateAvatar(a, dt, input = false) {
   a.launchCooldown = Math.max(0, a.launchCooldown - dt);
 }
 
+function estimateBallLanding(position, velocity, floorY = .27) {
+  const g = BALL_GRAVITY;
+  const discriminant = Math.max(0, velocity.vy * velocity.vy + 2 * g * (position.y - floorY));
+  const flight = Math.max(0, (velocity.vy + Math.sqrt(discriminant)) / g);
+  return {
+    x: position.x + velocity.vx * flight,
+    z: position.z + velocity.vz * flight,
+    time: flight
+  };
+}
+
 function updateCpu(dt) {
   if (state.mode === 'local') {
     const ax = (keys.arrowright ? 1 : 0) - (keys.arrowleft ? 1 : 0);
@@ -1259,10 +1288,16 @@ function updateCpu(dt) {
     cpu.vz = lerp(cpu.vz, az * 6.2, dt * 10);
     if (just.enter && cpu.y < .03) cpu.vy = 10;
   } else {
-    const target = clamp(ballGroup.position.x + (ballGroup.position.z > 0 ? 0 : -1), -10.7, 10.7);
-    cpu.vx = lerp(cpu.vx, (target - cpu.x) * 2.4, dt * 4);
-    cpu.vz = lerp(cpu.vz, (5.0 - cpu.z) * 2.4, dt * 4);
-    if (ballGroup.position.y > 3.3 && Math.abs(ballGroup.position.x - cpu.x) < 1.5 && cpu.y < .03) cpu.vy = 9.2;
+    const incoming = ballGroup.position.z > .45 && ballState.vz > .05;
+    const landing = estimateBallLanding(ballGroup.position, ballState);
+    const targetX = incoming ? clamp(landing.x, -9.6, 9.6) : clamp(ballGroup.position.x, -10.7, 10.7);
+    const targetZ = incoming ? clamp(landing.z, 1.3, 8.0) : 5.0;
+    const desiredVx = clamp((targetX - cpu.x) * 3.6, -6.8, 6.8);
+    const desiredVz = clamp((targetZ - cpu.z) * 3.6, -6.8, 6.8);
+    cpu.vx = approach(cpu.vx, desiredVx, 22 * dt);
+    cpu.vz = approach(cpu.vz, desiredVz, 22 * dt);
+    const bodyDistance = Math.hypot(ballGroup.position.x - cpu.x, ballGroup.position.z - cpu.z);
+    if (incoming && ballGroup.position.y > 2.7 && bodyDistance < 1.85 && cpu.y < .03) cpu.vy = 9.2;
   }
 }
 
@@ -1285,21 +1320,21 @@ function updateBall(dt) {
     ballState.vz *= -.72;
     ballState.netLock = .3;
   }
-  // CPU has a generous readable return window so solo play stays a rally instead of a coin flip.
-  if (state.mode === 'cpu' && ballGroup.position.z > .7 && ballState.vz > 0 && state.cpuCooldown <= 0 && ballGroup.position.y < 6.1) {
-    const d = Math.hypot(ballGroup.position.x - cpu.x, ballGroup.position.z - cpu.z);
-    const lowBallPenalty = ballGroup.position.y < 2.0 ? .24 : 0;
-    const reach = clamp(.74 - d * .075 - lowBallPenalty, .16, .74);
-    if (d < 5.25 && Math.random() < reach) {
-      cpu.action = ballGroup.position.y > 3.2 ? 'set' : 'receive';
+  // CPU contact is resolved at the actual body, with no ball repositioning or net-line teleport.
+  if (state.mode === 'cpu' && ballGroup.position.z > .7 && ballState.vz > 0 && state.cpuCooldown <= 0 && ballGroup.position.y < 4.8) {
+    const horizontal = Math.hypot(ballGroup.position.x - cpu.x, ballGroup.position.z - cpu.z);
+    const vertical = Math.abs(ballGroup.position.y - (cpu.y + 1.25));
+    const reach = cpu.y > .25 ? 2.05 : 1.62;
+    const contact = Math.hypot(horizontal, vertical);
+    if (contact < reach) {
+      cpu.action = ballGroup.position.y > 2.75 ? 'set' : 'receive';
       cpu.actionTimer = .4;
-      ballGroup.position.set(clamp(ballGroup.position.x, -8, 8), Math.max(ballGroup.position.y, 1.5), 4.25);
-      sendBall('cpu', ballGroup.position.y > 3.2 ? 'set' : 'receive');
-      setMessage('cpu return · read the drop');
-    } else if (d < 6.4 && ballGroup.position.y < 2.5) {
+      sendBall('cpu', cpu.action);
+      setMessage('cpu return · body contact');
+    } else if (horizontal < 2.8 && ballGroup.position.y < 1.8) {
       cpu.action = 'dive';
       cpu.actionTimer = .5;
-      ragdollImpulse(cpu, { x: (ballGroup.position.x - cpu.x) * .8, y: 2.4, z: -1.8 }, .62, { activeStrength: .1 });
+      ragdollImpulse(cpu, { x: (ballGroup.position.x - cpu.x) * 1.2, y: 2.4, z: -1.8 }, .62, { activeStrength: .1 });
       setMessage('cpu mistimed the read · punish the gap');
     }
     state.cpuCooldown = .82;
