@@ -1297,9 +1297,14 @@ function sendBall(from, type = 'receive', opts = {}) {
     // set stays on the gold side and gives the primary hitter a real approach
     // window instead of snapping the ball straight back across the net.
     const cpuSet = from === 'cpu' && type === 'set';
-    const targetX = cpuSet ? clamp(cpu.x + (Math.random() - .5) * .7, -7.2, 7.2) : clamp(player.x * .65 + (Math.random() - .5) * 3.0, -7.2, 7.2);
-    const targetZ = cpuSet ? 1.55 : clamp(player.z * .85 + (Math.random() - .5) * 1.4, -6.8, -3.2);
-    const flight = type === 'spike' ? .52 : cpuSet ? .82 : 1.15;
+    const isCpuSpike = type === 'spike';
+    const openCourtX = player.x >= 0 ? -6.4 : 6.4;
+    const targetX = cpuSet
+      ? clamp(cpu.x + (Math.random() - .5) * .7, -7.2, 7.2)
+      : isCpuSpike ? clamp(openCourtX + (Math.random() - .5) * 1.6, -7.2, 7.2)
+      : clamp(player.x * .65 + (Math.random() - .5) * 3.0, -7.2, 7.2);
+    const targetZ = cpuSet ? 1.55 : isCpuSpike ? -5.85 : clamp(player.z * .85 + (Math.random() - .5) * 1.4, -6.8, -3.2);
+    const flight = type === 'spike' ? .58 : cpuSet ? .82 : 1.15;
     const targetY = type === 'spike' ? .34 : cpuSet ? 2.85 : 1.35;
     const solved = solveBallisticVelocity(ballGroup.position, v(targetX, targetY, targetZ), flight, cpuSet ? 0 : 3.85);
     ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
@@ -1313,7 +1318,7 @@ function sendBall(from, type = 'receive', opts = {}) {
   ballState.bounces = 0; ballState.netLock = .22; state.lastTouch = from; state.rally++; state.roundRally++;
   // A CPU mate set is a real two-touch sequence. Give the primary hitter a
   // short reaction window instead of applying the normal defender lockout.
-  state.cpuCooldown = (from === 'cpuMate' || (from === 'cpu' && type === 'set')) ? .05 : .45;
+  state.cpuCooldown = (from === 'cpuMate' || (from === 'cpu' && type === 'set')) ? .38 : .45;
   state.touchCooldown = .22;
   const label = type === 'setterDump' ? 'DUMP' : type === 'spike' ? 'SPIKE' : type === 'set' ? 'SET' : 'RECEIVE';
   const sub = type === 'setterDump' ? 'soft hands · hard read' : type === 'spike' ? (opts.charged ? 'trick charge · break the block' : 'drive along your aim') : type === 'set' ? 'set it high' : 'every touch is a skill';
@@ -1357,7 +1362,7 @@ function tryTouch(type) {
   );
   const dist = ballGroup.position.distanceTo(hand);
   const lowGroundedSpike = shotType === 'spike' && player.y < .65 && ballGroup.position.y < 2.55;
-  if (dist > (shotType === 'spike' ? 2.65 : 3.25)) {
+  if (dist > (shotType === 'spike' ? 2.45 : 2.85)) {
     setMessage(shotType === 'spike' ? 'jump closer to spike' : 'move under the ball');
     return;
   }
@@ -1452,7 +1457,7 @@ function triggerDive() {
   // Hold a readable flat dive for a tenth of a second before releasing the
   // articulated rig. The source game sells the launch silhouette first, then
   // lets the limbs tumble on impact.
-  player.divePending = { timer: .12, impulse: { x: dx * 7.6, y: 3.6, z: dz * 7.6 }, opts: { spinX: dz * 4.8, spinZ: -dx * 4.8 } };
+  player.divePending = { timer: .12, impulse: { x: dx * 7.6, y: 3.6, z: dz * 7.6 }, opts: { spinX: dz * 1.8, spinZ: -dx * 1.8 } };
   player.action = 'dive'; player.actionDuration = .12; player.actionTimer = .12;
   burst(v(player.x, .35 + player.y, player.z), 0x9cffff, 16); state.screenShake = .2; flashFrame(180);
 }
@@ -1522,7 +1527,11 @@ function updateMate(dt) {
       }
     }
     if (!mate.launchHit && p >= 1) {
-      mate.launchT = 0; mate.y = 0; mate.vx = mate.vz = mate.vy = 0; mate.action = 'idle';
+      // Release the missed launch at its real apex into Rapier instead of
+      // snapping the teammate from the arc to the floor.
+      const missVx = mate.vx, missVz = mate.vz;
+      mate.launchT = 0;
+      ragdollImpulse(mate, { x: missVx * .18, y: -2.4, z: missVz * .18 }, .86, { spinX: missVz * .12, spinZ: -missVx * .12 });
       setMessage('twin boost missed · lead the launch');
     }
   } else {
@@ -1762,9 +1771,9 @@ function updateCpu(dt) {
 
 function cpuTier() {
   const tiers = [
-    { name: 'rookie', speed: 4.2, anticipation: .30, reach: 1.48, jump: 8.0, save: .48 },
-    { name: 'pro', speed: 5.2, anticipation: .58, reach: 1.72, jump: 9.0, save: .64 },
-    { name: 'aero', speed: 6.2, anticipation: .82, reach: 1.96, jump: 10.0, save: .78 }
+    { name: 'rookie', speed: 4.2, anticipation: .30, reach: 1.48, jump: 8.0, save: .34 },
+    { name: 'pro', speed: 5.2, anticipation: .58, reach: 1.72, jump: 9.0, save: .50 },
+    { name: 'aero', speed: 6.2, anticipation: .82, reach: 1.96, jump: 10.0, save: .66 }
   ];
   return tiers[clamp(Math.round(state.cpuDifficulty) - 1, 0, tiers.length - 1)];
 }
