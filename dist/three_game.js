@@ -1422,7 +1422,12 @@ function sendBall(from, type = 'receive', opts = {}) {
     cpuPlay.touches = 0; cpuPlay.next = null; cpuPlay.gap = Infinity;
   } else if (from === 'cpu' || from === 'cpuMate') {
     cpuPlay.touches += 1;
-    cpuPlay.next = type === 'set' ? (from === 'cpu' ? cpuMate : cpu) : null;
+    // Every non-spike contact reserves the partner's next touch, including a
+    // low receive. Clearing this on receive was the subtle reason the pair
+    // sometimes abandoned a perfectly good dig in the back court.
+    cpuPlay.next = state.mode === 'cpu' && type !== 'spike' && cpuPlay.touches < 3
+      ? (from === 'cpu' ? cpuMate : cpu)
+      : null;
   }
   if (from === 'you') {
     state.playerTouched = true; state.userActed = true;
@@ -1626,7 +1631,7 @@ function triggerDive() {
   // Hold a readable flat dive for a tenth of a second before releasing the
   // articulated rig. The source game sells the launch silhouette first, then
   // lets the limbs tumble on impact.
-  player.divePending = { timer: .12, impulse: { x: dx * 7.6, y: 3.6, z: dz * 7.6 }, opts: { spinX: dz * 1.8, spinZ: -dx * 1.8 } };
+  player.divePending = { timer: .12, impulse: { x: dx * 5.6, y: 3.6, z: dz * 5.6 }, opts: { spinX: dz * 1.8, spinZ: -dx * 1.8 } };
   player.diveCooldown = .78;
   player.action = 'dive'; player.actionDuration = .12; player.actionTimer = .12;
   burst(v(player.x, .35 + player.y, player.z), 0x9cffff, 16); state.screenShake = .2; flashFrame(180);
@@ -1956,7 +1961,8 @@ function updateCpu(dt) {
 }
 
 function cpuIncoming() {
-  return state.roundRally > 0 && state.lastTouch !== 'cpu' && state.lastTouch !== 'cpuMate' && ballState.vz > .05;
+  if (!(state.roundRally > 0 && state.lastTouch !== 'cpu' && state.lastTouch !== 'cpuMate' && ballState.vz > .05)) return false;
+  return estimateBallLanding(ballGroup.position, ballState).z > .2;
 }
 
 function driveCpu(a, partner, dt) {
@@ -1966,7 +1972,13 @@ function driveCpu(a, partner, dt) {
   const touches = cpuPlay.touches;
   const side = a.x >= partner.x ? 1 : -1;
   let targetX, targetZ, blocker = false;
-  if (state.roundRally > 0 && cpuPlay.next === a) {
+  const preBlockRead = state.setUpSpike && (state.lastTouch === 'you' || state.lastTouch === 'mate') && ball.z < .25 && ball.y > 2.2;
+  if (preBlockRead) {
+    const line = clamp(ball.x + Math.tan(clamp(look.yaw, -1, 1)) * (1 - ball.z), -9, 9);
+    blocker = Math.abs(a.x - line) < Math.abs(partner.x - line);
+    targetX = blocker ? line : (line + (state.lastTouch === 'mate' ? Math.tan(clamp(look.yaw, -1, 1)) * (5.4 - ball.z) : 0)) * .5;
+    targetZ = blocker ? 1.25 : 5.6;
+  } else if (state.roundRally > 0 && cpuPlay.next === a) {
     const landing = estimateBallLanding(ball, ballState, touches === 0 ? 1.1 : touches === 1 ? 2.0 : 3.0);
     targetX = landing.x;
     targetZ = landing.z + (touches === 1 ? .15 : .38);
@@ -1978,7 +1990,6 @@ function driveCpu(a, partner, dt) {
     const read = state.lastTouch === 'mate' ? Math.tan(clamp(look.yaw, -1, 1)) * (5.4 - ball.z) : 0;
     targetX = clamp((ball.x + read) * .8, -4.8, 4.8) + side * 2.0;
     targetZ = 5.4;
-    const preBlockRead = state.setUpSpike && (state.lastTouch === 'you' || state.lastTouch === 'mate') && ball.z < .25 && ball.y > 2.2;
     if (state.cpuDifficulty > 1 && (state.lastTouch === 'mate' || state.lastTouch === 'you') && ball.z < .25) {
       const line = clamp(ball.x + Math.tan(clamp(look.yaw, -1, 1)) * (1 - ball.z), -9, 9);
       blocker = Math.abs(a.x - line) < Math.abs(partner.x - line);
@@ -1998,7 +2009,7 @@ function driveCpu(a, partner, dt) {
   const flat = Math.hypot(ball.x - a.x, ball.z - a.z);
   const hit = ((cpuPlay.next === a && touches >= 2) || (state.cpuSetUp > 0 && a === cpu)) && ballState.vy < 0 && ball.y < 5 && ball.y > 2.7 && flat < 1.5;
   const rise = blocker && a.z < 2.2 && player.y > .9 && Math.hypot(ball.x - player.x, ball.y - player.y - 1.92, ball.z - player.z) < 2.3;
-  const preBlock = state.setUpSpike && (state.lastTouch === 'you' || state.lastTouch === 'mate') && ball.z < .75 && ball.y > 2.55 && a.z < 2.5;
+  const preBlock = preBlockRead && blocker && a.z < 2.5;
   const block = rise || preBlock || cpuIncoming() && a.z < 2.4 && ball.y > 2.7 && flat < tier.reach + .35;
   if ((hit || block) && a.y < .03) {
     a.vy = tier.jump + (rise ? 1.3 : 0);
