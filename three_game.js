@@ -613,7 +613,7 @@ function updateBallTrail() {
   ballTrail.forEach((m, i) => { const p = ballHistory[i]; m.position.copy(p); m.material.opacity = .48 - i * .055; m.scale.setScalar(1 - i * .08); });
 }
 
-const state = { screen: 'menu', mode: 'cpu', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, message: 'ready on serve', cpuCooldown: .6, touchCooldown: 0, lastTouch: 'cpu', bounces: 0, servePulse: 0 };
+const state = { screen: 'menu', mode: 'cpu', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, message: 'ready on serve', cpuCooldown: .6, touchCooldown: 0, lastTouch: 'cpu', bounces: 0, servePulse: 0 };
 const ballState = { vx: 0, vy: 0, vz: 0, bounces: 0, netLock: 0 };
 const aimState = {
   target: v(0, .27, 4.5),
@@ -845,7 +845,7 @@ window.__aeroDebug = () => {
 };
 
 function resetRound() {
-  state.roundTime = 0; state.grace = 4.0; state.cpuCooldown = .8; state.touchCooldown = .4; state.lastTouch = 'cpu';
+  state.roundTime = 0; state.roundRally = 0; state.grace = 4.0; state.cpuCooldown = .8; state.touchCooldown = .4; state.lastTouch = 'cpu';
   ballState.bounces = 0; ballState.netLock = 0;
   ballGroup.position.set(clamp(player.x * .2, -2.5, 2.5), 3.25, -1.15);
   ballState.vx = (Math.random() - .5) * .9; ballState.vy = -1.6; ballState.vz = -3.45;
@@ -895,7 +895,7 @@ function sendBall(from, type = 'receive') {
     const solved = solveBallisticVelocity(ballGroup.position, v(targetX, 1.35, targetZ), type === 'set' ? 1.25 : 1.15, 3.85);
     ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
   }
-  ballState.bounces = 0; ballState.netLock = .22; state.lastTouch = from; state.rally++; state.cpuCooldown = .45; state.touchCooldown = .22;
+  ballState.bounces = 0; ballState.netLock = .22; state.lastTouch = from; state.rally++; state.roundRally++; state.cpuCooldown = .45; state.touchCooldown = .22;
   setMessage(type === 'spike' ? 'spike line · aimed on look ray' : type === 'set' ? 'high set · aimed on look ray' : 'perfect receive · aimed on look ray');
   showCallout(type === 'spike' ? 'SPIKE' : type === 'set' ? 'SET' : 'RECEIVE', type === 'spike' ? 'drive along your aim' : type === 'set' ? 'set it high' : 'every touch is a skill', type === 'spike' ? '#ff98c8' : type === 'set' ? '#fff36e' : '#bfffff');
   burst(ballGroup.position, type === 'spike' ? 0xffef52 : 0x9cffff, type === 'spike' ? 18 : 9);
@@ -1130,7 +1130,7 @@ function updateBall(dt) {
     state.cpuCooldown = .7;
   }
   if (ballGroup.position.y < .26) {
-    if (state.grace > 0 || state.rally === 0) {
+    if (state.grace > 0 || state.roundRally === 0) {
       ballState.bounces = 0; ballState.netLock = 0;
       ballGroup.position.set(clamp(player.x * .2, -2.5, 2.5), 3.25, -1.15);
       ballState.vx = (Math.random() - .5) * .9; ballState.vy = -1.6; ballState.vz = -3.45;
