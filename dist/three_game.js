@@ -595,6 +595,13 @@ function applyMap(mapId = 'atrium') {
   mapSetGroup.clear();
   const glow = color => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .72, depthWrite: false });
   if (state.map === 'pool') {
+    const horizonMat = new THREE.MeshBasicMaterial({ color: 0x4fd08b, transparent: true, opacity: .72, depthWrite: false });
+    for (const [x, z, s] of [[-10.8, 13.95, 1.35], [-5.2, 14.15, .92], [1.6, 14.25, 1.15], [8.2, 14.0, 1.55], [12.1, 14.2, .88]]) {
+      const hill3d = new THREE.Mesh(new THREE.SphereGeometry(2.35, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), horizonMat);
+      hill3d.scale.set(s, .42, .34); hill3d.position.set(x, .16, z); mapSetGroup.add(hill3d);
+    }
+    const sunDisc = new THREE.Mesh(new THREE.SphereGeometry(1.05, 20, 12), new THREE.MeshBasicMaterial({ color: 0xfff1a3, transparent: true, opacity: .76, depthWrite: false }));
+    sunDisc.position.set(8.2, 7.25, 13.95); mapSetGroup.add(sunDisc);
     const meadowMat = new THREE.MeshBasicMaterial({ color: 0x52d987, transparent: true, opacity: .62, depthWrite: false });
     for (const side of [-1, 1]) {
       const meadow = box([3.1, .06, 28], [side * 14.35, .05, 0], meadowMat, mapSetGroup);
