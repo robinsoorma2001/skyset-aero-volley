@@ -987,8 +987,8 @@ function resetGame() {
 
 function finishPoint(winner, reason) {
   if (state.screen !== 'live') return;
-  if (winner === 'you') { state.scoreYou++; showCallout('POINT', 'gold side keeps the rally', '#fff36e'); setMessage(reason || 'clean finish'); }
-  else { state.scoreCpu++; showCallout('POINT', 'rose side takes the floor', '#ff93cb'); setMessage(reason || 'ball down'); }
+  if (winner === 'you') { state.scoreYou++; setMessage(reason || 'clean finish'); }
+  else { state.scoreCpu++; setMessage(reason || 'ball down'); }
   state.screen = 'point'; state.pointTimer = 1.35; state.screenShake = .46; triggerSlowMo(.45, .30);
   burst(ballGroup.position, winner === 'you' ? 0xffe238 : 0xff64b5, 46);
   burst(v(ballGroup.position.x, ballGroup.position.y + .25, ballGroup.position.z), winner === 'you' ? 0x8efaff : 0xff82c5, 28);
