@@ -447,13 +447,60 @@ for (const x of [-9, -3, 3, 9]) for (const z of [-5.2, 1.2, 7.0]) box([2.8, .045
 const skyCanvas = document.createElement('canvas'); skyCanvas.width = 768; skyCanvas.height = 320;
 const skyCtx = skyCanvas.getContext('2d');
 const skyGradient = skyCtx.createLinearGradient(0, 0, 0, skyCanvas.height);
-skyGradient.addColorStop(0, '#0750a8'); skyGradient.addColorStop(.48, '#22bfe8'); skyGradient.addColorStop(1, '#b5f8ff');
+skyGradient.addColorStop(0, '#3cc4f5'); skyGradient.addColorStop(.48, '#6fe9ff'); skyGradient.addColorStop(1, '#eaffff');
 skyCtx.fillStyle = skyGradient; skyCtx.fillRect(0, 0, skyCanvas.width, skyCanvas.height);
 skyCtx.fillStyle = 'rgba(255,255,255,.58)';
 for (const cloud of [[110,86,90,28],[280,62,76,22],[505,102,120,30],[690,70,62,20]]) { skyCtx.beginPath(); skyCtx.ellipse(cloud[0], cloud[1], cloud[2], cloud[3], 0, 0, Math.PI * 2); skyCtx.fill(); }
 skyCtx.fillStyle = '#4cc56b'; skyCtx.beginPath(); skyCtx.moveTo(0, 260); for (let x = 0; x <= skyCanvas.width; x += 32) skyCtx.quadraticCurveTo(x + 16, 218 + Math.sin(x * .018) * 16, x + 32, 260); skyCtx.lineTo(skyCanvas.width, skyCanvas.height); skyCtx.lineTo(0, skyCanvas.height); skyCtx.closePath(); skyCtx.fill();
 const skyTexture = new THREE.CanvasTexture(skyCanvas); skyTexture.colorSpace = THREE.SRGBColorSpace;
 const sky = new THREE.Mesh(new THREE.PlaneGeometry(34, 12), new THREE.MeshBasicMaterial({ map: skyTexture, transparent: true, opacity: .96, side: THREE.DoubleSide })); sky.position.set(0, 5.4, 14.4); scene.add(sky);
+function redrawSky(mapId) {
+  const ctx = skyCtx;
+  ctx.clearRect(0, 0, skyCanvas.width, skyCanvas.height);
+  const g = ctx.createLinearGradient(0, 0, 0, skyCanvas.height);
+  if (mapId === 'skyrail') { g.addColorStop(0, '#171a67'); g.addColorStop(.48, '#5957bd'); g.addColorStop(1, '#b5e8ff'); }
+  else if (mapId === 'arcade') { g.addColorStop(0, '#e06a3e'); g.addColorStop(.48, '#ffb36b'); g.addColorStop(1, '#fff1c9'); }
+  else { g.addColorStop(0, '#3cc4f5'); g.addColorStop(.48, '#6fe9ff'); g.addColorStop(1, '#eaffff'); }
+  ctx.fillStyle = g; ctx.fillRect(0, 0, skyCanvas.width, skyCanvas.height);
+  if (mapId === 'skyrail') {
+    ctx.fillStyle = 'rgba(255,255,255,.78)';
+    for (let i = 0; i < 44; i++) { const x = (i * 137) % skyCanvas.width, y = 24 + (i * 53) % 168; ctx.fillRect(x, y, 2 + (i % 3), 2 + (i % 2)); }
+    ctx.strokeStyle = 'rgba(111,255,233,.42)'; ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(0, 174); ctx.quadraticCurveTo(190, 88, 384, 174); ctx.quadraticCurveTo(572, 250, 768, 144); ctx.stroke();
+  } else if (mapId === 'arcade') {
+    ctx.fillStyle = 'rgba(255,249,218,.75)'; ctx.beginPath(); ctx.arc(610, 86, 72, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.58)'; ctx.lineWidth = 4; for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.moveTo(80 + i * 145, 210); ctx.lineTo(175 + i * 145, 150); ctx.stroke(); }
+  } else {
+    ctx.fillStyle = 'rgba(255,255,255,.66)';
+    for (const cloud of [[110,86,90,28],[280,62,76,22],[505,102,120,30],[690,70,62,20]]) { ctx.beginPath(); ctx.ellipse(cloud[0], cloud[1], cloud[2], cloud[3], 0, 0, Math.PI * 2); ctx.fill(); }
+  }
+  ctx.fillStyle = mapId === 'pool' ? '#4fd08b' : mapId === 'arcade' ? '#d47951' : '#4cc56b';
+  ctx.beginPath(); ctx.moveTo(0, 260); for (let x = 0; x <= skyCanvas.width; x += 32) ctx.quadraticCurveTo(x + 16, 218 + Math.sin(x * .018) * 16, x + 32, 260); ctx.lineTo(skyCanvas.width, skyCanvas.height); ctx.lineTo(0, skyCanvas.height); ctx.closePath(); ctx.fill();
+  skyTexture.needsUpdate = true;
+}
+function redrawFloor(mapId) {
+  const ctx = floorCtx;
+  ctx.clearRect(0, 0, floorCanvas.width, floorCanvas.height);
+  const hex = n => `#${n.toString(16).padStart(6, '0')}`;
+  ctx.fillStyle = hex(MAPS[mapId]?.floor ?? MAPS.atrium.floor); ctx.fillRect(0, 0, 512, 512);
+  if (mapId === 'pool') {
+    ctx.strokeStyle = 'rgba(149,255,255,.36)'; ctx.lineWidth = 4;
+    for (let r = 18; r < 260; r += 34) { ctx.beginPath(); ctx.arc(100 + (r % 3) * 110, 260, r, 0, Math.PI * 2); ctx.stroke(); }
+  } else if (mapId === 'skyrail') {
+    ctx.strokeStyle = 'rgba(137,213,255,.30)'; ctx.lineWidth = 3;
+    for (let i = 0; i <= 512; i += 32) { ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 512); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(512, i); ctx.stroke(); }
+  } else if (mapId === 'arcade') {
+    const tile = 64; for (let y = 0; y < 512; y += tile) for (let x = 0; x < 512; x += tile) if (((x / tile) + (y / tile)) % 2 === 0) { ctx.fillStyle = 'rgba(255,247,220,.34)'; ctx.fillRect(x, y, tile, tile); }
+    ctx.strokeStyle = 'rgba(255,255,255,.48)'; ctx.lineWidth = 3; for (let i = 0; i <= 512; i += tile) { ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 512); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(512, i); ctx.stroke(); }
+  } else {
+    ctx.strokeStyle = 'rgba(175,255,255,.22)'; ctx.lineWidth = 5;
+    for (let i = -120; i < 620; i += 72) { ctx.beginPath(); ctx.moveTo(i, 512); ctx.quadraticCurveTo(i + 80, 360, i + 160, 0); ctx.stroke(); }
+  }
+  floorTexture.needsUpdate = true;
+}
+const floorCanvas = document.createElement('canvas'); floorCanvas.width = 512; floorCanvas.height = 512;
+const floorCtx = floorCanvas.getContext('2d');
+const floorTexture = new THREE.CanvasTexture(floorCanvas); floorTexture.colorSpace = THREE.SRGBColorSpace; floorTexture.wrapS = THREE.RepeatWrapping; floorTexture.wrapT = THREE.RepeatWrapping; floorTexture.repeat.set(1.4, 1.1);
+floorMat.map = floorTexture; floorMat.needsUpdate = true;
 const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .68 });
 const cloudGroups = [];
 for (const [x, y, s] of [[-12, 6.3, 1.3], [-5, 4.8, .8], [4, 6.2, 1.4], [12, 5.2, .9]]) { const c = new THREE.Group(); c.position.set(x, y, 14.33); for (let i = 0; i < 4; i++) { const q = new THREE.Mesh(new THREE.SphereGeometry(s * (.6 + i * .12), 12, 8), cloudMat); q.position.set((i - 1.5) * s * .7, Math.sin(i) * .13, 0); c.add(q); } scene.add(c); cloudGroups.push(c); }
@@ -502,15 +549,20 @@ function applyMap(mapId = 'atrium') {
   state.map = mapId in MAPS ? mapId : 'atrium';
   floorMat.color.setHex(cfg.floor); frameMat.color.setHex(cfg.frame); glassMat.color.setHex(cfg.glass);
   scene.background.setHex(cfg.bg); scene.fog.color.setHex(cfg.bg);
-  sky.material.color.setHex(cfg.bg); hill.material.color.setHex(state.map === 'pool' ? 0x3bd8a1 : state.map === 'arcade' ? 0x7f54c8 : 0x4cc56b);
+  redrawSky(state.map); redrawFloor(state.map);
+  sky.material.color.setHex(state.map === 'arcade' ? 0xffe6bc : state.map === 'skyrail' ? 0xd7f2ff : 0xffffff);
+  hill.material.color.setHex(state.map === 'pool' ? 0x3bd8a1 : state.map === 'arcade' ? 0x7f54c8 : 0x4cc56b);
   // The courts keep the same readable footprint, but each one has a distinct
   // amount of architecture in the frame. Tideglass opens the roof to the sky,
   // while Arcade 2004 suppresses the soft garden dressing for a harder neon
   // silhouette.
   roofDeck.visible = state.map !== 'pool';
   sky.material.opacity = state.map === 'arcade' ? .58 : state.map === 'pool' ? .82 : .96;
-  hill.visible = state.map !== 'arcade';
-  cloudGroups.forEach(c => { c.visible = state.map !== 'arcade'; });
+  // The painted horizon already carries the source-like clouds and green
+  // horizon. Hide the stacked sphere placeholders so the silhouette stays
+  // airy instead of reading as debug dressing.
+  hill.visible = false;
+  cloudGroups.forEach(c => { c.visible = false; });
   cyanLight.color.setHex(state.map === 'arcade' ? 0x7f8cff : 0x26dbff);
   pinkLight.color.setHex(state.map === 'pool' ? 0x55fff0 : 0xff4fa7);
   goldLight.color.setHex(state.map === 'skyrail' ? 0xfff06a : 0xffbb31);
@@ -526,7 +578,8 @@ function applyMap(mapId = 'atrium') {
     for (const x of [-13.35, 13.35]) {
       for (const y of [2.4, 5.0, 7.6]) {
         const rail = box([.08, .06, 5.6], [x, y, 0], glow(0xfff06a), mapSetGroup);
-        rail.rotation.y = Math.PI * .5;
+        // The rail runs down the side wall. Rotating it would send it across
+        // the net and make the parkour lane look like a collision bar.
       }
     }
     for (const [x, z] of [[-14.15, -4.0], [14.15, -1.0], [-14.15, 4.5], [14.15, 6.5]]) {
@@ -793,11 +846,11 @@ function updateBallTrail() {
   trailRibbonGeometry.attributes.position.needsUpdate = true;
 }
 
-const state = { screen: 'menu', mode: 'cpu', map: 'atrium', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', cpuCooldown: .6, cpuSetUp: 0, mateComboReady: 0, mateSetSpot: null, touchCooldown: 0, lastTouch: 'cpu', bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 1 };
+const state = { screen: 'menu', mode: 'cpu', map: 'atrium', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', cpuCooldown: .6, cpuSetUp: 0, mateComboReady: 0, mateSetSpot: null, touchCooldown: 0, lastTouch: 'cpu', playerTouched: false, userActed: false, cpuSaveAttemptRally: -1, bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 1 };
 const MAPS = {
   atrium: { title: 'SUN DECK', detail: 'open sky · balanced flight', gravity: 17.5, wind: 0, jumpMult: 1, accelMult: 1, brakeMult: 1, wallTimer: .9, netUpdraft: 0, styleBonus: 0, floor: 0x075ac4, frame: 0x052e87, glass: 0x28c6f1, bg: 0x0879ce, accent: 0xffe238 },
   pool: { title: 'TIDEGLASS', detail: 'pool light · slow loft · ripple lanes', gravity: 15.8, wind: .16, jumpMult: 1, accelMult: .86, brakeMult: .78, wallTimer: .9, netUpdraft: 2.4, styleBonus: 2, floor: 0x056fba, frame: 0x06438d, glass: 0x3be7f0, bg: 0x13b7d3, accent: 0x8efaff },
-  skyrail: { title: 'SKYRAIL', detail: 'high roof · wall-kick routes · crosswind', gravity: 14.8, wind: .42, jumpMult: 1.08, accelMult: 1, brakeMult: 1, wallTimer: 1.35, netUpdraft: 0, styleBonus: 5, floor: 0x1555c7, frame: 0x24359a, glass: 0x55c9ff, bg: 0x394fd1, accent: 0xfff06a },
+  skyrail: { title: 'SKYRAIL', detail: 'high roof · wall-kick routes · crosswind', gravity: 14.8, wind: 1.25, jumpMult: 1.08, accelMult: 1, brakeMult: 1, wallTimer: 1.35, netUpdraft: 0, styleBonus: 5, floor: 0x1555c7, frame: 0x24359a, glass: 0x55c9ff, bg: 0x394fd1, accent: 0xfff06a },
   arcade: { title: 'ARCADE 2004', detail: 'cobalt neon · tight angles · style bonus', gravity: 18.4, wind: -.18, jumpMult: 1, accelMult: 1.08, brakeMult: 1.04, wallTimer: .9, netUpdraft: 0, styleBonus: 8, floor: 0x1642a8, frame: 0x171d72, glass: 0x3e9ce5, bg: 0x151f82, accent: 0xff70c2 }
 };
 const activeMap = () => MAPS[state.map] || MAPS.atrium;
@@ -857,7 +910,7 @@ function updateAimReticle() {
   }
 }
 
-function solveBallisticVelocity(fromPos, targetPos, baseTime, minNetClearY = 0) {
+function solveBallisticVelocity(fromPos, targetPos, baseTime, minNetClearY = 0, compensateWind = true) {
   // Keep the visual arc family consistent while letting each map's gravity
   // change the actual hang time instead of merely flattening the trajectory.
   let T = Math.max(.26, baseTime * Math.sqrt(BALL_GRAVITY / mapGravity()));
@@ -872,7 +925,7 @@ function solveBallisticVelocity(fromPos, targetPos, baseTime, minNetClearY = 0) 
     }
   }
   return {
-    vx: (targetPos.x - fromPos.x) / T - .5 * (ballState.wind || 0) * T,
+    vx: (targetPos.x - fromPos.x) / T - (compensateWind ? .5 * (ballState.wind || 0) * T : 0),
     vy: (targetPos.y - fromPos.y + .5 * mapGravity() * T * T) / T,
     vz: (targetPos.z - fromPos.z) / T,
     flightTime: T
@@ -963,7 +1016,9 @@ function computePlayerShotFromLookRay(type, fromPos) {
     minNetClearY = 0;
   }
 
-  const solved = solveBallisticVelocity(fromPos, target, flightTime, minNetClearY);
+  // Human shots keep the map wind. CPU and teammate assists pass the default
+  // compensation flag so their support arcs remain readable and consistent.
+  const solved = solveBallisticVelocity(fromPos, target, flightTime, minNetClearY, false);
   aimState.lastTouchType = type;
   aimState.lastTarget.copy(target);
   return { ...solved, target };
@@ -1132,7 +1187,7 @@ window.__aeroDebug = () => {
 };
 
 function resetRound() {
-  state.roundTime = 0; state.roundRally = 0; state.grace = 4.0; state.cpuCooldown = .8; state.touchCooldown = .4; state.lastTouch = 'cpu';
+  state.roundTime = 0; state.roundRally = 0; state.grace = 4.0; state.cpuCooldown = .8; state.touchCooldown = .4; state.lastTouch = 'cpu'; state.playerTouched = false; state.userActed = false; state.cpuSaveAttemptRally = -1;
   state.hitstop = 0; state.slowMo = 0; state.cpuSetUp = 0; state.mateComboReady = 0; state.mateSetSpot = null; frame.classList.remove('slowmo'); ballState.bounces = 0; ballState.netLock = 0; ballState.curveX = 0; ballState.topspin = 0; ballState.wind = activeMap().wind * (Math.random() < .5 ? -1 : 1);
   for (const avatar of [player, mate, cpu, cpuMate]) { avatar.vy = 0; avatar.action = 'idle'; avatar.actionTimer = 0; avatar.wallRun = false; avatar.wallSide = 0; }
   ballGroup.position.set(clamp(player.x * .2, -2.5, 2.5), 3.25, -1.15);
@@ -1173,6 +1228,7 @@ function finishPoint(winner, reason) {
 
 function sendBall(from, type = 'receive', opts = {}) {
   if (from === 'you') {
+    state.playerTouched = true; state.userActed = true;
     const shot = computePlayerShotFromLookRay(type, ballGroup.position);
     ballState.vx = shot.vx;
     ballState.vy = shot.vy;
@@ -1375,6 +1431,7 @@ function launchMate() {
   showCallout('TWIN BOOST', 'launch your teammate sky-high', '#ffffff'); showMateLabel('BOOST ME', '#ffffff');
   setMessage('teammate launch · aim for the spike');
   burst(v(mate.x, .4, mate.z), 0xfff078, 24); state.screenShake = .18; flashFrame(200);
+  state.userActed = true;
   state.boosts++; state.styleMeter = clamp(state.styleMeter + 8, 0, 100);
   recordReplayEvent('boost', { x: mate.x, z: mate.z });
   aeroTone(520, .12, .03, 'triangle');
@@ -1509,8 +1566,8 @@ function updateAvatar(a, dt, input = false) {
       a.wallSide = a.x >= 0 ? 1 : -1;
       a.wallTimer = activeMap().wallTimer;
       a.action = 'wallrun';
-      a.actionDuration = .9;
-      a.actionTimer = .9;
+      a.actionDuration = a.wallTimer;
+      a.actionTimer = a.wallTimer;
       showCallout('WALL RUN', 'kick off the glass rail', '#8efaff');
       burst(v(a.wallSide * 11.55, a.y, a.z), 0x65f5ff, 8);
       wallRipple(a.wallSide, a.y, a.z);
@@ -1605,14 +1662,26 @@ function updateAvatar(a, dt, input = false) {
 }
 
 function estimateBallLanding(position, velocity, floorY = .27) {
+  // Use the same small-step forces as the live ball. This keeps the landing
+  // ring honest when a map adds wind, topspin, curve or the Tideglass updraft.
   const g = mapGravity();
-  const discriminant = Math.max(0, velocity.vy * velocity.vy + 2 * g * (position.y - floorY));
-  const flight = Math.max(0, (velocity.vy + Math.sqrt(discriminant)) / g);
-  return {
-    x: position.x + velocity.vx * flight + .5 * (velocity.wind || 0) * flight * flight,
-    z: position.z + velocity.vz * flight,
-    time: flight
-  };
+  let x = position.x, y = position.y, z = position.z;
+  let vx = velocity.vx || 0, vy = velocity.vy || 0, vz = velocity.vz || 0;
+  const wind = velocity.wind || 0, curve = velocity.curveX || 0, topspin = velocity.topspin || 0;
+  const step = .025;
+  let time = 0;
+  for (let i = 0; i < 160 && y > floorY; i++) {
+    const prevY = y, prevX = x, prevZ = z;
+    vx += (wind + curve) * step;
+    vy -= (g + topspin) * step;
+    if (activeMap().netUpdraft && Math.abs(z) < 1.8 && y > 2.2) vy += activeMap().netUpdraft * step;
+    x += vx * step; y += vy * step; z += vz * step; time += step;
+    if (y <= floorY) {
+      const f = clamp((prevY - floorY) / Math.max(.0001, prevY - y), 0, 1);
+      return { x: lerp(prevX, x, f), z: lerp(prevZ, z, f), time: time - step + step * f };
+    }
+  }
+  return { x, z, time };
 }
 
 function updateCpu(dt) {
@@ -1625,7 +1694,9 @@ function updateCpu(dt) {
     if (just.enter && cpu.y < .03) cpu.vy = 10;
   } else {
     const tier = cpuTier();
-    const incoming = ballGroup.position.z > .45 && (ballState.vz > .05 || state.cpuSetUp > 0);
+    const incoming = state.lastTouch === 'you' || state.lastTouch === 'mate'
+      ? (ballState.vz > .05 && ballGroup.position.z > -2.2) || state.cpuSetUp > 0
+      : state.cpuSetUp > 0;
     const landing = estimateBallLanding(ballGroup.position, ballState);
     const targetX = incoming ? clamp(landing.x, -9.6, 9.6) : clamp(ballGroup.position.x, -10.7, 10.7);
     const targetZ = incoming ? clamp(landing.z, state.cpuSetUp > 0 ? 1.35 : 1.3, 8.0) : 5.0;
@@ -1650,12 +1721,13 @@ function cpuTier() {
 function updateCpuMate(dt) {
   if (state.mode === 'local' || cpuMate.ragdoll?.active) return;
   const tier = cpuTier();
-  const incoming = ballGroup.position.z > .35 && ballState.vz > .05 && state.cpuCooldown <= 0;
+  const incoming = (state.lastTouch === 'you' || state.lastTouch === 'mate') && ballState.vz > .05 && ballGroup.position.z > -2.2 && state.cpuCooldown <= 0;
   const landing = estimateBallLanding(ballGroup.position, ballState);
   // Two readable defensive zones. The primary defender owns the near half while
   // the mate shades the opposite lane and only commits when the landing is real.
   const coverX = clamp(-cpu.x * .82, -9.2, 9.2);
-  const targetX = incoming ? clamp(lerp(coverX, landing.x, tier.anticipation), -9.6, 9.6) : coverX;
+  const laneBias = cpuMate.x <= 0 ? -1.0 : 1.0;
+  const targetX = incoming ? clamp(landing.x + laneBias, -9.6, 9.6) : coverX;
   const targetZ = incoming ? clamp(landing.z + .45, 1.1, 8.1) : 6.05;
   const desiredVx = clamp((targetX - cpuMate.x) * 3.0, -tier.speed, tier.speed);
   const desiredVz = clamp((targetZ - cpuMate.z) * 3.0, -tier.speed, tier.speed);
@@ -1736,36 +1808,53 @@ function updateBall(dt) {
       if (contact < bestContact) { bestContact = contact; bestHorizontal = horizontal; bestReach = reach; defender = candidate; }
       if (contact < reach) break;
     }
+    const canAttempt = state.cpuSaveAttemptRally !== state.roundRally;
     const saveChance = defender ? clamp(tier.save + clamp(1 - bestContact / Math.max(bestReach, .01), 0, 1) * .24, .35, .97) : 0;
-    if (defender && bestContact < bestReach && Math.random() < saveChance) {
+    if (defender && bestContact < bestReach && canAttempt && (state.cpuSaveAttemptRally = state.roundRally, Math.random() < saveChance)) {
       const action = ballGroup.position.y > 2.75 ? 'set' : 'receive';
       defender.action = action; defender.actionDuration = .4; defender.actionTimer = .4;
       sendBall(defender === cpuMate ? 'cpuMate' : 'cpu', action);
       setMessage(action === 'set' ? 'cpu set · close the hitter' : defender === cpuMate ? 'cpu mate return · zone covered' : 'cpu return · body contact');
       if (action === 'set') showCallout('CPU SET', 'read the approach', '#ff82c5');
       aeroTone(action === 'set' ? 430 : 300, .06, .018, 'sine');
-    } else if (defender && bestContact < bestReach && bestHorizontal < 2.8 && ballGroup.position.y < 2.25) {
-      defender.action = 'dive'; defender.actionTimer = .5;
-      ragdollImpulse(defender, { x: (ballGroup.position.x - defender.x) * 1.2, y: 2.4, z: -1.8 }, .62, { activeStrength: .1 });
-      setMessage(defender === cpuMate ? 'cpu mate mistimed the read' : 'cpu mistimed the read · punish the gap');
+    } else if (defender && bestContact < bestReach && canAttempt) {
+      state.cpuSaveAttemptRally = state.roundRally;
+      // Lock a miss for the rest of this approach. Without this guard a high
+      // ball re-rolls every frame and becomes a perfect return in practice.
       state.cpuCooldown = .42;
+      if (bestHorizontal < 3.7 && ballGroup.position.y < 2.25) {
+        defender.action = 'dive'; defender.actionTimer = .5;
+        ragdollImpulse(defender, { x: (ballGroup.position.x - defender.x) * 1.2, y: 2.4, z: -1.8 }, .62, { activeStrength: .1 });
+        setMessage(defender === cpuMate ? 'cpu mate mistimed the read' : 'cpu mistimed the read · punish the gap');
+      } else {
+        defender.action = 'reach'; defender.actionDuration = .28; defender.actionTimer = .28;
+        setMessage(defender === cpuMate ? 'cpu mate reached late' : 'cpu reached late · punish the gap');
+      }
+    } else if (defender && bestHorizontal < 3.9 && ballGroup.position.y < 2.25 && canAttempt) {
+      // A late lunge makes corner shots contestable without giving the CPU a
+      // free teleport. The failed lunge becomes the same visible ragdoll dive.
+      defender.action = 'dive'; defender.actionTimer = .5;
+      ragdollImpulse(defender, { x: (ballGroup.position.x - defender.x) * 1.35, y: 2.5, z: -1.8 }, .62, { activeStrength: .1 });
+      state.cpuCooldown = .42;
+      state.cpuSaveAttemptRally = state.roundRally;
+      setMessage(defender === cpuMate ? 'cpu mate lunged late' : 'cpu lunged late · punish the gap');
     }
   }
   if (ballGroup.position.y < .26) {
     // The opening grace window is a real playable buffer. A teammate assist
     // can happen during it, but that first accidental drop cannot award a
     // point before the player has had time to read the serve and move.
-    if (state.roundRally > 0 && state.grace <= 0) {
+    if (state.roundRally > 0 && (state.grace <= 0 || state.userActed)) {
       const inCourt = Math.abs(ballGroup.position.x) <= 10.05 && Math.abs(ballGroup.position.z) <= 7.25;
       const lastWasPlayer = state.lastTouch === 'you' || state.lastTouch === 'mate';
       if (!inCourt) { finishPoint(lastWasPlayer ? 'cpu' : 'you', 'out of bounds · read the line'); return; }
       if (ballGroup.position.z > .2) { finishPoint('you', 'ball down on rose side'); return; }
     }
-    if (state.grace > 0 || state.roundRally === 0) {
+    if ((state.grace > 0 && !state.userActed) || state.roundRally === 0) {
       ballState.bounces = 0; ballState.netLock = 0;
       ballGroup.position.set(clamp(player.x * .2, -2.5, 2.5), 3.25, -1.15);
       ballState.vx = (Math.random() - .5) * .9; ballState.vy = -1.6; ballState.vz = -3.45;
-      state.roundRally = 0; state.lastTouch = 'cpu'; state.mateComboReady = 0; state.mateSetSpot = null;
+      state.roundRally = 0; state.lastTouch = 'cpu'; state.playerTouched = false; state.userActed = false; state.mateComboReady = 0; state.mateSetSpot = null;
       state.cpuCooldown = .8; state.touchCooldown = 0;
       setMessage('serve incoming · move under it');
       return;
@@ -2044,7 +2133,6 @@ function updateCamera(dt) {
   cameraDistance = targetDistance < cameraDistance ? targetDistance : damp(cameraDistance, targetDistance, 10, dt);
   camera.position.copy(pivot).addScaledVector(back, cameraDistance);
   const lookTarget = pivot.clone().addScaledVector(v(basis.forward3D.x, basis.forward3D.y, basis.forward3D.z), 16);
-  if (state.screen === 'live') lookTarget.lerp(ballGroup.position, .14);
   camera.lookAt(lookTarget);
   camera.updateMatrixWorld();
   updateAimReticle();
@@ -2077,6 +2165,7 @@ function update(dt, t) {
   aeroBubbles.forEach((b, i) => { b.position.y += b.userData.speed * dt; b.position.x += Math.sin(t * .45 + b.userData.phase) * .0015; if (b.position.y > 10.8) b.position.y = 1.0 + (i % 7) * 1.1; b.material.opacity = .16 + .08 * Math.sin(t * 1.2 + b.userData.phase); });
   if (mateLabelLife > 0) { mateLabelLife -= dt; mateLabel.position.set(mate.x, mate.y + 1.78, mate.z); mateLabel.material.opacity = clamp(mateLabelLife / .22, 0, 1); if (mateLabelLife <= 0) mateLabel.visible = false; }
   trickHoops.forEach((hoop, i) => {
+    if (!hoop.visible) return;
     hoop.rotation.z += dt * (0.6 + i * .18);
     const d = Math.hypot(player.x - hoop.position.x, player.y + 1.0 - hoop.position.y, player.z - hoop.position.z);
     if (d < .92 && player.action === 'trick' && !hoop.userData.hit) {
