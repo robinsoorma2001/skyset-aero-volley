@@ -7,7 +7,7 @@ const canvas = document.getElementById('game');
 const frame = document.getElementById('game-frame');
 const ui = {
   player: document.getElementById('player-score'), enemy: document.getElementById('enemy-score'), rally: document.getElementById('rally'), message: document.getElementById('message'),
-  energy: document.getElementById('energy-bar'), energyLabel: document.getElementById('energy-label'), start: document.getElementById('start-overlay'), end: document.getElementById('end-overlay'), endTitle: document.getElementById('end-title'), endCopy: document.getElementById('end-copy'),
+  energy: document.getElementById('energy-bar'), energyLabel: document.getElementById('energy-label'), styleBar: document.getElementById('style-bar'), styleLabel: document.getElementById('style-label'), start: document.getElementById('start-overlay'), end: document.getElementById('end-overlay'), endTitle: document.getElementById('end-title'), endCopy: document.getElementById('end-copy'),
   callout: document.getElementById('action-callout'), word: document.getElementById('action-word'), sub: document.getElementById('action-sub'),
   practicePanel: document.getElementById('practice-panel'), practiceCrosshair: document.getElementById('practice-crosshair'), practiceSpeed: document.getElementById('practice-speed'), practiceAccel: document.getElementById('practice-accel'), practiceBrake: document.getElementById('practice-brake'), practiceReadout: document.getElementById('practice-readout')
 };
@@ -20,7 +20,7 @@ const approach = (current, target, delta) => current < target ? Math.min(current
 const dampAngle = (current, target, lambda, dt) => lerpAngle(current, target, 1 - Math.exp(-lambda * dt));
 const wrapAngle = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 const v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const keys = Object.create(null), just = Object.create(null);
+const keys = Object.create(null), just = Object.create(null), inputBuffer = Object.create(null);
 const look = { yaw: 0, pitch: 0.04, sensitivity: .0024, dragging: false, locked: false, skipNextLockMove: false, lastX: 0, lastY: 0 };
 const practice = { active: false, speed: 8, accel: 64, brake: 92 };
 const BALL_GRAVITY = 17.5;
@@ -433,7 +433,11 @@ const sky = new THREE.Mesh(new THREE.PlaneGeometry(34, 10), new THREE.MeshBasicM
 const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .68 });
 for (const [x, y, s] of [[-12, 6.3, 1.3], [-5, 4.8, .8], [4, 6.2, 1.4], [12, 5.2, .9]]) { const c = new THREE.Group(); c.position.set(x, y, 14.33); for (let i = 0; i < 4; i++) { const q = new THREE.Mesh(new THREE.SphereGeometry(s * (.6 + i * .12), 12, 8), cloudMat); q.position.set((i - 1.5) * s * .7, Math.sin(i) * .13, 0); c.add(q); } scene.add(c); }
 const hill = new THREE.Mesh(new THREE.SphereGeometry(12, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x43b74a })); hill.scale.set(1, .14, .25); hill.position.set(0, 1.72, 14.28); scene.add(hill);
+const aeroBubbles = [];
+const bubbleMat = new THREE.MeshPhysicalMaterial({ color: 0x9cfaff, transparent: true, opacity: .24, roughness: .05, metalness: .05, clearcoat: 1, depthWrite: false });
+for (let i = 0; i < 20; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(.08 + (i % 4) * .035, 12, 8), bubbleMat.clone()); b.position.set((Math.random() - .5) * 30, 1.2 + Math.random() * 8, -12 + Math.random() * 26); b.userData.phase = Math.random() * 6.28; b.userData.speed = .08 + Math.random() * .12; scene.add(b); aeroBubbles.push(b); }
 const scoreCanvas = document.createElement('canvas'); scoreCanvas.width = 640; scoreCanvas.height = 170; const scoreCtx = scoreCanvas.getContext('2d'); scoreCtx.fillStyle = '#052367'; scoreCtx.fillRect(0, 0, 640, 170); scoreCtx.strokeStyle = '#7cf7ff'; scoreCtx.lineWidth = 8; scoreCtx.strokeRect(6, 6, 628, 158); scoreCtx.fillStyle = '#bbffff'; scoreCtx.font = '900 82px ui-monospace, monospace'; scoreCtx.textAlign = 'center'; scoreCtx.fillText('00  00', 320, 112); const scoreTexture = new THREE.CanvasTexture(scoreCanvas); const scorePanel = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 1.28), new THREE.MeshBasicMaterial({ map: scoreTexture, transparent: true, side: THREE.DoubleSide })); scorePanel.position.set(0, 8.2, 14.32); scene.add(scorePanel);
+function updateWorldScore() { if (!scoreCtx || !scoreTexture) return; scoreCtx.clearRect(0, 0, 640, 170); scoreCtx.fillStyle = '#052367'; scoreCtx.fillRect(0, 0, 640, 170); scoreCtx.strokeStyle = '#7cf7ff'; scoreCtx.strokeRect(6, 6, 628, 158); scoreCtx.fillStyle = '#bbffff'; scoreCtx.font = '900 82px ui-monospace, monospace'; scoreCtx.textAlign = 'center'; scoreCtx.fillText(`${String(state.scoreYou).padStart(2, '0')}  ${String(state.scoreCpu).padStart(2, '0')}`, 320, 112); scoreTexture.needsUpdate = true; }
 // Hanging plants and vines sell the open-air reference without blocking play.
 const vineMat = mat(0x1dbe66, { roughness: .32, clearcoat: .35 });
 for (const [x, z, len] of [[-13, 13.5, 2.5], [-6, 13.8, 1.7], [0, 13.95, 3.15], [8, 13.7, 2.2], [14, 13.3, 1.3]]) { const g = new THREE.Group(); g.position.set(x, 11.2, z); const stem = new THREE.Mesh(new THREE.CylinderGeometry(.035, .05, len, 8), vineMat); stem.position.y = -len / 2; g.add(stem); for (let i = 0; i < 4; i++) { const leaf = new THREE.Mesh(new THREE.SphereGeometry(.13, 8, 6), vineMat); leaf.scale.set(.65, .22, 1); leaf.position.set(Math.sin(i * 2.1) * .22, -len * (.2 + i * .18), Math.cos(i) * .08); g.add(leaf); } scene.add(g); }
@@ -465,6 +469,7 @@ function impactRing(pos, color = 0x9cffff) {
   const ring = new THREE.Mesh(new THREE.TorusGeometry(.28, .026, 8, 32), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .9 }));
   ring.position.copy(pos); ring.rotation.x = Math.PI / 2; ring.userData.life = .30; ring.userData.v = v(0, 0, 0); ring.userData.ring = true; scene.add(ring); particles.push(ring);
 }
+function wallRipple(side, y, z) { const r = new THREE.Mesh(new THREE.TorusGeometry(.18, .018, 8, 24), new THREE.MeshBasicMaterial({ color: 0x8efaff, transparent: true, opacity: .9, depthWrite: false })); r.position.set(side * 12.35, y, z); r.rotation.y = Math.PI / 2; r.userData.life = .34; r.userData.v = v(0, 0, 0); r.userData.ring = true; r.userData.wall = true; scene.add(r); particles.push(r); }
 
 function createAeroShellMaterial() {
   return new THREE.MeshPhysicalMaterial({
@@ -635,7 +640,7 @@ function createAvatar(color, accent, name) {
       headVelX: 0, headVelY: 0, headVelZ: 0,
       landDip: 0
     },
-    launchT: 0, launchFrom: v(), launchTarget: v(), launchHit: false, launchCooldown: 0, assistCooldown: 0, assistCount: 0, wallRun: false, wallSide: 0, wallTimer: 0, trickName: '', trickChargeTimer: 0, trickCharge: 0
+    launchT: 0, launchFrom: v(), launchTarget: v(), launchHit: false, launchCooldown: 0, assistCooldown: 0, assistCount: 0, wallRun: false, wallSide: 0, wallTimer: 0, wallCooldown: 0, trickName: '', trickChargeTimer: 0, trickCharge: 0
   };
   root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   scene.add(root);
@@ -661,15 +666,27 @@ const ballTrail = trailColors.map((color, i) => {
   scene.add(m);
   return m;
 });
-const ballHistory = Array.from({ length: trailColors.length }, () => v());
+const ballHistory = Array.from({ length: 16 }, () => v());
 let trailReady = false;
+const trailRibbonGeometry = new THREE.BufferGeometry();
+const trailRibbonPositions = new Float32Array(32 * 3);
+trailRibbonGeometry.setAttribute('position', new THREE.BufferAttribute(trailRibbonPositions, 3));
+const trailRibbonIndices = [];
+for (let i = 0; i < 15; i++) trailRibbonIndices.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+trailRibbonGeometry.setIndex(trailRibbonIndices);
+const trailRibbon = new THREE.Mesh(trailRibbonGeometry, new THREE.MeshBasicMaterial({ color: 0x8efaff, transparent: true, opacity: .55, side: THREE.DoubleSide, depthWrite: false }));
+scene.add(trailRibbon);
 function updateBallTrail() {
+  if (state?.hitstop > 0) return;
   if (!trailReady) { for (const h of ballHistory) h.copy(ballGroup.position); trailReady = true; }
   ballHistory.unshift(ballGroup.position.clone()); ballHistory.pop();
   ballTrail.forEach((m, i) => { const p = ballHistory[i]; m.position.copy(p); m.material.opacity = .48 - i * .055; m.scale.setScalar(1 - i * .08); });
+  ballTrail.forEach(m => { m.visible = false; });
+  for (let i = 0; i < 16; i++) { const p = ballHistory[Math.min(i, ballHistory.length - 1)]; const next = ballHistory[Math.min(i + 1, ballHistory.length - 1)]; const dx = p.z - next.z, dz = -(p.x - next.x); const len = Math.hypot(dx, dz) || 1; const w = .16 * (1 - i / 18); const a = i * 2 * 3, b = a + 3; trailRibbonPositions[a] = p.x + dx / len * w; trailRibbonPositions[a + 1] = p.y + .02; trailRibbonPositions[a + 2] = p.z + dz / len * w; trailRibbonPositions[b] = p.x - dx / len * w; trailRibbonPositions[b + 1] = p.y - .02; trailRibbonPositions[b + 2] = p.z - dz / len * w; }
+  trailRibbonGeometry.attributes.position.needsUpdate = true;
 }
 
-const state = { screen: 'menu', mode: 'cpu', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', cpuCooldown: .6, touchCooldown: 0, lastTouch: 'cpu', bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 2 };
+const state = { screen: 'menu', mode: 'cpu', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', cpuCooldown: .6, cpuSetUp: 0, touchCooldown: 0, lastTouch: 'cpu', bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 2 };
 const ballState = { vx: 0, vy: 0, vz: 0, curveX: 0, topspin: 0, bounces: 0, netLock: 0 };
 const aimState = {
   target: v(0, .27, 4.5),
@@ -873,11 +890,14 @@ function updateHud() {
   ui.rally.textContent = practice.active ? 'practice / free move' : `rally ${state.rally} · set ${state.set}`;
   ui.message.textContent = state.message;
   state.matchGrade = computeMatchGrade();
+  updateWorldScore();
   if (ui.grade) ui.grade.textContent = `GRADE ${state.matchGrade}`;
   if (ui.stats) ui.stats.textContent = `BEST ${state.maxRally} · BOOST ${state.boosts}`;
   if (ui.style) ui.style.textContent = `STYLE ${Math.round(state.styleMeter)}%`;
   ui.energy.style.width = `${player.energy}%`;
   ui.energyLabel.textContent = `${Math.round(player.energy)}%`;
+  if (ui.styleBar) ui.styleBar.style.width = `${state.styleMeter}%`;
+  if (ui.styleLabel) ui.styleLabel.textContent = `${Math.round(state.styleMeter)}`;
   if (ui.practiceCrosshair) ui.practiceCrosshair.hidden = !(state.screen === 'live' || state.screen === 'practice');
   updatePracticeHud();
 }
@@ -900,6 +920,7 @@ function resetAvatarRagdoll(a) {
   a.wallRun = false;
   a.wallSide = 0;
   a.wallTimer = 0;
+  a.wallCooldown = 0;
 }
 function resetPracticeState() {
   state.screen = 'practice'; state.scoreYou = 0; state.scoreCpu = 0; state.rally = 0;
@@ -1013,6 +1034,8 @@ function sendBall(from, type = 'receive', opts = {}) {
     if (opts.parry) {
       ballState.vx *= 1.18; ballState.vy += 1.15; ballState.vz *= 1.18;
       state.hitstop = .095; state.styleMeter = clamp(state.styleMeter + 18, 0, 100); triggerSlowMo(.24, .24);
+    } else if (type === 'spike') {
+      state.hitstop = .045; triggerSlowMo(.12, .42);
     }
   } else if (from === 'mate') {
     // The teammate can save a bad ball with a high cooperative set, or finish a launch with a spike.
@@ -1023,6 +1046,13 @@ function sendBall(from, type = 'receive', opts = {}) {
     const solved = solveBallisticVelocity(ballGroup.position, target, isAssistSet ? 1.05 : .72, isAssistSet ? 3.7 : 3.65);
     ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
     mate.assistCount += isAssistSet ? 1 : 0;
+  } else if (from === 'cpuMate') {
+    // The second CPU defender sends a visible high set to the primary hitter
+    // instead of teleporting the ball straight back across the net.
+    const target = v(clamp(cpu.x, -8.2, 8.2), 2.9, 1.55);
+    const solved = solveBallisticVelocity(ballGroup.position, target, .82, 0);
+    ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
+    state.cpuSetUp = .95;
   } else {
     // CPU return keeps rallies readable and lively toward the gold side.
     const targetX = clamp(player.x * .65 + (Math.random() - .5) * 3.0, -7.2, 7.2);
@@ -1263,6 +1293,8 @@ function updateAvatar(a, dt, input = false) {
   }
   let wishX = 0, wishZ = 0, inputLength = 0;
   const prevVx = a.vx, prevVz = a.vz;
+  if (a.y <= .02) a.coyoteTimer = .09;
+  else a.coyoteTimer = Math.max(0, (a.coyoteTimer || 0) - dt);
   if (input) {
     const ax = (keys.d ? 1 : 0) - (keys.a ? 1 : 0);
     const az = (keys.w ? 1 : 0) - (keys.s ? 1 : 0);
@@ -1287,8 +1319,9 @@ function updateAvatar(a, dt, input = false) {
     }
     // Side-wall run. The cyan rails mark a forgiving parkour lane on either court wall.
     a.wallTimer = Math.max(0, (a.wallTimer || 0) - dt);
+    a.wallCooldown = Math.max(0, (a.wallCooldown || 0) - dt);
     const nearWall = Math.abs(a.x) > 11.25 && a.y > .22 && a.y < 4.2;
-    if (!a.wallRun && nearWall && inputLength > 0) {
+    if (!a.wallRun && a.wallCooldown <= 0 && nearWall && inputLength > 0) {
       a.wallRun = true;
       a.wallSide = a.x >= 0 ? 1 : -1;
       a.wallTimer = .9;
@@ -1297,10 +1330,12 @@ function updateAvatar(a, dt, input = false) {
       a.actionTimer = .9;
       showCallout('WALL RUN', 'kick off the glass rail', '#8efaff');
       burst(v(a.wallSide * 11.55, a.y, a.z), 0x65f5ff, 8);
+      wallRipple(a.wallSide, a.y, a.z);
     }
     if (a.wallRun && (!nearWall || a.wallTimer <= 0)) {
       a.wallRun = false;
       a.wallSide = 0;
+      a.wallCooldown = .35;
       if (a.action === 'wallrun') a.action = 'idle';
     }
     if (a.dashTimer <= 0) {
@@ -1316,32 +1351,27 @@ function updateAvatar(a, dt, input = false) {
       if (distance <= maxStep) { a.vx = targetVx; a.vz = targetVz; }
       else { const s = maxStep / distance; a.vx += dvx * s; a.vz += dvz * s; }
     }
-    if (just[' '] || just.space) {
+    const jumpQueued = just[' '] || just.space || (a === player && (a.jumpBuffer || 0) > 0);
+    if (jumpQueued) {
       if (a.wallRun) {
         // A wall jump kicks away from the glass and converts the run into a readable trick arc.
-        a.wallRun = false; a.wallTimer = 0;
+        a.wallRun = false; a.wallTimer = 0; a.wallCooldown = .35;
         a.vx = -a.wallSide * 8.6;
         a.vy = 13.2;
         a.action = 'wallkick'; a.actionDuration = .62; a.actionTimer = .62; a.trickName = 'wall-kick';
+        a.trickChargeTimer = 1.0; a.trickCharge = 1;
         a.spring.twist += a.wallSide * .95;
         showCallout('WALL KICK', 'launch back into the rally', '#fff06a');
         burst(v(a.wallSide * 11.5, a.y, a.z), 0xfff06a, 14);
+        wallRipple(a.wallSide, a.y, a.z);
         // Release the articulated rig for a split-second so the kick has real limb inertia.
         // Rapier blends the body back into the airborne wall-kick pose after the tumble.
-        ragdollImpulse(a, {
-          x: -a.wallSide * 5.8,
-          y: 6.4,
-          z: a.vz * .2
-        }, .22, {
-          spinY: a.wallSide * 4.8,
-          spinZ: -a.wallSide * 3.4,
-          recoverToAir: true,
-          recoverAction: 'wallkick'
-        });
+        a.spring.pitch -= .65; a.spring.twist += a.wallSide * 1.8;
         a.wallSide = 0;
-      } else if (a.y <= .02) {
+      } else if (a.y <= .02 || (a.coyoteTimer || 0) > 0) {
         a.vy = 12.2; a.action = 'jump'; a.actionDuration = .45; a.actionTimer = .45;
         a.spring.headVelY -= 2.4;
+        a.coyoteTimer = 0; a.jumpBuffer = 0;
         burst(v(a.x, .15, a.z), 0x9cffff, 7);
       }
     }
@@ -1479,20 +1509,32 @@ function updateBall(dt) {
   // CPU contact is resolved at the actual body, with no ball repositioning or net-line teleport.
   // The second defender shares the back court in a real zone, so CPU returns look
   // like physical teammates rather than a single character teleporting to the ball.
+  if (state.mode === 'cpu' && state.cpuSetUp > 0 && ballGroup.position.z > .7 && ballState.vz < -.05 && state.cpuCooldown <= 0 && ballGroup.position.y < 5.4) {
+    const contact = Math.hypot(ballGroup.position.x - cpu.x, ballGroup.position.z - cpu.z, ballGroup.position.y - (cpu.y + 1.25));
+    const reach = cpu.y > .25 ? cpuTier().reach + .32 : cpuTier().reach + .12;
+    if (contact < reach) {
+      cpu.action = 'spike'; cpu.actionDuration = .46; cpu.actionTimer = .46;
+      sendBall('cpu', 'spike');
+      state.cpuSetUp = 0; state.cpuCooldown = .82;
+      setMessage('cpu finish · read the hitter');
+      showCallout('CPU SPIKE', 'close the tape', '#ff82c5');
+      impactRing(ballGroup.position, 0xff82c5);
+    }
+  }
   if (state.mode === 'cpu' && ballGroup.position.z > .7 && ballState.vz > 0 && state.cpuCooldown <= 0 && ballGroup.position.y < 4.8) {
     const tier = cpuTier();
     const defenders = [cpu, cpuMate];
-    let defender = null, bestContact = Infinity, bestHorizontal = Infinity;
+    let defender = null, bestContact = Infinity, bestHorizontal = Infinity, bestReach = 0;
     for (const candidate of defenders) {
       if (candidate.ragdoll?.active) continue;
       const horizontal = Math.hypot(ballGroup.position.x - candidate.x, ballGroup.position.z - candidate.z);
       const vertical = Math.abs(ballGroup.position.y - (candidate.y + 1.25));
       const reach = candidate.y > .25 ? tier.reach + .28 : tier.reach;
       const contact = Math.hypot(horizontal, vertical);
-      if (contact < bestContact) { bestContact = contact; bestHorizontal = horizontal; defender = candidate; }
+      if (contact < bestContact) { bestContact = contact; bestHorizontal = horizontal; bestReach = reach; defender = candidate; }
       if (contact < reach) break;
     }
-    if (defender) {
+    if (defender && bestContact < bestReach) {
       const action = ballGroup.position.y > 2.75 ? 'set' : 'receive';
       defender.action = action; defender.actionDuration = .4; defender.actionTimer = .4;
       sendBall(defender === cpuMate ? 'cpuMate' : 'cpu', action);
@@ -1506,6 +1548,7 @@ function updateBall(dt) {
     state.cpuCooldown = .82;
   }
   if (ballGroup.position.y < .26) {
+    if (ballGroup.position.z > .2 && state.roundRally > 0) { finishPoint('you', 'ball down on rose side'); return; }
     if (state.grace > 0 || state.roundRally === 0) {
       ballState.bounces = 0; ballState.netLock = 0;
       ballGroup.position.set(clamp(player.x * .2, -2.5, 2.5), 3.25, -1.15);
@@ -1561,6 +1604,7 @@ function poseAvatar(a, t, dt = .016) {
   const isSet = action === 'set' || action === 'launch';
   const isSpike = action === 'spike';
   const isReceive = action === 'receive';
+  const isBlock = action === 'block';
   const isTrick = action === 'trick' || action === 'wallkick' || action === 'wallrun';
   const actionProg = a.actionDuration > 0 ? clamp(1 - a.actionTimer / a.actionDuration, 0, 1) : 0;
 
@@ -1599,6 +1643,7 @@ function poseAvatar(a, t, dt = .016) {
 
   const torsoPos = v(0, RIG.torsoY + crouch, 0);
   const torsoQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(sp.pitch, sp.twist, sp.roll, 'YXZ'));
+  if (action === 'trick') torsoQ.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI * 2 * smoothstep(actionProg)));
 
   // Floating head perched above tilted torso with visible air gap + inertial lag.
   const headPos = v(0, .64, 0).applyQuaternion(torsoQ).add(torsoPos);
@@ -1622,6 +1667,13 @@ function poseAvatar(a, t, dt = .016) {
     elbowR = shoulderR.clone().add(v(-.07, -.21, .21));
     handL = v(-.045, 1.18 + crouch + tiltY, .47);
     handR = v(.045, 1.18 + crouch + tiltY, .47);
+  } else if (isBlock) {
+    // Two-handed tape block silhouette. The long arms read above the head while
+    // the legs pike inward, matching the source game's readable stick geometry.
+    elbowL = shoulderL.clone().add(v(-.13, .34, .10));
+    elbowR = shoulderR.clone().add(v(.13, .34, .10));
+    handL = v(-.14, 2.40 + crouch, .25);
+    handR = v(.14, 2.40 + crouch, .25);
   } else if (isSet) {
     // High overhead setting cup just above the forehead.
     elbowL = shoulderL.clone().add(v(-.14, .22, .14));
@@ -1663,7 +1715,7 @@ function poseAvatar(a, t, dt = .016) {
   let kneeL, footL, kneeR, footR;
   if (airborne) {
     const tuck = clamp(a.vy / 11, -.6, 1);
-    const pike = isSpike ? .24 : isTrick ? .42 : 0;
+    const pike = isSpike ? .24 : isBlock ? .28 : isTrick ? .42 : 0;
     kneeL = hipL.clone().add(v(-.02, -.28 + Math.max(0, tuck) * .10, .16 + pike));
     kneeR = hipR.clone().add(v(.02, -.30 + Math.max(0, tuck) * .06, -.08 + pike));
     footL = kneeL.clone().add(v(-.01, -.32, -.22 - pike));
@@ -1776,7 +1828,18 @@ function update(dt, t) {
   player.trickChargeTimer = Math.max(0, (player.trickChargeTimer || 0) - simDt);
   frame.classList.toggle('slowmo', state.slowMo > 0);
   if (player.trickChargeTimer <= 0) player.trickCharge = 0;
+  for (const [key, action] of [['z', 'receive'], ['x', 'set'], ['c', 'spike']]) {
+    if (!(key in inputBuffer)) continue;
+    inputBuffer[key] -= dt;
+    const before = state.rally;
+    if (state.screen === 'live') tryTouch(action);
+    if (state.rally !== before || inputBuffer[key] <= 0) delete inputBuffer[key];
+  }
+  if (inputBuffer.space !== undefined) { inputBuffer.space -= dt; player.jumpBuffer = Math.max(0, inputBuffer.space); if (inputBuffer.space <= 0) delete inputBuffer.space; }
   updateBallTrail();
+  aeroBubbles.forEach((b, i) => { b.position.y += b.userData.speed * dt; b.position.x += Math.sin(t * .45 + b.userData.phase) * .0015; if (b.position.y > 10.8) b.position.y = 1.0 + (i % 7) * 1.1; b.material.opacity = .16 + .08 * Math.sin(t * 1.2 + b.userData.phase); });
+  aimRing.material.color.set(player.trickChargeTimer > 0 ? 0xffe66b : 0x8efaff);
+  if (player.trickChargeTimer > 0) { player.ring.material.color.set(0xffe66b); player.ring.material.opacity = .95; } else player.ring.material.color.set(player.accent);
   if (state.screen === 'live' || state.screen === 'practice') {
     updateAvatar(player, simDt, true);
     if (state.screen === 'live') {
@@ -1817,7 +1880,7 @@ function update(dt, t) {
     p.material.opacity = clamp(p.userData.life / (p.userData.ring ? .30 : 1), 0, 1);
   }
   for (let i = particles.length - 1; i >= 0; i--) if (particles[i].userData.life <= 0) { scene.remove(particles[i]); particles.splice(i, 1); }
-  if (state.callout > 0) { state.callout -= simDt; if (state.callout <= 0) frame.classList.remove('callout'); }
+  if (state.callout > 0) { state.callout -= dt; if (state.callout <= 0) frame.classList.remove('callout'); }
 
   // Fixed-timestep Rapier stepping (120Hz substeps for crisp, stable jointed ragdoll contacts).
   physicsAccumulator = Math.min(physicsAccumulator + simDt, .08);
@@ -1832,12 +1895,12 @@ function update(dt, t) {
     const r = a.ragdoll;
     if (!r) continue;
     if (r.active) {
-      r.timer -= dt;
+      r.timer -= simDt;
       if (r.timer <= 0) {
         endRagdollToRecover(a);
       }
     } else if (r.mode === 'recover') {
-      r.recoverTimer -= dt;
+      r.recoverTimer -= simDt;
       if (r.recoverTimer <= 0) {
         r.mode = 'none';
         r.recoverTimer = 0;
@@ -1851,7 +1914,10 @@ function update(dt, t) {
   poseAvatar(cpu, t, simDt);
   poseAvatar(cpuMate, t, simDt);
   ballRing.position.set(ballGroup.position.x, .045, ballGroup.position.z);
-  ballRing.scale.setScalar(1 + Math.sin(t * 7) * .06);
+  const timing = estimateBallLanding(ballGroup.position, ballState);
+  const incomingTiming = state.screen === 'live' && ballGroup.position.y > .32 && Math.abs(ballState.vz) > .4;
+  ballRing.scale.setScalar(incomingTiming ? clamp(.12 + timing.time * .42, .14, 1.12) : 1 + Math.sin(t * 7) * .06);
+  ballRing.material.opacity = incomingTiming ? .38 + .28 * Math.sin(t * 10) : .62;
   updateCamera(dt);
   updateHud();
   Object.keys(just).forEach(k => delete just[k]);
@@ -1880,9 +1946,8 @@ window.addEventListener('keydown', e => {
   }
   if (!e.repeat && k === 'f') triggerDive();
   if (!e.repeat && k === 'q') triggerTrick('aero-flip');
-  if (!e.repeat && k === 'z') tryTouch('receive');
-  if (!e.repeat && k === 'x') tryTouch('set');
-  if (!e.repeat && k === 'c') tryTouch('spike');
+  if (!e.repeat && ['z', 'x', 'c'].includes(k)) inputBuffer[k] = .12;
+  if (!e.repeat && k === ' ') inputBuffer.space = .12;
   if (!e.repeat && k === 'v') launchMate();
 });
 window.addEventListener('keyup', e => { keys[keyboardKey(e)] = false; });
