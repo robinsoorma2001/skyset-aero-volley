@@ -1297,6 +1297,7 @@ window.__aeroDebug = () => {
 
 function resetRound() {
   state.roundTime = 0; state.roundRally = 0; state.grace = 7.0; state.cpuCooldown = .8; state.touchCooldown = .4; state.lastTouch = 'cpu'; state.playerTouched = false; state.userActed = false; state.engaged = false; state.cpuSaveAttemptRally = -1;
+  player.swingLock = 0; player.airSwing = false;
   state.hitstop = 0; state.slowMo = 0; state.cpuSetUp = 0; state.setUpSpike = false; state.mateComboReady = 0; state.mateSetSpot = null; frame.classList.remove('slowmo'); ballState.bounces = 0; ballState.netLock = 0; ballState.curveX = 0; ballState.topspin = 0; ballState.wind = activeMap().wind * (Math.random() < .5 ? -1 : 1);
   for (const avatar of [player, mate, cpu, cpuMate]) { avatar.vy = 0; avatar.action = 'idle'; avatar.actionTimer = 0; avatar.wallRun = false; avatar.wallSide = 0; }
   ballGroup.position.set(clamp(player.x * .2, -2.5, 2.5), 3.25, -1.15);
@@ -2406,14 +2407,27 @@ function update(dt, t) {
   state.mateComboReady = Math.max(0, state.mateComboReady - simDt);
   state.cpuSetUp = Math.max(0, state.cpuSetUp - simDt);
   player.trickChargeTimer = Math.max(0, (player.trickChargeTimer || 0) - simDt);
+  player.swingLock = Math.max(0, (player.swingLock || 0) - simDt);
+  if (player.airSwing && player.y <= .02) { player.airSwing = false; player.swingLock = Math.min(player.swingLock, .12); }
   frame.classList.toggle('slowmo', state.slowMo > 0);
   if (player.trickChargeTimer <= 0) player.trickCharge = 0;
   for (const [key, action] of [['z', 'receive'], ['x', 'set'], ['c', 'spike']]) {
     if (!(key in inputBuffer)) continue;
+    if (player.swingLock > 0) { delete inputBuffer[key]; continue; }
+    // A spike is swung in the air: C pressed on the ground, or together with
+    // Space, only explains itself.
+    if (key === 'c' && player.y < .35) { tryTouch(action); delete inputBuffer[key]; continue; }
     inputBuffer[key] -= dt;
     const before = state.rally;
+    const couldTouch = state.screen === 'live' && state.hitstop <= 0 && state.touchCooldown <= 0 && !player.ragdoll?.active;
     if (state.screen === 'live' && state.hitstop <= 0) tryTouch(action);
-    if (state.rally !== before || inputBuffer[key] <= 0) delete inputBuffer[key];
+    if (state.rally !== before) delete inputBuffer[key];
+    else if (inputBuffer[key] <= 0) {
+      delete inputBuffer[key];
+      // A swing that meets nothing is a commitment: without this, holding a
+      // rhythm on the keys beats reading the ball. Landing ends an air swing.
+      if (couldTouch && state.mode === 'cpu' && !practice.active) { player.swingLock = player.y > .05 ? 1.1 : .7; player.airSwing = player.y > .05; setMessage('swung early · wait for the ball'); }
+    }
   }
   if (state.mode === 'local' && state.screen === 'live') {
     if (just.enter || just.j) tryLocalCpuTouch('receive');
