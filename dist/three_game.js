@@ -139,8 +139,8 @@ const RIG = {
   armLowerLen: .32,
   legUpperLen: .39,
   legLowerLen: .38,
-  armR0: .054, armR1: .050,
-  legR0: .070, legR1: .065
+  armR0: .038, armR1: .060,
+  legR0: .057, legR1: .086
 };
 
 const ragdollKeys = ['torso', 'pelvis', 'head', 'upperL', 'lowerL', 'upperR', 'lowerR', 'thighL', 'shinL', 'thighR', 'shinR'];
@@ -255,8 +255,8 @@ function syncRagdollPose(a) {
     const q = key === 'torso' || key === 'pelvis' || key === 'head' ? _worldQuat : _rootQuat;
     b[key].setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true);
   }
-  // Seed each capsule along the visible limb before release. Upright capsules
-  // make the whole mannequin snap vertical for one frame when the ragdoll starts.
+  // Turn each limb body along the limb as drawn. Upright bodies placed on a
+  // flat pose make the joints snap the whole figure upright on release.
   const aim = (key, dir) => {
     if (dir.lengthSq() < 1e-6) return;
     _tmpQ.setFromUnitVectors(_limbDown, dir.normalize()).premultiply(_rootQuat);
@@ -264,7 +264,8 @@ function syncRagdollPose(a) {
   };
   for (const [up, low, tip] of RAGDOLL_LIMBS) {
     const upper = p[up].position, lower = p[low].position, end = p[tip].position;
-    aim(up, _tmpV.copy(lower).sub(upper));
+    // The lower part sits 60% of the way from the joint to the tip.
+    aim(up, _tmpV.copy(end).multiplyScalar(-.6).add(lower).multiplyScalar(2.5).sub(upper));
     aim(low, _tmpV2.copy(end).sub(lower));
   }
 }
@@ -362,6 +363,9 @@ function endRagdollToRecover(a) {
     a.y = 0;
     a.vx = a.vy = a.vz = 0;
   }
+  // The snapshot is stored in facing space, but the root sat at yaw 0 while limp.
+  // The player always looks where the camera looks, so take that yaw before the snapshot.
+  if (a === player) a.facing = look.yaw;
   a.root.rotation.y = a.facing ?? 0;
   r.recoverSnap = captureRagdollSnapshot(a);
   r.active = false;
@@ -467,61 +471,69 @@ function applyRagdollVisuals(a) {
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(36, 30), floorMat); floor.rotation.x = -Math.PI / 2; floor.position.y = -.03; floor.receiveShadow = true; scene.add(floor);
 box([36, .08, .09], [0, .03, -14.5], courtLineMat); box([36, .08, .09], [0, .03, 14.5], courtLineMat); box([.09, .08, 29], [-17.5, .03, 0], courtLineMat); box([.09, .08, 29], [17.5, .03, 0], courtLineMat);
 box([20, .045, .075], [0, .04, -7.2], courtLineMat); box([20, .045, .075], [0, .04, 7.2], courtLineMat); box([.075, .045, 14.4], [-10, .04, 0], courtLineMat); box([.075, .045, 14.4], [10, .04, 0], courtLineMat); box([20, .045, .05], [0, .04, 0], new THREE.MeshBasicMaterial({ color: 0x99ffff, transparent: true, opacity: .52 }));
-// Blue glass walls and roof framing.
-box([36, 12, .08], [0, 6, 14.5], glassMat); box([36, 12, .08], [0, 6, -14.5], glassMat); box([.08, 12, 29], [-17.5, 6, 0], glassMat); box([.08, 12, 29], [17.5, 6, 0], glassMat);
-const roofDeck = box([36, .10, 29], [0, 11.82, 0], new THREE.MeshBasicMaterial({ color: 0x05246d }));
+// Blue glass walls and roof framing. Grouped so the open-air maps can hide them.
+const hall = new THREE.Group(), hallFrames = new THREE.Group(); scene.add(hall, hallFrames);
+box([36, 12, .08], [0, 6, 14.5], glassMat, hall); box([36, 12, .08], [0, 6, -14.5], glassMat, hall); box([.08, 12, 29], [-17.5, 6, 0], glassMat, hall); box([.08, 12, 29], [17.5, 6, 0], glassMat, hall);
+box([36, .10, 29], [0, 11.82, 0], new THREE.MeshBasicMaterial({ color: 0x05246d }), hall);
 // Inner court glass apron keeps the parkour lane visually attached to the playable walls.
-for (const side of [-1, 1]) { box([.045, 9.2, 21.5], [side * 12.65, 4.6, 0], glassMat); }
-for (const x of [-16, -12, -8, -4, 0, 4, 8, 12, 16]) { box([.12, 12, .14], [x, 6, 14.35], frameMat); box([.12, 12, .14], [x, 6, -14.35], frameMat); }
-for (const z of [-12, -8, -4, 0, 4, 8, 12]) { box([.14, 12, .12], [-17.35, 6, z], frameMat); box([.14, 12, .12], [17.35, 6, z], frameMat); }
-box([36, .12, .12], [0, 11.7, 14.35], frameMat); box([36, .12, .12], [0, 11.7, -14.35], frameMat);
+for (const side of [-1, 1]) { box([.045, 9.2, 21.5], [side * 12.65, 4.6, 0], glassMat, hall); }
+for (const x of [-16, -12, -8, -4, 0, 4, 8, 12, 16]) { box([.12, 12, .14], [x, 6, 14.35], frameMat, hallFrames); box([.12, 12, .14], [x, 6, -14.35], frameMat, hallFrames); }
+for (const z of [-12, -8, -4, 0, 4, 8, 12]) { box([.14, 12, .12], [-17.35, 6, z], frameMat, hallFrames); box([.14, 12, .12], [17.35, 6, z], frameMat, hallFrames); }
+box([36, .12, .12], [0, 11.7, 14.35], frameMat, hall); box([36, .12, .12], [0, 11.7, -14.35], frameMat, hall);
 for (const x of [-10, -5, 0, 5, 10]) {
-  box([.12, .08, 18], [x, 11.4, 0], frameMat);
+  box([.12, .08, 18], [x, 11.4, 0], frameMat, hall);
   // Horizontal fluorescent bars match the source roof rhythm. The old
   // rotated block read as vertical blades in the camera.
-  box([3.8, .055, .18], [x + 1.2, 11.28, 0], new THREE.MeshBasicMaterial({ color: 0xeaffff }));
+  box([3.8, .055, .18], [x + 1.2, 11.28, 0], new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), hall);
 }
-for (const x of [-9, -3, 3, 9]) for (const z of [-5.2, 1.2, 7.0]) box([2.8, .045, 1.05], [x, 11.74, z], new THREE.MeshBasicMaterial({ color: 0xf4ffff, transparent: true, opacity: .9 }));
-// Outside horizon, visible through the far glass.
-const skyCanvas = document.createElement('canvas'); skyCanvas.width = 768; skyCanvas.height = 320;
+for (const x of [-9, -3, 3, 9]) for (const z of [-5.2, 1.2, 7.0]) box([2.8, .045, 1.05], [x, 11.74, z], new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), hall);
+const trussMat = new THREE.MeshBasicMaterial({ color: 0x2a62d0 });
+for (let z = -12; z <= 12; z += 4) box([35.6, .14, .14], [0, 11.55, z], trussMat, hall);
+for (let x = -16; x <= 16; x += 4) box([.1, .1, 28.6], [x, 11.68, 0], trussMat, hall);
+for (const side of [-1, 1]) { box([1.5, .12, 28.8], [side * 16.6, 5.2, 0], frameMat, hall); for (const y of [5.75, 6.2]) box([.06, .06, 28.8], [side * 15.9, y, 0], whiteMat, hall); }
+const leaves = new THREE.InstancedMesh(new THREE.SphereGeometry(.13, 6, 4), new THREE.MeshLambertMaterial({ color: 0xffffff }), 1800); hall.add(leaves);
+{ const m = new THREE.Object3D(); let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const spots = [[-15.6, 13.4], [-10.5, 13.8], [15.4, 13.4], [11, 13.8], [-16.6, 3], [16.6, -2]];
+  const tint = new THREE.Color(); for (let i = 0; i < 1800; i++) { const [x, z] = spots[i % 6], drop = rnd() ** 1.8 * 4.6; m.position.set(x + (rnd() - .5) * (3.4 - drop * .55), 11.5 - drop, z + (rnd() - .5) * .9); m.rotation.set(rnd() * 3, rnd() * 3, rnd() * 3); m.scale.set(1, .32, .7 + rnd() * .8); m.updateMatrix(); leaves.setMatrixAt(i, m.matrix); leaves.setColorAt(i, tint.setHSL(.29 + rnd() * .07, .62, .26 + rnd() * .2)); } }
+// One sky dome and one low-poly land ring surround every court. applyMap repaints
+// the sky and reshapes the land, so each map is a place in every direction.
+const WORLDS = {
+  atrium: { sky: ['#0a47c2', '#1b86ee', '#8bd8ff'], low: 0x3c9f3a, high: 0x9be05a, top: 6, height: (x, z) => 3 + 1.6 * Math.sin(x * .06 + 1) * Math.cos(z * .05) + 1.2 * Math.sin(x * .03 - z * .045) },
+  pool: { sky: ['#1257d6', '#3fabff', '#b4e8ff'], low: 0x3fa535, high: 0x86d64a, top: 11, height: (x, z) => 5.5 + 3 * Math.sin(x * .07 + 1) * Math.cos(z * .06) + 2.2 * Math.sin(x * .045 - z * .05) },
+  skyrail: { sky: ['#03051c', '#10154f', '#3b3aa0'], low: 0x141a52, high: 0x4a4fae, top: 20, height: (x, z) => Math.max(0, Math.hypot(x, z) - 52) * .32 * (.75 + .6 * Math.sin(x * .19 + z * .07) * Math.sin(z * .23 - x * .05)) },
+  arcade: { sky: ['#f26a12', '#ff9a2e', '#ffd9a0'], low: 0xffb765, high: 0xffd9a8, top: 9, height: (x, z) => 3.4 + 2.6 * Math.sin(x * .05 + 2) * Math.cos(z * .055) }
+};
+const skyCanvas = document.createElement('canvas'); skyCanvas.width = 2048; skyCanvas.height = 512;
 const skyCtx = skyCanvas.getContext('2d');
-const skyGradient = skyCtx.createLinearGradient(0, 0, 0, skyCanvas.height);
-skyGradient.addColorStop(0, '#3cc4f5'); skyGradient.addColorStop(.48, '#6fe9ff'); skyGradient.addColorStop(1, '#eaffff');
-skyCtx.fillStyle = skyGradient; skyCtx.fillRect(0, 0, skyCanvas.width, skyCanvas.height);
-skyCtx.fillStyle = 'rgba(255,255,255,.58)';
-for (const cloud of [[110,86,90,28],[280,62,76,22],[505,102,120,30],[690,70,62,20]]) { skyCtx.beginPath(); skyCtx.ellipse(cloud[0], cloud[1], cloud[2], cloud[3], 0, 0, Math.PI * 2); skyCtx.fill(); }
-skyCtx.fillStyle = '#4cc56b'; skyCtx.beginPath(); skyCtx.moveTo(0, 260); for (let x = 0; x <= skyCanvas.width; x += 32) skyCtx.quadraticCurveTo(x + 16, 218 + Math.sin(x * .018) * 16, x + 32, 260); skyCtx.lineTo(skyCanvas.width, skyCanvas.height); skyCtx.lineTo(0, skyCanvas.height); skyCtx.closePath(); skyCtx.fill();
-const skyTexture = new THREE.CanvasTexture(skyCanvas); skyTexture.colorSpace = THREE.SRGBColorSpace;
-const sky = new THREE.Mesh(new THREE.PlaneGeometry(34, 12), new THREE.MeshBasicMaterial({ map: skyTexture, transparent: true, opacity: .96, side: THREE.DoubleSide })); sky.position.set(0, 5.4, 14.4); scene.add(sky);
-// A low-cost procedural dome removes the hard corner seam when the player
-// looks away from the default far wall. The painted plane remains in front for
-// the source-like horizon composition, while this backs every map with 360° air.
-const skyDome = new THREE.Mesh(new THREE.SphereGeometry(58, 32, 18), new THREE.MeshBasicMaterial({ map: skyTexture, transparent: true, opacity: .62, side: THREE.BackSide, depthWrite: false, fog: false }));
-skyDome.position.set(0, 7, 0); scene.add(skyDome);
-function redrawSky(mapId) {
-  const ctx = skyCtx;
-  ctx.clearRect(0, 0, skyCanvas.width, skyCanvas.height);
-  const g = ctx.createLinearGradient(0, 0, 0, skyCanvas.height);
-  if (mapId === 'skyrail') { g.addColorStop(0, '#171a67'); g.addColorStop(.48, '#5957bd'); g.addColorStop(1, '#b5e8ff'); }
-  else if (mapId === 'arcade') { g.addColorStop(0, '#e06a3e'); g.addColorStop(.48, '#ffb36b'); g.addColorStop(1, '#fff1c9'); }
-  else { g.addColorStop(0, '#3cc4f5'); g.addColorStop(.48, '#6fe9ff'); g.addColorStop(1, '#eaffff'); }
-  ctx.fillStyle = g; ctx.fillRect(0, 0, skyCanvas.width, skyCanvas.height);
-  if (mapId === 'skyrail') {
-    ctx.fillStyle = 'rgba(255,255,255,.78)';
-    for (let i = 0; i < 44; i++) { const x = (i * 137) % skyCanvas.width, y = 24 + (i * 53) % 168; ctx.fillRect(x, y, 2 + (i % 3), 2 + (i % 2)); }
-    ctx.strokeStyle = 'rgba(111,255,233,.42)'; ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(0, 174); ctx.quadraticCurveTo(190, 88, 384, 174); ctx.quadraticCurveTo(572, 250, 768, 144); ctx.stroke();
-  } else if (mapId === 'arcade') {
-    // Solar's sun is a real 3D disc in the arena dressing below. Keeping the
-    // canvas clear here avoids a doubled offset sun through the far glass.
-    ctx.strokeStyle = 'rgba(255,255,255,.58)'; ctx.lineWidth = 4; for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.moveTo(80 + i * 145, 210); ctx.lineTo(175 + i * 145, 150); ctx.stroke(); }
-  } else {
-    ctx.fillStyle = 'rgba(255,255,255,.66)';
-    for (const cloud of [[110,86,90,28],[280,62,76,22],[505,102,120,30],[690,70,62,20]]) { ctx.beginPath(); ctx.ellipse(cloud[0], cloud[1], cloud[2], cloud[3], 0, 0, Math.PI * 2); ctx.fill(); }
+const skyTexture = new THREE.CanvasTexture(skyCanvas); skyTexture.colorSpace = THREE.SRGBColorSpace; skyTexture.wrapS = THREE.RepeatWrapping;
+scene.add(new THREE.Mesh(new THREE.SphereGeometry(100, 48, 16, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ map: skyTexture, side: THREE.BackSide, fog: false, toneMapped: false })));
+const land = new THREE.Mesh(new THREE.RingGeometry(14, 100, 96, 18), new THREE.MeshLambertMaterial({ vertexColors: true })); land.rotation.x = -Math.PI / 2; land.position.y = -.08; scene.add(land);
+land.geometry.setAttribute('color', land.geometry.attributes.normal.clone());
+function redrawLand(mapId) {
+  const { low, high, top, height } = WORLDS[mapId], { position, color } = land.geometry.attributes;
+  const a = new THREE.Color(low), b = new THREE.Color(high), c = new THREE.Color();
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i), z = -position.getY(i), h = height(x, z) * clamp((Math.hypot(x, z) - 24) / 36, 0, 1);
+    c.lerpColors(a, b, clamp(h / top, 0, 1)); color.setXYZ(i, c.r, c.g, c.b); position.setZ(i, h);
   }
-  // Bliss gets a low emerald meadow silhouette, while Aurora keeps the
-  // horizon nocturnal instead of inheriting the daytime green hill.
-  ctx.fillStyle = mapId === 'pool' ? '#4fd08b' : mapId === 'arcade' ? '#d47951' : mapId === 'skyrail' ? '#27358e' : '#4cc56b';
-  ctx.beginPath(); ctx.moveTo(0, 260); for (let x = 0; x <= skyCanvas.width; x += 32) ctx.quadraticCurveTo(x + 16, 218 + Math.sin(x * .018) * 16, x + 32, 260); ctx.lineTo(skyCanvas.width, skyCanvas.height); ctx.lineTo(0, skyCanvas.height); ctx.closePath(); ctx.fill();
+  position.needsUpdate = color.needsUpdate = true; land.geometry.computeVertexNormals();
+}
+// Canvas bottom is the horizon and 5.7 px is one degree, both ways.
+function redrawSky(mapId) {
+  const ctx = skyCtx, g = ctx.createLinearGradient(0, 0, 0, 512);
+  WORLDS[mapId].sky.forEach((stop, i) => g.addColorStop([0, .62, 1][i], stop));
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 2048, 512);
+  if (mapId === 'skyrail') {
+    ctx.fillStyle = 'rgba(255,255,255,.8)';
+    for (let i = 0; i < 300; i++) ctx.fillRect((i * 137.5) % 2048, (i * 83.3) % 470, i % 5 ? 1 : 2, i % 5 ? 1 : 2);
+  } else {
+    const [sx, sy, sr] = mapId === 'arcade' ? [320, 400, 30] : [250, 330, 20];
+    ctx.fillStyle = 'rgba(255,249,218,.22)'; ctx.beginPath(); ctx.arc(sx, sy, sr * 1.7, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fffbe6'; ctx.beginPath(); ctx.arc(sx, sy, sr, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = mapId === 'arcade' ? 'rgba(255,236,205,.5)' : 'rgba(255,255,255,.82)';
+    const flat = mapId === 'pool' ? .62 : .24;
+    for (const half of [0, 1024]) for (const [x, y, s] of [[90, 425, 30], [330, 395, 38], [470, 445, 20], [610, 340, 26], [770, 430, 34], [930, 370, 28]]) { ctx.beginPath(); for (let i = -3; i <= 3; i++) ctx.ellipse(half + x + i * s * .62, y - (3 - Math.abs(i)) * s * .2 * flat, s * (1 - Math.abs(i) * .2), s * (1 - Math.abs(i) * .2) * flat, 0, 0, Math.PI * 2); ctx.fill(); }
+  }
   skyTexture.needsUpdate = true;
 }
 function redrawFloor(mapId) {
@@ -530,7 +542,7 @@ function redrawFloor(mapId) {
   const hex = n => `#${n.toString(16).padStart(6, '0')}`;
   ctx.fillStyle = hex(MAPS[mapId]?.floor ?? MAPS.atrium.floor); ctx.fillRect(0, 0, 512, 512);
   if (mapId === 'pool') {
-    ctx.fillStyle = 'rgba(145,255,191,.34)'; ctx.fillRect(0, 0, 512, 512);
+    ctx.fillStyle = '#46a83c'; ctx.fillRect(0, 0, 512, 512); ctx.fillStyle = '#54b846'; for (let y = 0; y < 512; y += 128) ctx.fillRect(0, y, 512, 64);
     ctx.strokeStyle = 'rgba(164,255,231,.42)'; ctx.lineWidth = 4;
     for (let r = 18; r < 260; r += 34) { ctx.beginPath(); ctx.arc(100 + (r % 3) * 110, 260, r, 0, Math.PI * 2); ctx.stroke(); }
     ctx.strokeStyle = 'rgba(225,255,235,.24)'; ctx.lineWidth = 2;
@@ -561,6 +573,7 @@ const aeroBubbles = [];
 const bubbleMat = new THREE.MeshPhysicalMaterial({ color: 0x9cfaff, transparent: true, opacity: .24, roughness: .05, metalness: .05, clearcoat: 1, depthWrite: false });
 for (let i = 0; i < 20; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(.08 + (i % 4) * .035, 12, 8), bubbleMat.clone()); b.position.set((Math.random() - .5) * 30, 1.2 + Math.random() * 8, -12 + Math.random() * 26); b.userData.phase = Math.random() * 6.28; b.userData.speed = .08 + Math.random() * .12; scene.add(b); aeroBubbles.push(b); }
 const scoreCanvas = document.createElement('canvas'); scoreCanvas.width = 640; scoreCanvas.height = 170; const scoreCtx = scoreCanvas.getContext('2d'); scoreCtx.fillStyle = '#052367'; scoreCtx.fillRect(0, 0, 640, 170); scoreCtx.strokeStyle = '#7cf7ff'; scoreCtx.lineWidth = 8; scoreCtx.strokeRect(6, 6, 628, 158); scoreCtx.fillStyle = '#bbffff'; scoreCtx.font = '900 82px ui-monospace, monospace'; scoreCtx.textAlign = 'center'; scoreCtx.fillText('00  00', 320, 112); const scoreTexture = new THREE.CanvasTexture(scoreCanvas); const scorePanel = new THREE.Mesh(new THREE.PlaneGeometry(6.1, 1.62), new THREE.MeshBasicMaterial({ map: scoreTexture, transparent: true, side: THREE.DoubleSide })); scorePanel.position.set(0, 8.2, 14.32); scorePanel.rotation.y = Math.PI; scene.add(scorePanel);
+for (const x of [-2.6, 2.6]) box([.14, 9, .14], [x, 4.5, 14.45], frameMat);
 let worldScoreKey = '';
 function updateWorldScore() {
   if (!scoreCtx || !scoreTexture) return;
@@ -571,8 +584,7 @@ function updateWorldScore() {
 }
 // Hanging plants and vines sell the open-air reference without blocking play.
 const vineMat = mat(0x1dbe66, { roughness: .32, clearcoat: .35 });
-const vineGroup = new THREE.Group(); scene.add(vineGroup);
-for (const [x, z, len] of [[-13, 13.5, 2.5], [-6, 13.8, 1.7], [0, 13.95, 3.15], [8, 13.7, 2.2], [14, 13.3, 1.3]]) { const g = new THREE.Group(); g.position.set(x, 11.2, z); const stem = new THREE.Mesh(new THREE.CylinderGeometry(.035, .05, len, 8), vineMat); stem.position.y = -len / 2; g.add(stem); for (let i = 0; i < 4; i++) { const leaf = new THREE.Mesh(new THREE.SphereGeometry(.13, 8, 6), vineMat); leaf.scale.set(.65, .22, 1); leaf.position.set(Math.sin(i * 2.1) * .22, -len * (.2 + i * .18), Math.cos(i) * .08); g.add(leaf); } vineGroup.add(g); }
+for (const [x, z, len] of [[-13, 13.5, 2.5], [-6, 13.8, 1.7], [0, 13.95, 3.15], [8, 13.7, 2.2], [14, 13.3, 1.3]]) { const g = new THREE.Group(); g.position.set(x, 11.2, z); const stem = new THREE.Mesh(new THREE.CylinderGeometry(.035, .05, len, 8), vineMat); stem.position.y = -len / 2; g.add(stem); for (let i = 0; i < 4; i++) { const leaf = new THREE.Mesh(new THREE.SphereGeometry(.13, 8, 6), vineMat); leaf.scale.set(.65, .22, 1); leaf.position.set(Math.sin(i * 2.1) * .22, -len * (.2 + i * .18), Math.cos(i) * .08); g.add(leaf); } hall.add(g); }
 // AERO trick course accents. Cyan wall rails and floating hoops make the glass hall read as a playable movement space.
 const trickCourse = new THREE.Group(); scene.add(trickCourse);
 const railMat = new THREE.MeshBasicMaterial({ color: 0x65f5ff, transparent: true, opacity: .42, depthWrite: false });
@@ -602,18 +614,12 @@ function applyMap(mapId = 'atrium') {
   state.map = mapId in MAPS ? mapId : 'atrium';
   floorMat.color.setHex(0xffffff); frameMat.color.setHex(cfg.frame); glassMat.color.setHex(cfg.glass);
   courtLineMat.color.setHex(state.map === 'pool' || state.map === 'arcade' ? 0x06215d : 0xe9ffff);
-  scene.background.setHex(cfg.bg); scene.fog.color.setHex(cfg.bg);
-  redrawSky(state.map); redrawFloor(state.map);
-  sky.material.color.setHex(state.map === 'arcade' ? 0xffe6bc : state.map === 'skyrail' ? 0xd7f2ff : 0xffffff);
-  skyDome.material.color.setHex(state.map === 'arcade' ? 0xffd8a1 : state.map === 'skyrail' ? 0x8b8cff : state.map === 'pool' ? 0x9dfff0 : 0xffffff);
-  skyDome.material.opacity = state.map === 'skyrail' ? .52 : .32;
+  scene.background.setHex(cfg.bg); scene.fog.color.set(WORLDS[state.map].sky[2]); scene.fog.near = 45; scene.fog.far = 135;
+  redrawSky(state.map); redrawLand(state.map); redrawFloor(state.map);
   hill.material.color.setHex(state.map === 'pool' ? 0x3bd8a1 : state.map === 'arcade' ? 0x7f54c8 : 0x4cc56b);
-  // The courts keep the same readable footprint, but each one has a distinct
-  // amount of architecture in the frame. Tideglass opens the roof to the sky,
-  // while Arcade 2004 suppresses the soft garden dressing for a harder neon
-  // silhouette.
-  roofDeck.visible = state.map !== 'pool';
-  sky.material.opacity = state.map === 'arcade' ? 1 : state.map === 'pool' ? .88 : .98;
+  // Sun Deck is the glass hall. The other three courts are open places.
+  hall.visible = hallFrames.visible = state.map === 'atrium';
+  sun.intensity = state.map === 'skyrail' ? 1.1 : 3.8;
   // The painted horizon already carries the source-like clouds and green
   // horizon. Hide the stacked sphere placeholders so the silhouette stays
   // airy instead of reading as debug dressing.
@@ -622,17 +628,9 @@ function applyMap(mapId = 'atrium') {
   cyanLight.color.setHex(state.map === 'arcade' ? 0x7f8cff : 0x26dbff);
   pinkLight.color.setHex(state.map === 'pool' ? 0x55fff0 : 0xff4fa7);
   goldLight.color.setHex(state.map === 'skyrail' ? 0xfff06a : 0xffbb31);
-  mapSetGroup.clear();
-  vineGroup.visible = state.map === 'atrium';
+  mapSetGroup.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); mapSetGroup.clear();
   const glow = color => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .72, depthWrite: false });
   if (state.map === 'pool') {
-    const horizonMat = new THREE.MeshBasicMaterial({ color: 0x4fd08b, transparent: true, opacity: .72, depthWrite: false });
-    for (const [x, z, s] of [[-10.8, 13.95, 1.35], [-5.2, 14.15, .92], [1.6, 14.25, 1.15], [8.2, 14.0, 1.55], [12.1, 14.2, .88]]) {
-      const hill3d = new THREE.Mesh(new THREE.SphereGeometry(2.35, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), horizonMat);
-      hill3d.scale.set(s, .42, .34); hill3d.position.set(x, .16, z); mapSetGroup.add(hill3d);
-    }
-    const sunDisc = new THREE.Mesh(new THREE.SphereGeometry(1.05, 20, 12), new THREE.MeshBasicMaterial({ color: 0xfff1a3, transparent: true, opacity: .76, depthWrite: false }));
-    sunDisc.position.set(8.2, 7.25, 13.95); mapSetGroup.add(sunDisc);
     const meadowMat = new THREE.MeshBasicMaterial({ color: 0x52d987, transparent: true, opacity: .62, depthWrite: false });
     for (const side of [-1, 1]) {
       const meadow = box([3.1, .06, 28], [side * 14.35, .05, 0], meadowMat, mapSetGroup);
@@ -666,14 +664,9 @@ function applyMap(mapId = 'atrium') {
     canopy.scale.set(1.8, .32, .7); canopy.position.set(0, 8.5, 10.8); mapSetGroup.add(canopy);
   } else if (state.map === 'skyrail') {
     const hexMat = glow(0x9d8cff);
-    for (const side of [-1, 1]) for (const y of [1.55, 3.35, 5.15]) for (const z of [-7.5, -3.75, 0, 3.75, 7.5]) {
-      const panel = new THREE.Mesh(new THREE.CylinderGeometry(.72, .72, .035, 6), hexMat);
-      panel.position.set(side * 13.02, y, z); panel.rotation.z = Math.PI / 2; mapSetGroup.add(panel);
-    }
-    const farHexMat = glow(0x6dfff2);
-    for (const x of [-8, -4, 0, 4, 8]) for (const y of [1.55, 3.35, 5.15]) {
-      const panel = new THREE.Mesh(new THREE.CylinderGeometry(.72, .72, .035, 6), farHexMat);
-      panel.position.set(x, y, 14.12); panel.rotation.x = Math.PI / 2; mapSetGroup.add(panel);
+    for (const side of [-1, 1]) for (const y of [1.8, 4.4, 7.0]) for (const z of [-7.5, -2.5, 2.5, 7.5, 12.5]) {
+      const panel = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, .035, 6), hexMat);
+      panel.position.set(side * 18, y, z); panel.rotation.z = Math.PI / 2; mapSetGroup.add(panel);
     }
     for (const x of [-13.35, 13.35]) {
       for (const y of [2.4, 5.0, 7.6]) {
@@ -686,17 +679,21 @@ function applyMap(mapId = 'atrium') {
       const pylon = box([.18, 6.8, .18], [x, 3.4, z], glow(0x8efaff), mapSetGroup);
       pylon.rotation.z = x < 0 ? -.08 : .08;
     }
-    // Aurora wrap bands sit beyond the far glass, giving the night map a
-    // moving-ribbon silhouette while leaving the court and camera unobstructed.
-    const auroraMat = glow(0x71fff0);
-    for (let band=0; band<3; band++) {
-      const pts=[]; for(let i=0;i<=18;i++){const x=-16+i*1.8; pts.push(new THREE.Vector3(x,6.1+band*.62+Math.sin(i*.65+band)*.34,14.0));}
-      const curve=new THREE.CatmullRomCurve3(pts); const ribbon=new THREE.Mesh(new THREE.TubeGeometry(curve, 72, .07, 6), new THREE.MeshBasicMaterial({color:band===1?0xb29bff:0x71fff0,transparent:true,opacity:.42,depthWrite:false})); mapSetGroup.add(ribbon);
+    // Aurora curtains wrap the whole night sky. Additive colour fades to black at
+    // the top edge, so the glow needs no texture.
+    for (const [color, radius, start, sweep, y] of [[0x35ffb0, 82, -1.5, 3.4, 13], [0x7a6bff, 88, .6, 3.0, 20], [0x2fd0ff, 84, 2.6, 2.6, 12]]) {
+      const curtain = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 1, 72, 1, true, start, sweep), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: .75, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false, fog: false }));
+      const p = curtain.geometry.attributes.position, base = new THREE.Color(color); curtain.geometry.setAttribute('color', curtain.geometry.attributes.normal.clone());
+      for (let i = 0; i < p.count; i++) {
+        const a = start + (i % 73) / 72 * sweep, top = p.getY(i) > 0, pull = 1 - .09 * (1 + Math.sin(a * 7)), glowAmt = top ? 0 : (.55 + .45 * Math.sin(a * 13)) * Math.min(1, 3 * Math.sin((i % 73) / 72 * Math.PI));
+        p.setXYZ(i, p.getX(i) * pull, y + Math.sin(a * 4) * 3 + (top ? 17 + Math.sin(a * 9) * 5 : 0), p.getZ(i) * pull); curtain.geometry.attributes.color.setXYZ(i, base.r * glowAmt, base.g * glowAmt, base.b * glowAmt);
+      }
+      curtain.renderOrder = -1; mapSetGroup.add(curtain); // Before the side glass, which writes depth.
     }
     // Large hex gates give Aurora a separate skyline at match distance.
-    for (const [x, y, z, s] of [[-8.2, 4.2, 10.8, 1.55], [8.2, 4.8, 10.8, 1.35], [-5.5, 7.4, 12.2, 1.1]]) {
-      const gate = torus(1.25 * s, .075, glow(0x8efaff), mapSetGroup);
-      gate.position.set(x, y, z); gate.rotation.z = .08 * x;
+    for (const [x, y, z, s] of [[-10.5, 5.2, 17.5, 2.1], [10.5, 5.8, 17.5, 1.8]]) {
+      const gate = new THREE.Mesh(new THREE.TorusGeometry(1.25 * s, .1, 8, 6), glow(0x8efaff)); mapSetGroup.add(gate);
+      gate.position.set(x, y, z); gate.rotation.z = Math.PI / 6;
       gate.material.opacity = .62;
     }
     for (const x of [-10.4, 10.4]) {
@@ -704,11 +701,11 @@ function applyMap(mapId = 'atrium') {
       beam.rotation.z = x < 0 ? -.12 : .12;
     }
   } else if (state.map === 'arcade') {
-    const towerMat = glow(0xffffff);
-    for (const [x, z, s] of [[-14, -8, 1.2], [14, -2, .9], [-14, 5, .8], [14, 8, 1.1]]) {
-      for (let level = 0; level < 4; level++) {
-        const tower = new THREE.Mesh(new THREE.BoxGeometry(s, s, s), towerMat);
-        tower.position.set(x, .65 + level * s * .92, z); tower.rotation.set(.15, .25, -.12); mapSetGroup.add(tower);
+    const cubeMat = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0xffe2c0, emissiveIntensity: .35 });
+    for (const [x, z, size, levels] of [[-17, 27, 3.2, 4], [-7, 34, 3.6, 3], [6, 30, 3, 5], [18, 28, 3.6, 3], [-30, 8, 3.4, 4], [-27, -12, 3, 3], [30, 4, 3.4, 5], [28, -14, 3.2, 3]]) {
+      for (let level = 0; level < levels; level++) {
+        const cube = new THREE.Mesh(new THREE.BoxGeometry(size, size, size), cubeMat);
+        cube.position.set(x + Math.sin(level * 2.3 + x) * size * .22, size * (.5 + level), z); cube.rotation.y = level * .4 + x; mapSetGroup.add(cube);
       }
     }
     for (const z of [-8.5, -4.5, 0, 4.5, 8.5]) {
@@ -718,13 +715,11 @@ function applyMap(mapId = 'atrium') {
       const arch = box([.06, 5.4, .06], [x, 2.7, 13.9], glow(0xff70c2), mapSetGroup);
       arch.rotation.z = Math.PI * .03;
     }
-    // Solar Matrix gets a contained sunburst and pixel motes behind the court.
-    const sun = new THREE.Mesh(new THREE.CircleGeometry(2.1, 32), new THREE.MeshBasicMaterial({ color: 0xfff3b0, transparent: true, opacity: .86, side: THREE.DoubleSide, depthWrite: false })); sun.position.set(7.1,7.35,13.9); sun.rotation.y = Math.PI; mapSetGroup.add(sun);
-    for(let i=0;i<12;i++){const ray=box([.055,2.7,.03],[7.1+Math.cos(i*Math.PI/6)*3.0,7.35+Math.sin(i*Math.PI/6)*3.0,13.84],glow(0xffd77a),mapSetGroup); ray.rotation.z=i*Math.PI/6-Math.PI/2;}
+    // The sky dome already paints the sun. Pixel motes float behind the court.
     for(let i=0;i<18;i++){const mote=new THREE.Mesh(new THREE.BoxGeometry(.035,.035,.02),glow(i%2?0xff70c2:0x8efaff)); mote.position.set(-15+(i*1.73)%30,3.2+(i*1.11)%6,13.98); mapSetGroup.add(mote);}
     for (const x of [-9.8, 0, 9.8]) {
       const arch = torus(1.35, .11, glow(0xff70c2), mapSetGroup);
-      arch.position.set(x, 4.1, 11.3); arch.scale.set(1.0, 1.35, 1.0);
+      arch.position.set(x, 4.1, 13.6); arch.scale.set(1.0, 1.35, 1.0);
     }
     for (const x of [-11.2, 11.2]) box([.34, 6.2, .34], [x, 3.1, 10.7], glow(0xffd77a), mapSetGroup);
   }
@@ -896,8 +891,8 @@ function createAvatar(color, accent, name) {
   const root = new THREE.Group();
   const torso = new THREE.Mesh(createPearGeometry(), body); torso.scale.set(.78, 1.0, .68); root.add(torso);
   const torsoShell = new THREE.Mesh(createPearGeometry(), shell); torsoShell.scale.set(.84, 1.05, .74); root.add(torsoShell);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(.165, 22, 16), body); root.add(head);
-  const headShell = new THREE.Mesh(new THREE.SphereGeometry(.195, 22, 16), shell); root.add(headShell);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(.138, 22, 16), body); root.add(head);
+  const headShell = new THREE.Mesh(new THREE.SphereGeometry(.176, 22, 16), shell); root.add(headShell);
   const armL = createNoodleLimb(body, shell, RIG.armR0), armR = createNoodleLimb(body, shell, RIG.armR0);
   const legL = createNoodleLimb(body, shell, RIG.legR0), legR = createNoodleLimb(body, shell, RIG.legR0);
   for (const limb of [armL, armR, legL, legR]) { root.add(limb.core, limb.shell); limb.core.castShadow = true; }
@@ -1184,13 +1179,13 @@ function computePlayerShotFromLookRay(type, fromPos, pace = 1) {
 
   // Never aim a lofted touch at the tape itself: a short dig
   // goes to the setter, anything else stays clearly on the side it was aimed.
-  if (type !== 'spike' && Math.abs(target.z) < 1.1) target.z = type === 'receive' && state.lastTouch === 'cpu' ? -1.1 : target.z >= 0 ? 1.1 : -1.1;
+  if (type !== 'spike' && Math.abs(target.z) < 1.1) target.z = type === 'receive' && (state.lastTouch === 'cpu' || state.lastTouch === 'cpuMate') ? -1.1 : target.z >= 0 ? 1.1 : -1.1;
 
   // A level or downward look is a setter call by default. The look
   // ray still controls lateral intent and an explicit look over the tape still
   // sends the ball across, but the cooperative rhythm no longer asks the
   // player to stare at the floor just to find their teammate.
-  if (type === 'receive' && (target.z < -.4 || pitch < .16) && state.lastTouch === 'cpu' && mate && !mate.ragdoll?.active) {
+  if (type === 'receive' && (target.z < -.4 || pitch < .16) && (state.lastTouch === 'cpu' || state.lastTouch === 'cpuMate') && mate && !mate.ragdoll?.active) {
     const setterX = clamp(lerp(mate.x, player.x, .18) + fx * .45, -8.6, 8.6);
     target = v(setterX, 1.72, -1.65);
     flightTime = clamp(.92 + Math.hypot(target.x - fromPos.x, target.z - fromPos.z) * .035, .92, 1.22);
@@ -1433,7 +1428,7 @@ function finishPoint(winner, reason) {
   if (winner === 'you') { state.scoreYou++; state.styleMeter = clamp(state.styleMeter + activeMap().styleBonus, 0, 100); setMessage(reason || 'clean finish'); }
   else { state.scoreCpu++; setMessage(reason || 'ball down'); }
   const winnerAvatar = winner === 'you' ? player : cpu;
-  winnerAvatar.vy = 6.4; winnerAvatar.action = 'celebrate'; winnerAvatar.actionDuration = .62; winnerAvatar.actionTimer = .62;
+  if (!winnerAvatar.ragdoll?.active && !winnerAvatar.divePending) { winnerAvatar.vy = 6.4; winnerAvatar.action = 'celebrate'; winnerAvatar.actionDuration = .62; winnerAvatar.actionTimer = .62; }
   state.screen = 'point'; state.pointTimer = 1.35; state.screenShake = .46; triggerSlowMo(.45, .30);
   burst(ballGroup.position, winner === 'you' ? 0xffe238 : 0xff64b5, 46);
   burst(v(ballGroup.position.x, ballGroup.position.y + .25, ballGroup.position.z), winner === 'you' ? 0x8efaff : 0xff82c5, 28);
@@ -1665,10 +1660,10 @@ function triggerTrick(kind = 'aero-flip') {
 function diveSave(a) {
   const dive = a.divePending, ball = ballGroup.position;
   if (!dive || dive.saved || state.screen !== 'live' || state.touchCooldown > 0 || ball.z > .2) return;
-  const along = clamp((ball.x - a.x) * dive.dx + (ball.z - a.z) * dive.dz, -.3, 1.05);
+  const along = clamp((ball.x - a.x) * dive.dx + (ball.z - a.z) * dive.dz, -.3, .45 + .6 * clamp((.30 - dive.timer) / .12, 0, 1));
   const lateral = Math.hypot(ball.x - a.x - dive.dx * along, ball.z - a.z - dive.dz * along);
   const vertical = Math.abs(ball.y - a.y - .8);
-  if (Math.hypot(lateral, vertical) > .95) return;
+  if (Math.hypot(lateral, vertical) > .8) return;
   dive.saved = true;
   ball.y = Math.max(ball.y, .85);
   sendBall('you', 'receive');
@@ -1692,6 +1687,7 @@ function triggerDive() {
   player.divePending = { dx, dz, saved: false, timer: .30, impulse: { x: dx * 1.4, y: 0, z: dz * 1.4 }, opts: { spinX: dz * .5, spinY: 0, spinZ: -dx * .5 } };
   player.vx = dx * 8.6; player.vz = dz * 8.6; player.vy = Math.max(player.vy, 2.6); player.facing = Math.atan2(dx, dz);
   player.diveCooldown = .78;
+  if (state.screen === 'live' && !state.engaged) { state.engaged = true; state.grace = 7; }
   player.action = 'dive'; player.actionDuration = .30; player.actionTimer = .30;
   burst(v(player.x, .35 + player.y, player.z), 0x9cffff, 16); state.screenShake = .2; flashFrame(180);
 }
@@ -1831,7 +1827,7 @@ function updateAvatar(a, dt, input = false) {
       // deliberately paused until recovery so the launch never snaps.
       a.vy -= 17.5 * dt;
       a.x = clamp(a.x + a.vx * dt, -12.1, 12.1);
-      a.z = clamp(a.z + a.vz * dt, -8.25, Math.max(a.z, -.75 - .9 * Math.max(0, a.divePending.dz)));
+      a.z = clamp(a.z + a.vz * dt, -8.25, Math.max(a.z - 3.2 * dt, -.75 - .9 * Math.max(0, a.divePending.dz)));
       a.y = Math.max(0, a.y + a.vy * dt);
       diveSave(a);
       return;
@@ -2162,9 +2158,9 @@ function updateBall(dt) {
     const blockers = [cpu, cpuMate].filter(a => !a.ragdoll?.active);
     const blocker = blockers.sort((a, b) => Math.hypot(ballGroup.position.x - a.x, ballGroup.position.z - (a.z - .32)) - Math.hypot(ballGroup.position.x - b.x, ballGroup.position.z - (b.z - .32)))[0];
     const blockContact = blocker ? Math.hypot(ballGroup.position.x - blocker.x, ballGroup.position.z - (blocker.z - .32), ballGroup.position.y - (blocker.y + 2.05)) : Infinity;
-    if (blocker && blocker.y > .22 && blockContact < 1.9) {
+    if (blocker && blocker.y > .22 && blockContact < 1.3) {
       state.cpuBlockAttemptRally = state.roundRally;
-      const blockChance = clamp(.18 + tier.save * .42 + (1 - blockContact / 1.9) * .28, .18, .78);
+      const blockChance = clamp(tier.save * .28 + (1 - blockContact / 1.3) * .2, .12, .5);
       if (Math.random() < blockChance) {
         blocker.action = 'block'; blocker.actionDuration = .4; blocker.actionTimer = .4;
         ballGroup.position.y = Math.max(ballGroup.position.y, blocker.y + 1.78);
@@ -2215,6 +2211,8 @@ function updateBall(dt) {
     let defender = null, bestContact = Infinity, bestHorizontal = Infinity, bestReach = 0;
     for (const candidate of defenders) {
       if (candidate.ragdoll?.active) continue;
+      // A blocker in the air at the tape blocks or misses; only a grounded defender digs.
+      if (cpuPlay.touches === 0 && candidate.y > .25 && candidate.z < 2.4 && ballGroup.position.y > 2.75) continue;
       const facingX = Math.sin(candidate.facing || 0), facingZ = Math.cos(candidate.facing || 0);
       const handY = candidate.y + (ballGroup.position.y > 2.25 ? 1.95 : 1.28);
       const handX = candidate.x + facingX * .42, handZ = candidate.z + facingZ * .42;
@@ -2385,7 +2383,7 @@ function poseAvatar(a, t, dt = .016) {
   sp.landDip = damp(sp.landDip, 0, 14, dt);
   const trickWave = isTrick ? Math.sin(Math.PI * smoothstep(actionProg)) : 0;
   const readyLean = !airborne && !isReceive && !isSet && !isSpike && !isDive && !isTrick ? .08 : 0;
-  const targetPitch = clamp(localFwd * .034 + accelFwd * .005 + readyLean + (isReceive ? .32 : isSet ? -.08 : isSpike ? lerp(-.28, .38, smoothstep(actionProg)) : isDive ? 1.18 : isTrick ? .42 * trickWave : 0), -.70, isDive ? 1.18 : .86);
+  const targetPitch = clamp(localFwd * .034 + accelFwd * .005 + readyLean + (isReceive ? .32 : isSet ? -.08 : isSpike ? lerp(-.28, .38, smoothstep(actionProg)) : isDive ? 1.36 : isTrick ? .42 * trickWave : 0), -.70, isDive ? 1.36 : .86);
   const targetRoll = clamp(-localRight * .032 - accelRight * .004 + (a.wallRun ? -a.wallSide * .48 : 0), -.62, .62);
   const targetTwist = isTrick ? (action === 'wallkick' ? lerp(-.9, .9, smoothstep(actionProg)) : trickWave * 1.2) : isSpike ? lerp(-.55, .45, smoothstep(actionProg)) : clamp(localRight * .025, -.18, .18);
   sp.pitch = damp(sp.pitch, targetPitch, 14, dt);
@@ -2414,7 +2412,7 @@ function poseAvatar(a, t, dt = .016) {
   const idleBreath = Math.sin(t * 2.8) * .014;
   const crouch = (isReceive ? -.15 : 0) - sp.landDip + runBounce + idleBreath;
 
-  const torsoPos = v(0, RIG.torsoY + crouch - (isDive ? .38 * clamp(sp.pitch / 1.18, 0, 1) : 0), 0);
+  const torsoPos = v(0, RIG.torsoY + crouch - (isDive ? .46 * clamp(sp.pitch / 1.36, 0, 1) : 0), 0);
   const torsoQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(sp.pitch, sp.twist, sp.roll, 'YXZ'));
   if (action === 'trick') torsoQ.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI * 2 * smoothstep(actionProg)));
 
@@ -2579,7 +2577,7 @@ function poseAvatar(a, t, dt = .016) {
 
 let cameraDistance = 4.0, cameraPivotY = 1.48, cameraLift = 0;
 function clipCameraDistance(origin, dir, maxDistance) {
-  const bounds = { x: [-17.0, 17.0], y: [.78, 11.0], z: [-14.0, 14.0] };
+  const bounds = { x: [-17.0, 17.0], y: [-9, 11.0], z: [-14.0, 14.0] };
   let distance = maxDistance;
   for (const axis of ['x', 'y', 'z']) {
     const d = dir[axis];
@@ -2609,7 +2607,8 @@ function updateCamera(dt) {
   // Never let the over-shoulder camera pass through the floor when the player
   // looks sharply upward. Preserve the distance and raise the eye line instead.
   camera.position.y = Math.max(.95, camera.position.y);
-  const lookTarget = pivot.clone().addScaledVector(v(basis.forward3D.x, basis.forward3D.y, basis.forward3D.z), 16);
+  // Look along the aim ray from wherever the eye ended up, so the crosshair stays true.
+  const lookTarget = camera.position.clone().addScaledVector(v(basis.forward3D.x, basis.forward3D.y, basis.forward3D.z), 16);
   camera.lookAt(lookTarget);
   // Tilt only the picture so a high set stays in frame. Aim reads look.pitch,
   // so the look ray and every shot target are unchanged.
@@ -2685,7 +2684,7 @@ function update(dt, t) {
   if (inputBuffer.space !== undefined) { inputBuffer.space -= dt; player.jumpBuffer = Math.max(0, inputBuffer.space); if (inputBuffer.space <= 0) { player.jumpBuffer = 0; delete inputBuffer.space; } }
   updateBallTrail();
   aeroBubbles.forEach((b, i) => { b.position.y += b.userData.speed * dt; b.position.x += Math.sin(t * .45 + b.userData.phase) * .0015; if (b.position.y > 10.8) b.position.y = 1.0 + (i % 7) * 1.1; b.material.opacity = .16 + .08 * Math.sin(t * 1.2 + b.userData.phase); });
-  if (mateLabelLife > 0) { mateLabelLife -= dt; mateLabel.position.set(mate.x, mate.y + 1.78, mate.z); mateLabel.material.opacity = clamp(mateLabelLife / .22, 0, 1); if (mateLabelLife <= 0) mateLabel.visible = false; }
+  if (mateLabelLife > 0) { mateLabelLife -= dt; mateLabel.position.set(mate.x, mate.y + 2.25, mate.z); mateLabel.material.opacity = clamp(mateLabelLife / .22, 0, 1); if (mateLabelLife <= 0) mateLabel.visible = false; }
   trickHoops.forEach((hoop, i) => {
     if (!hoop.visible) return;
     hoop.rotation.z += dt * (0.6 + i * .18);
@@ -2784,14 +2783,22 @@ function update(dt, t) {
     if (!r) continue;
     if (r.active) {
       r.timer -= simDt;
+      // Stop a slide at the edge of the walkable area; standing up used to
+      // snap the body (and the camera) back inside from metres away.
+      const at = r.bodies.torso.translation(), zEdge = a === cpu || a === cpuMate ? [.75, 8.25] : [-8.25, -.75];
+      const stopX = at.x < -12.1 ? -1 : at.x > 12.1 ? 1 : 0, stopZ = at.z < zEdge[0] ? -1 : at.z > zEdge[1] ? 1 : 0;
+      if (stopX || stopZ) for (const body of Object.values(r.bodies)) {
+        const lv = body.linvel();
+        body.setLinvel({ x: lv.x * stopX > 0 ? 0 : lv.x, y: lv.y, z: lv.z * stopZ > 0 ? 0 : lv.z }, true);
+      }
       r.elapsed = (r.duration || .92) - r.timer;
       const torsoVel = r.bodies.torso.linvel();
       const speed = Math.hypot(torsoVel.x, torsoVel.y, torsoVel.z);
       // Let a settled dive stand up early, but keep a fast tumble in the air
       // long enough to read as a real physical fall.
-      const torsoY = r.bodies.torso.translation().y;
-      const settledOnFloor = torsoY < .78;
-      if (r.timer <= 0 || (r.elapsed > .45 && speed < 1.2 && (r.recoverToAir || settledOnFloor))) {
+      // Stand up from the floor, never from mid-air (with a cap so nobody is stuck).
+      const down = r.recoverToAir || at.y < .7 || r.timer < -.6;
+      if (down && (r.timer <= 0 || (r.elapsed > .45 && speed < 1.2))) {
         endRagdollToRecover(a);
       }
     } else if (r.mode === 'recover') {
