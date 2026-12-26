@@ -1447,7 +1447,7 @@ function tryTouch(type) {
   const nearNet = Math.abs(player.z) < 1.55 && Math.abs(ballGroup.position.z) < 1.25;
   const lowGroundedSpike = type === 'spike' && player.y < .65;
   const netBlock = (type === 'receive' || type === 'set') && player.y > .48 && nearNet && ballState.vz < -.2 && ballGroup.position.y > 2.35 && ballToPlayer < 2.85;
-  if (lowGroundedSpike && !netBlock) { setMessage('jump to spike · get under the ball'); return; }
+  if (lowGroundedSpike && !netBlock) { player.swingLock = Math.max(player.swingLock || 0, .35); setMessage('jump to spike · get under the ball'); return; }
   const idealContactY = player.y + 1.62;
   const contactTimingError = Math.abs(ballGroup.position.y - idealContactY);
   const perfectParry = type === 'receive' && ballState.vz < -1.2 && incomingSpeed > 9.5 && ballToPlayer < 1.25 && contactTimingError < .30 && ballGroup.position.y > 1.1 && ballGroup.position.y < 3.2;
@@ -1472,6 +1472,9 @@ function tryTouch(type) {
   );
   const dist = ballGroup.position.distanceTo(hand);
   if (dist > (shotType === 'spike' ? 2.45 : 2.85)) {
+    const missLock = player.y > .05 ? 1.1 : .35;
+    player.swingLock = Math.max(player.swingLock || 0, missLock);
+    player.airSwing = player.y > .05;
     setMessage(shotType === 'spike' ? 'jump closer to spike' : 'move under the ball');
     return;
   }
@@ -2444,7 +2447,6 @@ function update(dt, t) {
     if (player.swingLock > 0) { if (state.message !== 'recovering · wait for the next touch') setMessage('recovering · wait for the next touch'); delete inputBuffer[key]; continue; }
     // A spike is swung in the air: C pressed on the ground, or together with
     // Space, only explains itself.
-    if (key === 'c' && player.y < .35) { tryTouch(action); delete inputBuffer[key]; continue; }
     inputBuffer[key] -= dt;
     const before = state.rally;
     const couldTouch = state.screen === 'live' && state.hitstop <= 0 && state.touchCooldown <= 0 && !player.ragdoll?.active;
