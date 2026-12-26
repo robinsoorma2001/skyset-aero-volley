@@ -1447,6 +1447,8 @@ function tryTouch(type) {
     return;
   }
   if (lowGroundedSpike && !netBlock) {
+    player.action = 'idle';
+    player.actionTimer = 0;
     setMessage('jump to spike · get under the ball');
     return;
   }
