@@ -657,6 +657,10 @@ const player = createAvatar(0xffb400, 0xff7c12, 'you'); player.x = -2.1; player.
 const mate = createAvatar(0xff8418, 0xfff27a, 'mate'); mate.x = 2.3; mate.z = -5.8;
 const cpu = createAvatar(0xff2c8c, 0xffe55e, 'cpu'); cpu.x = 1.6; cpu.z = 5.3;
 const cpuMate = createAvatar(0x6250f5, 0xff6ff7, 'cpu mate'); cpuMate.x = -2.5; cpuMate.z = 5.8;
+const mateLabelCanvas = document.createElement('canvas'); mateLabelCanvas.width = 320; mateLabelCanvas.height = 64;
+const mateLabelCtx = mateLabelCanvas.getContext('2d'); const mateLabelTexture = new THREE.CanvasTexture(mateLabelCanvas);
+const mateLabel = new THREE.Sprite(new THREE.SpriteMaterial({ map: mateLabelTexture, transparent: true, depthWrite: false })); mateLabel.scale.set(1.5, .30, 1); mateLabel.visible = false; scene.add(mateLabel); let mateLabelLife = 0;
+function showMateLabel(text, color = '#bfffff') { mateLabelCtx.clearRect(0, 0, 320, 64); mateLabelCtx.fillStyle = 'rgba(3,35,100,.78)'; mateLabelCtx.fillRect(3, 3, 314, 58); mateLabelCtx.strokeStyle = color; mateLabelCtx.lineWidth = 3; mateLabelCtx.strokeRect(3, 3, 314, 58); mateLabelCtx.fillStyle = color; mateLabelCtx.font = '900 25px Arial'; mateLabelCtx.textAlign = 'center'; mateLabelCtx.fillText(text, 160, 40); mateLabelTexture.needsUpdate = true; mateLabelLife = .72; mateLabel.visible = true; }
 for (const avatar of [player, mate, cpu, cpuMate]) avatar.ragdoll = makeRagdollRig(avatar);
 
 const ballGroup = new THREE.Group();
@@ -1229,7 +1233,7 @@ function launchMate() {
   mate.action = 'launch';
   mate.actionTimer = 1.0;
   triggerSlowMo(.30, .35);
-  showCallout('TWIN BOOST', 'launch your teammate sky-high', '#ffffff');
+  showCallout('TWIN BOOST', 'launch your teammate sky-high', '#ffffff'); showMateLabel('BOOST ME', '#ffffff');
   setMessage('teammate launch · aim for the spike');
   burst(v(mate.x, .4, mate.z), 0xfff078, 24); state.screenShake = .18; flashFrame(200);
   state.boosts++; state.styleMeter = clamp(state.styleMeter + 8, 0, 100);
@@ -1303,7 +1307,7 @@ function updateMate(dt) {
       mate.actionTimer = mate.actionDuration;
       sendBall('mate', 'set');
       mate.assistCooldown = 1.45;
-      showCallout('MATE SET', 'contact made · jump in for the finish', '#fff36e');
+      showCallout('MATE SET', 'contact made · jump in for the finish', '#fff36e'); showMateLabel('QUICK SET', '#fff36e');
       setMessage('teammate assist · jump in for the finish');
       burst(v(mate.x, mate.y + 1.15, mate.z), 0xfff078, 12);
     }
@@ -1871,6 +1875,7 @@ function update(dt, t) {
   if (inputBuffer.space !== undefined) { inputBuffer.space -= dt; player.jumpBuffer = Math.max(0, inputBuffer.space); if (inputBuffer.space <= 0) delete inputBuffer.space; }
   updateBallTrail();
   aeroBubbles.forEach((b, i) => { b.position.y += b.userData.speed * dt; b.position.x += Math.sin(t * .45 + b.userData.phase) * .0015; if (b.position.y > 10.8) b.position.y = 1.0 + (i % 7) * 1.1; b.material.opacity = .16 + .08 * Math.sin(t * 1.2 + b.userData.phase); });
+  if (mateLabelLife > 0) { mateLabelLife -= dt; mateLabel.position.set(mate.x, mate.y + 2.45, mate.z); mateLabel.material.opacity = clamp(mateLabelLife / .22, 0, 1); if (mateLabelLife <= 0) mateLabel.visible = false; }
   trickHoops.forEach((hoop, i) => {
     hoop.rotation.z += dt * (0.6 + i * .18);
     const d = Math.hypot(player.x - hoop.position.x, player.y + 1.0 - hoop.position.y, player.z - hoop.position.z);
