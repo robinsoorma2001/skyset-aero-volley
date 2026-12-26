@@ -180,14 +180,17 @@ function makeRagdollRig(a) {
   makeBody('torso',  RAPIER.ColliderDesc.capsule(.18, .135), 1.35, .24, .55);
   makeBody('pelvis', RAPIER.ColliderDesc.ball(.12),          1.15, .24, .65);
   makeBody('head',   RAPIER.ColliderDesc.ball(.20),          0.75, .22, .6);
-  makeBody('upperL', RAPIER.ColliderDesc.ball(.068),         0.55, .3,  .75);
-  makeBody('lowerL', RAPIER.ColliderDesc.ball(.06),          0.48, .3,  .75);
-  makeBody('upperR', RAPIER.ColliderDesc.ball(.068),         0.55, .3,  .75);
-  makeBody('lowerR', RAPIER.ColliderDesc.ball(.06),          0.48, .3,  .75);
-  makeBody('thighL', RAPIER.ColliderDesc.ball(.078),         0.72, .28, .7);
-  makeBody('shinL',  RAPIER.ColliderDesc.ball(.066),         0.64, .28, .7);
-  makeBody('thighR', RAPIER.ColliderDesc.ball(.078),         0.72, .28, .7);
-  makeBody('shinR',  RAPIER.ColliderDesc.ball(.066),         0.64, .28, .7);
+  // Long capsules keep the released mannequin reading as an articulated
+  // figure during a dive. The old point colliders let every limb collapse
+  // into a compact ball on impact, which looked like a fake hit reaction.
+  makeBody('upperL', RAPIER.ColliderDesc.capsule(.115, .055), 0.55, .3,  .95);
+  makeBody('lowerL', RAPIER.ColliderDesc.capsule(.115, .052), 0.48, .3,  .95);
+  makeBody('upperR', RAPIER.ColliderDesc.capsule(.115, .055), 0.55, .3,  .95);
+  makeBody('lowerR', RAPIER.ColliderDesc.capsule(.115, .052), 0.48, .3,  .95);
+  makeBody('thighL', RAPIER.ColliderDesc.capsule(.145, .068), 0.72, .28, .92);
+  makeBody('shinL',  RAPIER.ColliderDesc.capsule(.145, .058), 0.64, .28, .92);
+  makeBody('thighR', RAPIER.ColliderDesc.capsule(.145, .068), 0.72, .28, .92);
+  makeBody('shinR',  RAPIER.ColliderDesc.capsule(.145, .058), 0.64, .28, .92);
 
   // Real spherical impulse joints connecting every part with exact zero-error rest anchors.
   const link = (parentKey, childKey, a1, a2) => {
@@ -624,6 +627,15 @@ function applyMap(mapId = 'atrium') {
       const flower = new THREE.Group(); flower.position.set(x, .12, z); const stem = new THREE.Mesh(new THREE.CylinderGeometry(.018,.025,.32,6), flowerMat); stem.position.y=.16; flower.add(stem);
       for (let i=0;i<5;i++){const petal=new THREE.Mesh(new THREE.SphereGeometry(.07,8,6),petalMat); petal.scale.set(.7,.28,1); petal.position.set(Math.cos(i*1.256)*.09,.34,Math.sin(i*1.256)*.09); flower.add(petal);} mapSetGroup.add(flower);
     }
+    // Oversized water hoops make Bliss Meadow visible from the actual camera,
+    // while staying outside the playable apron and all physics colliders.
+    for (const [x, z, s] of [[-10.9, 9.6, 1.25], [10.9, 8.2, .95], [-11.2, -1.5, .82], [11.2, -5.5, 1.08]]) {
+      const hoop = torus(1.25 * s, .055, glow(0x9cffff), mapSetGroup);
+      hoop.position.set(x, 2.2 + s * .3, z); hoop.rotation.set(Math.PI * .5, .12 * (x < 0 ? -1 : 1), .22);
+      hoop.material.opacity = .42;
+    }
+    const canopy = new THREE.Mesh(new THREE.SphereGeometry(2.5, 18, 10, 0, Math.PI * 2, 0, Math.PI * .48), glow(0xd9fff2));
+    canopy.scale.set(1.8, .32, .7); canopy.position.set(0, 8.5, 10.8); mapSetGroup.add(canopy);
   } else if (state.map === 'skyrail') {
     const hexMat = glow(0x9d8cff);
     for (const side of [-1, 1]) for (const y of [1.55, 3.35, 5.15]) for (const z of [-7.5, -3.75, 0, 3.75, 7.5]) {
@@ -653,6 +665,16 @@ function applyMap(mapId = 'atrium') {
       const pts=[]; for(let i=0;i<=18;i++){const x=-16+i*1.8; pts.push(new THREE.Vector3(x,6.1+band*.62+Math.sin(i*.65+band)*.34,14.0));}
       const curve=new THREE.CatmullRomCurve3(pts); const ribbon=new THREE.Mesh(new THREE.TubeGeometry(curve, 72, .07, 6), new THREE.MeshBasicMaterial({color:band===1?0xb29bff:0x71fff0,transparent:true,opacity:.42,depthWrite:false})); mapSetGroup.add(ribbon);
     }
+    // Large hex gates give Aurora a separate skyline at match distance.
+    for (const [x, y, z, s] of [[-8.2, 4.2, 10.8, 1.55], [8.2, 4.8, 10.8, 1.35], [0, 7.4, 12.2, 1.1]]) {
+      const gate = torus(1.25 * s, .075, glow(0x8efaff), mapSetGroup);
+      gate.position.set(x, y, z); gate.rotation.y = Math.PI * .5; gate.rotation.z = .08 * x;
+      gate.material.opacity = .62;
+    }
+    for (const x of [-10.4, 10.4]) {
+      const beam = box([.12, 8.8, .12], [x, 4.4, 10.9], glow(0xb29bff), mapSetGroup);
+      beam.rotation.z = x < 0 ? -.12 : .12;
+    }
   } else if (state.map === 'arcade') {
     const towerMat = glow(0xffffff);
     for (const [x, z, s] of [[-14, -8, 1.2], [14, -2, .9], [-14, 5, .8], [14, 8, 1.1]]) {
@@ -669,9 +691,14 @@ function applyMap(mapId = 'atrium') {
       arch.rotation.z = Math.PI * .03;
     }
     // Solar Matrix gets a contained sunburst and pixel motes behind the court.
-    const sun = new THREE.Mesh(new THREE.CircleGeometry(1.35, 32), glow(0xfff3b0)); sun.position.set(8.2,7.15,14.08); mapSetGroup.add(sun);
-    for(let i=0;i<10;i++){const ray=box([.035,1.9,.02],[8.2+Math.cos(i*Math.PI/5)*2.0,7.15+Math.sin(i*Math.PI/5)*2.0,14.0],glow(0xffd77a),mapSetGroup); ray.rotation.z=i*Math.PI/5;}
+    const sun = new THREE.Mesh(new THREE.CircleGeometry(2.1, 32), glow(0xfff3b0)); sun.position.set(7.1,7.35,13.9); mapSetGroup.add(sun);
+    for(let i=0;i<12;i++){const ray=box([.055,2.7,.03],[7.1+Math.cos(i*Math.PI/6)*3.0,7.35+Math.sin(i*Math.PI/6)*3.0,13.84],glow(0xffd77a),mapSetGroup); ray.rotation.z=i*Math.PI/6;}
     for(let i=0;i<18;i++){const mote=new THREE.Mesh(new THREE.BoxGeometry(.035,.035,.02),glow(i%2?0xff70c2:0x8efaff)); mote.position.set(-15+(i*1.73)%30,3.2+(i*1.11)%6,13.98); mapSetGroup.add(mote);}
+    for (const x of [-9.8, 0, 9.8]) {
+      const arch = torus(1.35, .11, glow(0xff70c2), mapSetGroup);
+      arch.position.set(x, 4.1, 11.3); arch.rotation.y = Math.PI * .5; arch.scale.set(1.0, 1.35, 1.0);
+    }
+    for (const x of [-11.2, 11.2]) box([.34, 6.2, .34], [x, 3.1, 10.7], glow(0xffd77a), mapSetGroup);
   }
   if (ui.mapDetail) ui.mapDetail.textContent = `${cfg.title} · ${cfg.detail}`;
   document.querySelectorAll('.map-choice').forEach(button => button.classList.toggle('active', button.dataset.map === state.map));
@@ -946,7 +973,7 @@ function updateBallTrail() {
   trailRibbonGeometry.attributes.color.needsUpdate = true;
 }
 
-const state = { screen: 'menu', mode: 'cpu', map: 'atrium', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', cpuCooldown: .6, cpuSetUp: 0, setUpSpike: false, mateComboReady: 0, mateSetSpot: null, touchCooldown: 0, lastTouch: 'cpu', playerTouched: false, userActed: false, cpuSaveAttemptRally: -1, bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 2 };
+const state = { screen: 'menu', mode: 'cpu', map: 'atrium', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', cpuCooldown: .6, cpuSetUp: 0, setUpSpike: false, mateComboReady: 0, mateSetSpot: null, touchCooldown: 0, lastTouch: 'cpu', playerTouched: false, userActed: false, cpuSaveAttemptRally: -1, cpuBlockAttemptRally: -1, bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 2 };
 const MAPS = {
   atrium: { title: 'SUN DECK', detail: 'open sky · balanced flight', gravity: 17.5, wind: 0, jumpMult: 1, accelMult: 1, brakeMult: 1, wallTimer: .9, netUpdraft: 0, styleBonus: 0, floor: 0x075ac4, frame: 0x052e87, glass: 0x28c6f1, bg: 0x0879ce, accent: 0xffe238 },
   pool: { title: 'BLISS MEADOW', detail: 'emerald waterlight · slow loft · ripple lanes', gravity: 15.8, wind: .16, jumpMult: 1, accelMult: .86, brakeMult: .78, wallTimer: .9, netUpdraft: 2.4, styleBonus: 2, floor: 0x0a9b9a, frame: 0x06438d, glass: 0x3be7f0, bg: 0x13b7d3, accent: 0x8efaff },
@@ -1321,7 +1348,7 @@ window.__aeroDebug = () => {
 };
 
 function resetRound() {
-  state.roundTime = 0; state.roundRally = 0; state.grace = 7.0; state.cpuCooldown = .8; state.touchCooldown = .4; state.lastTouch = 'cpu'; state.playerTouched = false; state.userActed = false; state.engaged = false; state.cpuSaveAttemptRally = -1;
+  state.roundTime = 0; state.roundRally = 0; state.grace = 7.0; state.cpuCooldown = .8; state.touchCooldown = .4; state.lastTouch = 'cpu'; state.playerTouched = false; state.userActed = false; state.engaged = false; state.cpuSaveAttemptRally = -1; state.cpuBlockAttemptRally = -1;
   player.swingLock = 0; player.airSwing = false; player.missedSpike = false;
   trailReady = false;
   state.callout = 0; frame.classList.remove('callout');
@@ -1676,13 +1703,14 @@ function updateMate(dt) {
     if (mate.y < 0) { mate.y = 0; mate.vy = 0; }
     const contact = Math.hypot(ballGroup.position.x - mate.x, ballGroup.position.z - mate.z, ballGroup.position.y - (mate.y + 1.25));
     if (assisting && contact < (mate.y > .3 ? 2.05 : 1.7) && ballGroup.position.y < 4.9) {
-      mate.action = ballGroup.position.y > 2.9 ? 'set' : 'receive';
+      const assistType = ballGroup.position.y > 2.9 ? 'set' : 'receive';
+      mate.action = assistType;
       mate.actionDuration = .48;
       mate.actionTimer = mate.actionDuration;
-      sendBall('mate', 'set');
+      sendBall('mate', assistType);
       mate.assistCooldown = 1.45;
-      showMateLabel('QUICK SET', '#fff36e');
-      setMessage('teammate assist · jump in for the finish');
+      showMateLabel(assistType === 'set' ? 'QUICK SET' : 'DIG SAVE', assistType === 'set' ? '#fff36e' : '#8efaff');
+      setMessage(assistType === 'set' ? 'teammate assist · jump in for the finish' : 'teammate dig · stay in the play');
       burst(v(mate.x, mate.y + 1.15, mate.z), 0xfff078, 12);
     }
     mate.launchCooldown = Math.max(0, mate.launchCooldown - dt);
@@ -1879,8 +1907,9 @@ function updateCpu(dt) {
       ? ballState.vz > .05 || state.cpuSetUp > 0
       : state.cpuSetUp > 0;
     const landing = estimateBallLanding(ballGroup.position, ballState);
-    const targetX = incoming ? clamp(landing.x, -9.6, 9.6) : clamp(ballGroup.position.x, -10.7, 10.7);
-    const targetZ = incoming ? clamp(landing.z, state.cpuSetUp > 0 ? 1.35 : 1.3, 8.0) : 5.0;
+    const blockApproach = state.setUpSpike && state.lastTouch === 'you' && ballGroup.position.z < 1.25 && ballGroup.position.y > 2.55;
+    const targetX = blockApproach ? clamp(ballGroup.position.x, -9.2, 9.2) : incoming ? clamp(landing.x, -9.6, 9.6) : clamp(ballGroup.position.x, -10.7, 10.7);
+    const targetZ = blockApproach ? 1.05 : incoming ? clamp(landing.z, state.cpuSetUp > 0 ? 1.35 : 1.3, 8.0) : 5.0;
     const maxSpeed = tier.speed + 1.6;
     const desiredVx = clamp((targetX - cpu.x) * (3.0 + tier.anticipation), -maxSpeed, maxSpeed);
     const desiredVz = clamp((targetZ - cpu.z) * (3.0 + tier.anticipation), -maxSpeed, maxSpeed);
@@ -1890,6 +1919,10 @@ function updateCpu(dt) {
     // On a set, wait for the ball to fall into hitting range before jumping.
     const readyToJump = state.cpuSetUp > 0 ? ballState.vy < 0 && ballGroup.position.y < 3.9 : true;
     if (incoming && readyToJump && ballGroup.position.y > 2.7 && bodyDistance < tier.reach + .2 && cpu.y < .03) cpu.vy = tier.jump;
+    if (blockApproach && cpu.y < .03 && Math.hypot(ballGroup.position.x - cpu.x, ballGroup.position.z - cpu.z) < 2.5 && ballGroup.position.y > 2.9) {
+      cpu.vy = tier.jump + 1.3;
+      cpu.action = 'block'; cpu.actionDuration = .42; cpu.actionTimer = .42;
+    }
   }
 }
 
@@ -1978,6 +2011,28 @@ function updateBall(dt) {
   // CPU contact is resolved at the actual body, with no ball repositioning or net-line teleport.
   // The second defender shares the back court in a real zone, so CPU returns look
   // like physical teammates rather than a single character teleporting to the ball.
+  // A committed spike can be challenged at the tape. This is deliberately one
+  // bounded read per rally, so the CPU creates a block threat without turning
+  // every attack into a magnet save.
+  if (state.mode === 'cpu' && state.lastTouch === 'you' && state.setUpSpike && state.cpuBlockAttemptRally !== state.roundRally && ballGroup.position.z > -.55 && ballGroup.position.z < .85 && ballGroup.position.y > 2.75 && ballState.vz > .5 && state.cpuCooldown <= 0) {
+    const tier = cpuTier();
+    const blockContact = Math.hypot(ballGroup.position.x - cpu.x, ballGroup.position.z - (cpu.z - .32), ballGroup.position.y - (cpu.y + 2.05));
+    if (cpu.y > .22 && blockContact < 1.9) {
+      state.cpuBlockAttemptRally = state.roundRally;
+      const blockChance = clamp(.18 + tier.save * .42 + (1 - blockContact / 1.9) * .28, .18, .78);
+      if (Math.random() < blockChance) {
+        cpu.action = 'block'; cpu.actionDuration = .4; cpu.actionTimer = .4;
+        ballGroup.position.y = Math.max(ballGroup.position.y, cpu.y + 1.78);
+        sendBall('cpu', 'receive');
+        state.setUpSpike = false; state.cpuCooldown = .72;
+        setMessage('roof block · change the angle');
+        showCallout('ROOF BLOCK', 'read the hands · find the seam', '#ff82c5');
+        impactRing(ballGroup.position, 0xff82c5); triggerSlowMo(.22, .3);
+      } else {
+        setMessage('block missed · finish the open seam');
+      }
+    }
+  }
   if (state.mode === 'cpu' && state.cpuSetUp > 0 && ballGroup.position.z > .7 && state.cpuCooldown <= 0 && ballGroup.position.y < 5.4) {
     // Resolve the finish against the hitter's forward hand envelope. Using the
     // torso center made a save look like a remote magnet when the avatar was
@@ -2514,12 +2569,16 @@ function update(dt, t) {
         if (document.pointerLockElement === canvas) document.exitPointerLock?.();
         state.screen = 'end';
         ui.end.hidden = false;
-        ui.endTitle.textContent = state.scoreYou >= 5 ? 'Gold side wins.' : 'Rally reset.';
+        ui.endTitle.textContent = state.mode === 'local'
+          ? (state.scoreYou >= 5 ? 'Gold side wins.' : 'Rose side wins.')
+          : (state.scoreYou >= 5 ? 'Gold side wins.' : 'Rally reset.');
         state.matchGrade = computeMatchGrade();
         if (ui.endRank) ui.endRank.textContent = state.matchGrade;
-        ui.endCopy.textContent = state.scoreYou >= 5
-          ? `You closed the set ${state.scoreYou}–${state.scoreCpu}. Grade ${state.matchGrade} · best rally ${state.maxRally} · boosts ${state.boosts}.`
-          : `CPU takes the set ${state.scoreCpu}–${state.scoreYou}. Grade ${state.matchGrade} · best rally ${state.maxRally}. Read the next serve.`;
+        ui.endCopy.textContent = state.mode === 'local'
+          ? `${state.scoreYou >= 5 ? 'Gold' : 'Rose'} side closed the set ${Math.max(state.scoreYou, state.scoreCpu)}–${Math.min(state.scoreYou, state.scoreCpu)}. Grade ${state.matchGrade} · best rally ${state.maxRally}.`
+          : state.scoreYou >= 5
+            ? `You closed the set ${state.scoreYou}–${state.scoreCpu}. Grade ${state.matchGrade} · best rally ${state.maxRally} · boosts ${state.boosts}.`
+            : `CPU takes the set ${state.scoreCpu}–${state.scoreYou}. Grade ${state.matchGrade} · best rally ${state.maxRally}. Read the next serve.`;
       } else {
         state.set++;
         state.screen = 'live';
