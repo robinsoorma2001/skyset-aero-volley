@@ -480,7 +480,7 @@ const sky = new THREE.Mesh(new THREE.PlaneGeometry(34, 12), new THREE.MeshBasicM
 // A low-cost procedural dome removes the hard corner seam when the player
 // looks away from the default far wall. The painted plane remains in front for
 // the source-like horizon composition, while this backs every map with 360° air.
-const skyDome = new THREE.Mesh(new THREE.SphereGeometry(58, 32, 18), new THREE.MeshBasicMaterial({ map: skyTexture, transparent: true, opacity: .34, side: THREE.BackSide, depthWrite: false }));
+const skyDome = new THREE.Mesh(new THREE.SphereGeometry(58, 32, 18), new THREE.MeshBasicMaterial({ map: skyTexture, transparent: true, opacity: .62, side: THREE.BackSide, depthWrite: false, fog: false }));
 skyDome.position.set(0, 7, 0); scene.add(skyDome);
 function redrawSky(mapId) {
   const ctx = skyCtx;
@@ -495,7 +495,8 @@ function redrawSky(mapId) {
     for (let i = 0; i < 44; i++) { const x = (i * 137) % skyCanvas.width, y = 24 + (i * 53) % 168; ctx.fillRect(x, y, 2 + (i % 3), 2 + (i % 2)); }
     ctx.strokeStyle = 'rgba(111,255,233,.42)'; ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(0, 174); ctx.quadraticCurveTo(190, 88, 384, 174); ctx.quadraticCurveTo(572, 250, 768, 144); ctx.stroke();
   } else if (mapId === 'arcade') {
-    ctx.fillStyle = 'rgba(255,249,218,.75)'; ctx.beginPath(); ctx.arc(610, 86, 72, 0, Math.PI * 2); ctx.fill();
+    // Solar's sun is a real 3D disc in the arena dressing below. Keeping the
+    // canvas clear here avoids a doubled offset sun through the far glass.
     ctx.strokeStyle = 'rgba(255,255,255,.58)'; ctx.lineWidth = 4; for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.moveTo(80 + i * 145, 210); ctx.lineTo(175 + i * 145, 150); ctx.stroke(); }
   } else {
     ctx.fillStyle = 'rgba(255,255,255,.66)';
@@ -642,7 +643,7 @@ function applyMap(mapId = 'atrium') {
     // while staying outside the playable apron and all physics colliders.
     for (const [x, z, s] of [[-10.9, 9.6, 1.25], [10.9, 8.2, .95], [-11.2, -1.5, .82], [11.2, -5.5, 1.08]]) {
       const hoop = torus(1.25 * s, .055, glow(0x9cffff), mapSetGroup);
-      hoop.position.set(x, 2.2 + s * .3, z); hoop.rotation.set(Math.PI * .5, .12 * (x < 0 ? -1 : 1), .22);
+      hoop.position.set(clamp(x, -10.0, 10.0), 3.25 + s * .3, z); hoop.rotation.set(.08 * (x < 0 ? -1 : 1), .12 * (x < 0 ? -1 : 1), .22);
       hoop.material.opacity = .42;
     }
     const canopy = new THREE.Mesh(new THREE.SphereGeometry(2.5, 18, 10, 0, Math.PI * 2, 0, Math.PI * .48), glow(0xd9fff2));
@@ -677,9 +678,9 @@ function applyMap(mapId = 'atrium') {
       const curve=new THREE.CatmullRomCurve3(pts); const ribbon=new THREE.Mesh(new THREE.TubeGeometry(curve, 72, .07, 6), new THREE.MeshBasicMaterial({color:band===1?0xb29bff:0x71fff0,transparent:true,opacity:.42,depthWrite:false})); mapSetGroup.add(ribbon);
     }
     // Large hex gates give Aurora a separate skyline at match distance.
-    for (const [x, y, z, s] of [[-8.2, 4.2, 10.8, 1.55], [8.2, 4.8, 10.8, 1.35], [0, 7.4, 12.2, 1.1]]) {
+    for (const [x, y, z, s] of [[-8.2, 4.2, 10.8, 1.55], [8.2, 4.8, 10.8, 1.35], [-5.5, 7.4, 12.2, 1.1]]) {
       const gate = torus(1.25 * s, .075, glow(0x8efaff), mapSetGroup);
-      gate.position.set(x, y, z); gate.rotation.y = Math.PI * .5; gate.rotation.z = .08 * x;
+      gate.position.set(x, y, z); gate.rotation.z = .08 * x;
       gate.material.opacity = .62;
     }
     for (const x of [-10.4, 10.4]) {
@@ -703,11 +704,11 @@ function applyMap(mapId = 'atrium') {
     }
     // Solar Matrix gets a contained sunburst and pixel motes behind the court.
     const sun = new THREE.Mesh(new THREE.CircleGeometry(2.1, 32), new THREE.MeshBasicMaterial({ color: 0xfff3b0, transparent: true, opacity: .86, side: THREE.DoubleSide, depthWrite: false })); sun.position.set(7.1,7.35,13.9); sun.rotation.y = Math.PI; mapSetGroup.add(sun);
-    for(let i=0;i<12;i++){const ray=box([.055,2.7,.03],[7.1+Math.cos(i*Math.PI/6)*3.0,7.35+Math.sin(i*Math.PI/6)*3.0,13.84],glow(0xffd77a),mapSetGroup); ray.rotation.z=i*Math.PI/6;}
+    for(let i=0;i<12;i++){const ray=box([.055,2.7,.03],[7.1+Math.cos(i*Math.PI/6)*3.0,7.35+Math.sin(i*Math.PI/6)*3.0,13.84],glow(0xffd77a),mapSetGroup); ray.rotation.z=i*Math.PI/6-Math.PI/2;}
     for(let i=0;i<18;i++){const mote=new THREE.Mesh(new THREE.BoxGeometry(.035,.035,.02),glow(i%2?0xff70c2:0x8efaff)); mote.position.set(-15+(i*1.73)%30,3.2+(i*1.11)%6,13.98); mapSetGroup.add(mote);}
     for (const x of [-9.8, 0, 9.8]) {
       const arch = torus(1.35, .11, glow(0xff70c2), mapSetGroup);
-      arch.position.set(x, 4.1, 11.3); arch.rotation.y = Math.PI * .5; arch.scale.set(1.0, 1.35, 1.0);
+      arch.position.set(x, 4.1, 11.3); arch.scale.set(1.0, 1.35, 1.0);
     }
     for (const x of [-11.2, 11.2]) box([.34, 6.2, .34], [x, 3.1, 10.7], glow(0xffd77a), mapSetGroup);
   }
@@ -1692,7 +1693,7 @@ function updateMate(dt) {
     const landing = estimateBallLanding(ballGroup.position, ballState);
     const mateDistance = Math.hypot(landing.x - mate.x, landing.z - mate.z);
     const playerDistance = Math.hypot(ballGroup.position.x - player.x, ballGroup.position.z - player.z);
-    const boostWindow = Math.hypot(player.x - mate.x, player.z - mate.z) < 3.5 && ballGroup.position.y > 2.45 && player.y < .8;
+    const boostWindow = state.screen === 'live' && state.userActed && Math.hypot(player.x - mate.x, player.z - mate.z) < 3.5 && ballGroup.position.y > 2.45 && player.y < .8;
     if (boostWindow && mateLabelLife < .15 && mate.launchCooldown <= 0) showMateLabel('BOOST ME', '#fff36e');
     const playerCalledSet = state.mateComboReady > 0 && state.lastTouch === 'you' && state.touchCooldown <= 0;
     // The teammate is cooperative after the player has made a readable play.
@@ -1921,9 +1922,11 @@ function updateCpu(dt) {
       ? ballState.vz > .05 || state.cpuSetUp > 0
       : state.cpuSetUp > 0;
     const landing = estimateBallLanding(ballGroup.position, ballState);
+    const preBlockRead = state.mateComboReady > 0 && state.lastTouch === 'mate' && ballGroup.position.z < 0 && ballGroup.position.y > 2.2;
     const blockApproach = state.setUpSpike && state.lastTouch === 'you' && ballGroup.position.z < 1.25 && ballGroup.position.y > 2.55;
-    const targetX = blockApproach ? clamp(ballGroup.position.x, -9.2, 9.2) : incoming ? clamp(landing.x, -9.6, 9.6) : clamp(ballGroup.position.x, -10.7, 10.7);
-    const targetZ = blockApproach ? 1.05 : incoming ? clamp(landing.z, state.cpuSetUp > 0 ? 1.35 : 1.3, 8.0) : 5.0;
+    const blockLane = blockApproach || preBlockRead;
+    const targetX = blockLane ? clamp(ballGroup.position.x, -9.2, 9.2) : incoming ? clamp(landing.x, -9.6, 9.6) : clamp(ballGroup.position.x, -10.7, 10.7);
+    const targetZ = blockLane ? 1.05 : incoming ? clamp(landing.z, state.cpuSetUp > 0 ? 1.35 : 1.3, 8.0) : 5.0;
     const maxSpeed = tier.speed + 1.6;
     const desiredVx = clamp((targetX - cpu.x) * (3.0 + tier.anticipation), -maxSpeed, maxSpeed);
     const desiredVz = clamp((targetZ - cpu.z) * (3.0 + tier.anticipation), -maxSpeed, maxSpeed);
@@ -2547,9 +2550,9 @@ function update(dt, t) {
   // the normal Z/X/C contact windows decide the serve style and aim.
   if (state.screen === 'live' && just[' '] && state.roundRally === 0 && !state.userActed && !state.serveTossed) {
     state.userActed = true; state.engaged = true; state.serveTossed = true; state.grace = 7.0;
-    state.lastTouch = 'you'; state.touchCooldown = .18;
-    ballGroup.position.set(player.x, 3.18, player.z + .34);
-    ballState.vx = 0; ballState.vy = 5.7; ballState.vz = 2.65;
+    state.lastTouch = 'you'; state.touchCooldown = 0;
+    ballGroup.position.set(player.x, 2.72, player.z + .28);
+    ballState.vx = 0; ballState.vy = 5.0; ballState.vz = 1.8;
     player.action = 'set'; player.actionDuration = .34; player.actionTimer = .34;
     showCallout('SERVE TOSS', 'choose your contact · read the arc', '#8efaff');
     setMessage('serve toss · Z receive · X float · C finish');
