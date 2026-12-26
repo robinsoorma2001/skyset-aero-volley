@@ -44,6 +44,10 @@ camera.up.set(0, 1, 0);
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight, false);
+// Soft contact shadows ground the glossy stickmen and keep the camera readable
+// during jumps without paying for a large cascaded shadow system.
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = .98;
@@ -52,7 +56,7 @@ scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), .04).texture;
 scene.environmentIntensity = .95;
 
 scene.add(new THREE.HemisphereLight(0xd8fbff, 0x0a1d6e, 2.4));
-const sun = new THREE.DirectionalLight(0xffffff, 3.5); sun.position.set(-10, 18, -8); sun.castShadow = true; scene.add(sun);
+const sun = new THREE.DirectionalLight(0xffffff, 3.5); sun.position.set(-10, 18, -8); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.camera.left = -20; sun.shadow.camera.right = 20; sun.shadow.camera.top = 18; sun.shadow.camera.bottom = -18; sun.shadow.camera.near = .5; sun.shadow.camera.far = 48; sun.shadow.bias = -.00035; scene.add(sun);
 const cyanLight = new THREE.PointLight(0x26dbff, 23, 32, 2); cyanLight.position.set(-8, 6, -1); scene.add(cyanLight);
 const pinkLight = new THREE.PointLight(0xff4fa7, 17, 28, 2); pinkLight.position.set(10, 5, 6); scene.add(pinkLight);
 const goldLight = new THREE.PointLight(0xffbb31, 12, 22, 2); goldLight.position.set(-5, 4, -6); scene.add(goldLight);
