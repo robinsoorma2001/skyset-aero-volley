@@ -1521,7 +1521,9 @@ function sendBall(from, type = 'receive', opts = {}) {
   ballState.bounces = 0; ballState.netLock = .22; state.lastTouch = from; state.rally++; state.roundRally++;
   // Any planned partner touch gets a short reaction window. A ball sent over
   // the net keeps the normal defender lockout.
-  state.cpuCooldown = cpuPlay.next ? .38 : .45;
+  // Player attacks need a short read window so the front defender can
+  // contest the tape. Planned CPU partner touches keep their reaction delay.
+  state.cpuCooldown = (from === 'you' || from === 'mate') ? .08 : cpuPlay.next ? .38 : .45;
   state.touchCooldown = .22;
   const label = type === 'setterDump' ? 'DUMP' : type === 'spike' ? 'SPIKE' : type === 'set' ? 'SET' : 'RECEIVE';
   const sub = type === 'setterDump' ? 'soft hands · hard read' : type === 'spike' ? (opts.charged ? 'trick charge · break the block' : 'drive along your aim') : type === 'set' ? 'set it high' : 'every touch is a skill';
