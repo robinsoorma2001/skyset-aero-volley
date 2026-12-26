@@ -53,19 +53,21 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = .98;
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), .04).texture;
-scene.environmentIntensity = .95;
+// Keep the glassy highlight language while leaving enough directional contrast
+// for the contact shadows and saturated AEROSET silhouettes to read.
+scene.environmentIntensity = .38;
 
-scene.add(new THREE.HemisphereLight(0xd8fbff, 0x0a1d6e, 2.4));
-const sun = new THREE.DirectionalLight(0xffffff, 3.5); sun.position.set(-10, 18, -8); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.camera.left = -20; sun.shadow.camera.right = 20; sun.shadow.camera.top = 18; sun.shadow.camera.bottom = -18; sun.shadow.camera.near = .5; sun.shadow.camera.far = 48; sun.shadow.bias = -.00035; scene.add(sun);
-const cyanLight = new THREE.PointLight(0x26dbff, 23, 32, 2); cyanLight.position.set(-8, 6, -1); scene.add(cyanLight);
-const pinkLight = new THREE.PointLight(0xff4fa7, 8, 28, 2); pinkLight.position.set(10, 5, 6); scene.add(pinkLight);
-const goldLight = new THREE.PointLight(0xffbb31, 4, 22, 2); goldLight.position.set(-5, 4, -6); scene.add(goldLight);
+scene.add(new THREE.HemisphereLight(0xd8fbff, 0x0a1d6e, 1.25));
+const sun = new THREE.DirectionalLight(0xfff0d8, 3.8); sun.position.set(-6, 15, -5); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.camera.left = -20; sun.shadow.camera.right = 20; sun.shadow.camera.top = 18; sun.shadow.camera.bottom = -18; sun.shadow.camera.near = .5; sun.shadow.camera.far = 48; sun.shadow.bias = -.00035; sun.shadow.radius = 4; scene.add(sun);
+const cyanLight = new THREE.PointLight(0x26dbff, 7, 32, 2); cyanLight.position.set(-8, 6, -1); scene.add(cyanLight);
+const pinkLight = new THREE.PointLight(0xff4fa7, 3.5, 28, 2); pinkLight.position.set(10, 5, 6); scene.add(pinkLight);
+const goldLight = new THREE.PointLight(0xffbb31, 2, 22, 2); goldLight.position.set(-5, 4, -6); scene.add(goldLight);
 
 function mat(color, opts = {}) { return new THREE.MeshPhysicalMaterial({ color, roughness: opts.roughness ?? .16, metalness: opts.metalness ?? .05, clearcoat: opts.clearcoat ?? .92, clearcoatRoughness: opts.clearcoatRoughness ?? .06, emissive: opts.emissive ?? 0, emissiveIntensity: opts.emissiveIntensity ?? 0, transparent: opts.transparent ?? false, opacity: opts.opacity ?? 1, side: opts.side ?? THREE.FrontSide }); }
 const floorMat = mat(0x075ac4, { roughness: .44, metalness: .01, clearcoat: .24 });
 floorMat.envMapIntensity = .02; floorMat.specularIntensity = .24; floorMat.roughness = .52; floorMat.clearcoat = .10;
 const frameMat = mat(0x052e87, { roughness: .18, metalness: .45, clearcoat: .86 });
-const glassMat = mat(0x28c6f1, { roughness: .05, transparent: true, opacity: .16, side: THREE.DoubleSide });
+const glassMat = mat(0x28c6f1, { roughness: .05, transparent: true, opacity: .07, side: THREE.DoubleSide });
 const whiteMat = mat(0xe9ffff, { roughness: .16, clearcoat: 1 });
 const cyanMat = new THREE.MeshBasicMaterial({ color: 0x9cffff, transparent: true, opacity: .84 });
 const glowMat = new THREE.MeshBasicMaterial({ color: 0xa8ffff, transparent: true, opacity: .18, side: THREE.DoubleSide });
@@ -285,20 +287,24 @@ function ragdollImpulse(a, impulse, duration = 1.05, opts = {}) {
   const spinY = opts.spinY ?? ((Math.random() - .5) * 5.0);
   const spinZ = opts.spinZ ?? (-ix * .65 + (Math.random() - .5) * 4.5);
 
-  // Give each dynamic body realistic inherited velocity + differential launch & tumble angular velocity.
+  // Launch the articulated body as one physical piece. Every part inherits
+  // v0 + omega x r, so the head, torso and feet keep their spacing while the
+  // whole mannequin rotates instead of folding from unrelated impulses.
+  const rootBodyPos = r.bodies.torso.translation();
+  const omega = new THREE.Vector3(spinX, spinY, spinZ);
   for (const key of ragdollKeys) {
     const body = r.bodies[key];
     body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
-    const isExtremity = key.startsWith('lower') || key.startsWith('shin') || key === 'head';
-    const spread = isExtremity ? 1.16 : 1.0;
-    const jitterX = isExtremity ? (Math.random() - .5) * 2.2 : 0;
-    const jitterY = isExtremity ? (Math.random() - .5) * 1.6 : 0;
-    const jitterZ = isExtremity ? (Math.random() - .5) * 2.2 : 0;
+    const pos = body.translation();
+    const rVec = new THREE.Vector3(pos.x - rootBodyPos.x, pos.y - rootBodyPos.y, pos.z - rootBodyPos.z);
+    const tangential = new THREE.Vector3().crossVectors(omega, rVec);
     body.setLinvel({
-      x: a.vx * .85 + ix * spread + jitterX,
-      y: Math.max(0, a.vy * .7) + iy * (key === 'head' ? 1.08 : 1.0) + jitterY,
-      z: a.vz * .85 + iz * spread + jitterZ
+      x: a.vx * .85 + ix + tangential.x,
+      y: Math.max(0, a.vy * .7) + iy + tangential.y,
+      z: a.vz * .85 + iz + tangential.z
     }, true);
+    body.setLinearDamping?.(.28);
+    body.setAngularDamping?.(1.6);
     const spinScale = key === 'torso' ? 1.0 : key === 'pelvis' ? .85 : .6;
     body.setAngvel({
       x: spinX * spinScale,
@@ -438,14 +444,23 @@ box([36, .12, .12], [0, 11.7, 14.35], frameMat); box([36, .12, .12], [0, 11.7, -
 for (const x of [-10, -5, 0, 5, 10]) { box([.12, .08, 18], [x, 11.4, 0], frameMat); const strip = box([1.4, .07, 5.2], [x + 1.6, 11.28, 0], new THREE.MeshBasicMaterial({ color: 0xeaffff })); strip.rotation.z = Math.PI / 2; }
 for (const x of [-9, -3, 3, 9]) for (const z of [-5.2, 1.2, 7.0]) box([2.8, .045, 1.05], [x, 11.74, z], new THREE.MeshBasicMaterial({ color: 0xf4ffff, transparent: true, opacity: .9 }));
 // Outside horizon, visible through the far glass.
-const sky = new THREE.Mesh(new THREE.PlaneGeometry(34, 10), new THREE.MeshBasicMaterial({ color: 0x5be8ff })); sky.position.set(0, 5.7, 14.4); scene.add(sky);
+const skyCanvas = document.createElement('canvas'); skyCanvas.width = 768; skyCanvas.height = 320;
+const skyCtx = skyCanvas.getContext('2d');
+const skyGradient = skyCtx.createLinearGradient(0, 0, 0, skyCanvas.height);
+skyGradient.addColorStop(0, '#0750a8'); skyGradient.addColorStop(.48, '#22bfe8'); skyGradient.addColorStop(1, '#b5f8ff');
+skyCtx.fillStyle = skyGradient; skyCtx.fillRect(0, 0, skyCanvas.width, skyCanvas.height);
+skyCtx.fillStyle = 'rgba(255,255,255,.58)';
+for (const cloud of [[110,86,90,28],[280,62,76,22],[505,102,120,30],[690,70,62,20]]) { skyCtx.beginPath(); skyCtx.ellipse(cloud[0], cloud[1], cloud[2], cloud[3], 0, 0, Math.PI * 2); skyCtx.fill(); }
+skyCtx.fillStyle = '#4cc56b'; skyCtx.beginPath(); skyCtx.moveTo(0, 260); for (let x = 0; x <= skyCanvas.width; x += 32) skyCtx.quadraticCurveTo(x + 16, 218 + Math.sin(x * .018) * 16, x + 32, 260); skyCtx.lineTo(skyCanvas.width, skyCanvas.height); skyCtx.lineTo(0, skyCanvas.height); skyCtx.closePath(); skyCtx.fill();
+const skyTexture = new THREE.CanvasTexture(skyCanvas); skyTexture.colorSpace = THREE.SRGBColorSpace;
+const sky = new THREE.Mesh(new THREE.PlaneGeometry(34, 12), new THREE.MeshBasicMaterial({ map: skyTexture, transparent: true, opacity: .96 })); sky.position.set(0, 5.4, 14.4); scene.add(sky);
 const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .68 });
 for (const [x, y, s] of [[-12, 6.3, 1.3], [-5, 4.8, .8], [4, 6.2, 1.4], [12, 5.2, .9]]) { const c = new THREE.Group(); c.position.set(x, y, 14.33); for (let i = 0; i < 4; i++) { const q = new THREE.Mesh(new THREE.SphereGeometry(s * (.6 + i * .12), 12, 8), cloudMat); q.position.set((i - 1.5) * s * .7, Math.sin(i) * .13, 0); c.add(q); } scene.add(c); }
 const hill = new THREE.Mesh(new THREE.SphereGeometry(12, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x43b74a })); hill.scale.set(1, .14, .25); hill.position.set(0, .05, 14.28); scene.add(hill);
 const aeroBubbles = [];
 const bubbleMat = new THREE.MeshPhysicalMaterial({ color: 0x9cfaff, transparent: true, opacity: .24, roughness: .05, metalness: .05, clearcoat: 1, depthWrite: false });
 for (let i = 0; i < 20; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(.08 + (i % 4) * .035, 12, 8), bubbleMat.clone()); b.position.set((Math.random() - .5) * 30, 1.2 + Math.random() * 8, -12 + Math.random() * 26); b.userData.phase = Math.random() * 6.28; b.userData.speed = .08 + Math.random() * .12; scene.add(b); aeroBubbles.push(b); }
-const scoreCanvas = document.createElement('canvas'); scoreCanvas.width = 640; scoreCanvas.height = 170; const scoreCtx = scoreCanvas.getContext('2d'); scoreCtx.fillStyle = '#052367'; scoreCtx.fillRect(0, 0, 640, 170); scoreCtx.strokeStyle = '#7cf7ff'; scoreCtx.lineWidth = 8; scoreCtx.strokeRect(6, 6, 628, 158); scoreCtx.fillStyle = '#bbffff'; scoreCtx.font = '900 82px ui-monospace, monospace'; scoreCtx.textAlign = 'center'; scoreCtx.fillText('00  00', 320, 112); const scoreTexture = new THREE.CanvasTexture(scoreCanvas); const scorePanel = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 1.28), new THREE.MeshBasicMaterial({ map: scoreTexture, transparent: true, side: THREE.DoubleSide })); scorePanel.position.set(0, 8.2, 14.32); scorePanel.rotation.y = Math.PI; scene.add(scorePanel);
+const scoreCanvas = document.createElement('canvas'); scoreCanvas.width = 640; scoreCanvas.height = 170; const scoreCtx = scoreCanvas.getContext('2d'); scoreCtx.fillStyle = '#052367'; scoreCtx.fillRect(0, 0, 640, 170); scoreCtx.strokeStyle = '#7cf7ff'; scoreCtx.lineWidth = 8; scoreCtx.strokeRect(6, 6, 628, 158); scoreCtx.fillStyle = '#bbffff'; scoreCtx.font = '900 82px ui-monospace, monospace'; scoreCtx.textAlign = 'center'; scoreCtx.fillText('00  00', 320, 112); const scoreTexture = new THREE.CanvasTexture(scoreCanvas); const scorePanel = new THREE.Mesh(new THREE.PlaneGeometry(6.1, 1.62), new THREE.MeshBasicMaterial({ map: scoreTexture, transparent: true, side: THREE.DoubleSide })); scorePanel.position.set(0, 8.2, 14.32); scene.add(scorePanel);
 let worldScoreKey = '';
 function updateWorldScore() {
   if (!scoreCtx || !scoreTexture) return;
@@ -658,7 +673,7 @@ function createAvatar(color, accent, name) {
     handL: proxy('handL'), handR: proxy('handR'), footL: proxy('footL'), footR: proxy('footR')
   };
   const ring = torus(.5, .024, new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: .78 })); ring.rotation.x = -Math.PI / 2; ring.position.y = .03; scene.add(ring);
-  const shadow = new THREE.Mesh(new THREE.CircleGeometry(.46, 32), new THREE.MeshBasicMaterial({ color: 0x06296d, transparent: true, opacity: .18, depthWrite: false })); shadow.rotation.x = -Math.PI / 2; shadow.position.y = .018; scene.add(shadow);
+  const shadow = new THREE.Mesh(new THREE.CircleGeometry(.46, 32), new THREE.MeshBasicMaterial({ color: 0x041a5e, transparent: true, opacity: .34, depthWrite: false })); shadow.rotation.x = -Math.PI / 2; shadow.position.y = .018; scene.add(shadow);
   root.userData = {
     root, parts, ring, shadow, name, color, accent,
     vx: 0, vz: 0, vy: 0, y: 0, x: 0, z: 0, prevVx: 0, prevVz: 0, prevVy: 0,
@@ -671,7 +686,7 @@ function createAvatar(color, accent, name) {
       headVelX: 0, headVelY: 0, headVelZ: 0,
       landDip: 0
     },
-    launchT: 0, launchFrom: v(), launchTarget: v(), launchHit: false, launchCooldown: 0, assistCooldown: 0, assistCount: 0, wallRun: false, wallSide: 0, wallTimer: 0, wallCooldown: 0, trickName: '', trickChargeTimer: 0, trickCharge: 0
+    launchT: 0, launchFrom: v(), launchTarget: v(), launchHit: false, launchCooldown: 0, assistCooldown: 0, assistCount: 0, wallRun: false, wallSide: 0, wallTimer: 0, wallCooldown: 0, trickName: '', trickChargeTimer: 0, trickCharge: 0, divePending: null
   };
   root.traverse(o => { if (o.isMesh) { o.castShadow = o.material !== shell; o.receiveShadow = true; } });
   scene.add(root);
@@ -690,8 +705,8 @@ for (const avatar of [player, mate, cpu, cpuMate]) avatar.ragdoll = makeRagdollR
 
 const ballGroup = new THREE.Group();
 const ball = new THREE.Mesh(new THREE.SphereGeometry(.26, 20, 14), mat(0xfff8e7, { roughness: .08, clearcoat: 1 })); ballGroup.add(ball);
-const bandA = torus(.22, .045, new THREE.MeshBasicMaterial({ color: 0x3e82ff }), ballGroup); bandA.rotation.y = .65;
-const bandB = torus(.22, .038, new THREE.MeshBasicMaterial({ color: 0xffcc1f }), ballGroup); bandB.rotation.x = 1.15;
+const bandA = torus(.255, .048, new THREE.MeshBasicMaterial({ color: 0x3e82ff }), ballGroup); bandA.rotation.y = .65;
+const bandB = torus(.255, .041, new THREE.MeshBasicMaterial({ color: 0xffcc1f }), ballGroup); bandB.rotation.x = 1.15;
 const ballGlow = new THREE.Mesh(new THREE.SphereGeometry(.41, 16, 10), glowMat); ballGroup.add(ballGlow);
 scene.add(ballGroup);
 const ballRing = torus(.46, .024, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .62 })); ballRing.rotation.x = -Math.PI / 2; scene.add(ballRing);
@@ -870,6 +885,17 @@ function computePlayerShotFromLookRay(type, fromPos) {
     minNetClearY = 3.78;
   }
 
+  // A receive aimed into your own half is a setter call by default. The look
+  // ray still controls lateral intent and an explicit look over the tape still
+  // sends the ball across, but the cooperative rhythm no longer asks the
+  // player to stare at the floor just to find their teammate.
+  if (type === 'receive' && target.z < -.4 && state.lastTouch === 'cpu' && mate && !mate.ragdoll?.active) {
+    const setterX = clamp(lerp(mate.x, player.x, .18) + fx * .45, -8.6, 8.6);
+    target = v(setterX, 1.72, -1.65);
+    flightTime = clamp(.92 + Math.hypot(target.x - fromPos.x, target.z - fromPos.z) * .035, .92, 1.22);
+    minNetClearY = 0;
+  }
+
   const solved = solveBallisticVelocity(fromPos, target, flightTime, minNetClearY);
   aimState.lastTouchType = type;
   aimState.lastTarget.copy(target);
@@ -973,6 +999,7 @@ function resetAvatarRagdoll(a) {
   a.wallSide = 0;
   a.wallTimer = 0;
   a.wallCooldown = 0;
+  a.divePending = null;
 }
 function resetPracticeState() {
   state.screen = 'practice'; state.scoreYou = 0; state.scoreCpu = 0; state.rally = 0;
@@ -1111,13 +1138,17 @@ function sendBall(from, type = 'receive', opts = {}) {
     ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
     state.cpuSetUp = .95;
   } else {
-    // CPU return keeps rallies readable and lively toward the gold side.
-    const targetX = clamp(player.x * .65 + (Math.random() - .5) * 3.0, -7.2, 7.2);
-    const targetZ = clamp(player.z * .85 + (Math.random() - .5) * 1.4, -6.8, -3.2);
-    const flight = type === 'spike' ? .52 : type === 'set' ? 1.25 : 1.15;
-    const targetY = type === 'spike' ? .34 : 1.35;
-    const solved = solveBallisticVelocity(ballGroup.position, v(targetX, targetY, targetZ), flight, 3.85);
+    // CPU possession has an intentional receive -> set -> finish cadence. A
+    // set stays on the gold side and gives the primary hitter a real approach
+    // window instead of snapping the ball straight back across the net.
+    const cpuSet = from === 'cpu' && type === 'set';
+    const targetX = cpuSet ? clamp(cpu.x + (Math.random() - .5) * .7, -7.2, 7.2) : clamp(player.x * .65 + (Math.random() - .5) * 3.0, -7.2, 7.2);
+    const targetZ = cpuSet ? 1.55 : clamp(player.z * .85 + (Math.random() - .5) * 1.4, -6.8, -3.2);
+    const flight = type === 'spike' ? .52 : cpuSet ? .82 : 1.15;
+    const targetY = type === 'spike' ? .34 : cpuSet ? 2.85 : 1.35;
+    const solved = solveBallisticVelocity(ballGroup.position, v(targetX, targetY, targetZ), flight, cpuSet ? 0 : 3.85);
     ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
+    if (cpuSet) state.cpuSetUp = .95;
   }
   // Aerodynamic steering persists briefly after contact. The player can bend
   // this during the hitstop window with mouse look, while topspin keeps spikes
@@ -1127,7 +1158,7 @@ function sendBall(from, type = 'receive', opts = {}) {
   ballState.bounces = 0; ballState.netLock = .22; state.lastTouch = from; state.rally++; state.roundRally++;
   // A CPU mate set is a real two-touch sequence. Give the primary hitter a
   // short reaction window instead of applying the normal defender lockout.
-  state.cpuCooldown = from === 'cpuMate' ? .05 : .45;
+  state.cpuCooldown = (from === 'cpuMate' || (from === 'cpu' && type === 'set')) ? .05 : .45;
   state.touchCooldown = .22;
   const label = type === 'setterDump' ? 'DUMP' : type === 'spike' ? 'SPIKE' : type === 'set' ? 'SET' : 'RECEIVE';
   const sub = type === 'setterDump' ? 'soft hands · hard read' : type === 'spike' ? (opts.charged ? 'trick charge · break the block' : 'drive along your aim') : type === 'set' ? 'set it high' : 'every touch is a skill';
@@ -1147,7 +1178,9 @@ function tryTouch(type) {
   const ballToPlayer = Math.hypot(ballGroup.position.x - player.x, ballGroup.position.z - player.z);
   const nearNet = Math.abs(player.z) < 1.55 && Math.abs(ballGroup.position.z) < 1.25;
   const netBlock = (type === 'receive' || type === 'set') && player.y > .48 && nearNet && ballState.vz < -.2 && ballGroup.position.y > 2.35 && ballToPlayer < 2.85;
-  const perfectParry = type === 'receive' && ballState.vz < -1.2 && incomingSpeed > 9.5 && ballToPlayer < 1.45 && ballGroup.position.y > 1.1 && ballGroup.position.y < 3.2;
+  const idealContactY = player.y + 1.62;
+  const contactTimingError = Math.abs(ballGroup.position.y - idealContactY);
+  const perfectParry = type === 'receive' && ballState.vz < -1.2 && incomingSpeed > 9.5 && ballToPlayer < 1.25 && contactTimingError < .30 && ballGroup.position.y > 1.1 && ballGroup.position.y < 3.2;
   if (netBlock) {
     shotType = 'spike';
     player.action = 'block';
@@ -1249,10 +1282,11 @@ function triggerDive() {
       showCallout('DIVE SAVE', 'full-extension recovery', '#9cffff');
     }
   }
-  ragdollImpulse(player, { x: dx * 7.6, y: 3.6, z: dz * 7.6 }, .92, {
-    spinX: dz * 4.8,
-    spinZ: -dx * 4.8
-  });
+  // Hold a readable flat dive for a tenth of a second before releasing the
+  // articulated rig. The source game sells the launch silhouette first, then
+  // lets the limbs tumble on impact.
+  player.divePending = { timer: .12, impulse: { x: dx * 7.6, y: 3.6, z: dz * 7.6 }, opts: { spinX: dz * 4.8, spinZ: -dx * 4.8 } };
+  player.action = 'dive'; player.actionDuration = .12; player.actionTimer = .12;
   burst(v(player.x, .35 + player.y, player.z), 0x9cffff, 16); state.screenShake = .2; flashFrame(180);
 }
 
@@ -1320,9 +1354,10 @@ function updateMate(dt) {
     const playerDistance = Math.hypot(ballGroup.position.x - player.x, ballGroup.position.z - player.z);
     const playerCalledSet = state.mateComboReady > 0 && state.lastTouch === 'you' && state.touchCooldown <= 0;
     const assisting = (ballIncoming || playerCalledSet) && mate.assistCooldown <= 0 && state.touchCooldown <= 0 && mateDistance < 8.5 && playerDistance > 2.2;
-    const desiredX = assisting ? clamp(landing.x, -9.2, 9.2) : clamp(player.x + 2.35, -10.5, 10.5);
-    const desiredZ = assisting ? clamp(landing.z, -7.4, -1.2) : -5.55;
-    const moveRate = assisting ? 7.4 : 3.5;
+    const setterCall = playerCalledSet && state.lastTouch === 'you';
+    const desiredX = setterCall ? clamp(lerp(mate.x, player.x, .26), -8.6, 8.6) : assisting ? clamp(landing.x, -9.2, 9.2) : clamp(player.x + 2.35, -10.5, 10.5);
+    const desiredZ = setterCall ? -1.65 : assisting ? clamp(landing.z, -7.4, -1.2) : -5.55;
+    const moveRate = setterCall ? 9.0 : assisting ? 7.4 : 3.5;
     const maxMove = moveRate * dt;
     const moveX = clamp(desiredX - mate.x, -maxMove, maxMove);
     const moveZ = clamp(desiredZ - mate.z, -maxMove, maxMove);
@@ -1352,6 +1387,16 @@ function updateMate(dt) {
 
 function updateAvatar(a, dt, input = false) {
   a.prevVx = a.vx; a.prevVz = a.vz; a.prevVy = a.vy;
+  if (a.divePending && !a.ragdoll?.active) {
+    a.divePending.timer -= dt;
+    a.action = 'dive';
+    a.actionTimer = Math.max(0, a.divePending.timer);
+    if (a.divePending.timer <= 0) {
+      const pending = a.divePending;
+      a.divePending = null;
+      ragdollImpulse(a, pending.impulse, .92, pending.opts);
+    }
+  }
   if (a.ragdoll?.active) {
     a.energy = clamp(a.energy + dt * 18, 0, 100);
     a.actionTimer = Math.max(0, a.actionTimer - dt);
@@ -1580,7 +1625,7 @@ function updateBall(dt) {
   // like physical teammates rather than a single character teleporting to the ball.
   if (state.mode === 'cpu' && state.cpuSetUp > 0 && ballGroup.position.z > .7 && ballState.vz < -.05 && state.cpuCooldown <= 0 && ballGroup.position.y < 5.4) {
     const contact = Math.hypot(ballGroup.position.x - cpu.x, ballGroup.position.z - cpu.z, ballGroup.position.y - (cpu.y + 1.25));
-    const reach = cpu.y > .25 ? cpuTier().reach + .32 : cpuTier().reach + .12;
+    const reach = cpu.y > .25 ? cpuTier().reach + .50 : cpuTier().reach + .30;
     if (contact < reach) {
       cpu.action = 'spike'; cpu.actionDuration = .46; cpu.actionTimer = .46;
       sendBall('cpu', 'spike');
@@ -1607,7 +1652,8 @@ function updateBall(dt) {
       const action = ballGroup.position.y > 2.75 ? 'set' : 'receive';
       defender.action = action; defender.actionDuration = .4; defender.actionTimer = .4;
       sendBall(defender === cpuMate ? 'cpuMate' : 'cpu', action);
-      setMessage(defender === cpuMate ? 'cpu mate return · zone covered' : 'cpu return · body contact');
+      setMessage(action === 'set' ? 'cpu set · close the hitter' : defender === cpuMate ? 'cpu mate return · zone covered' : 'cpu return · body contact');
+      if (action === 'set') showCallout('CPU SET', 'read the approach', '#ff82c5');
       aeroTone(action === 'set' ? 430 : 300, .06, .018, 'sine');
     } else if (bestHorizontal < 2.8 && ballGroup.position.y < 1.8 && defender) {
       defender.action = 'dive'; defender.actionTimer = .5;
@@ -1680,6 +1726,7 @@ function poseAvatar(a, t, dt = .016) {
   const isReceive = action === 'receive';
   const isBlock = action === 'block';
   const isCelebrate = action === 'celebrate';
+  const isDive = action === 'dive';
   const isTrick = action === 'trick' || action === 'wallkick' || action === 'wallrun';
   const actionProg = a.actionDuration > 0 ? clamp(1 - a.actionTimer / a.actionDuration, 0, 1) : 0;
 
@@ -1687,8 +1734,8 @@ function poseAvatar(a, t, dt = .016) {
   const sp = a.spring;
   sp.landDip = damp(sp.landDip, 0, 14, dt);
   const trickWave = isTrick ? Math.sin(Math.PI * smoothstep(actionProg)) : 0;
-  const readyLean = !airborne && !isReceive && !isSet && !isSpike && !isTrick ? .08 : 0;
-  const targetPitch = clamp(localFwd * .034 + accelFwd * .005 + readyLean + (isReceive ? .32 : isSet ? -.08 : isSpike ? lerp(-.28, .38, smoothstep(actionProg)) : isTrick ? .42 * trickWave : 0), -.62, .68);
+  const readyLean = !airborne && !isReceive && !isSet && !isSpike && !isDive && !isTrick ? .08 : 0;
+  const targetPitch = clamp(localFwd * .034 + accelFwd * .005 + readyLean + (isReceive ? .32 : isSet ? -.08 : isSpike ? lerp(-.28, .38, smoothstep(actionProg)) : isDive ? .78 : isTrick ? .42 * trickWave : 0), -.70, .86);
   const targetRoll = clamp(-localRight * .032 - accelRight * .004 + (a.wallRun ? -a.wallSide * .48 : 0), -.62, .62);
   const targetTwist = isTrick ? (action === 'wallkick' ? lerp(-.9, .9, smoothstep(actionProg)) : trickWave * 1.2) : isSpike ? lerp(-.55, .45, smoothstep(actionProg)) : clamp(localRight * .025, -.18, .18);
   sp.pitch = damp(sp.pitch, targetPitch, 14, dt);
@@ -1736,7 +1783,14 @@ function poseAvatar(a, t, dt = .016) {
 
   // Athletic AEROSET arm poses (close to torso at rest, forearm platform on receive, overhead cup on set, whip on spike).
   let elbowL, handL, elbowR, handR;
-  if (isReceive) {
+  if (isDive) {
+    // Pre-release dive pose. Arms lead the save and the legs trail as one
+    // readable capsule silhouette before Rapier takes over.
+    elbowL = shoulderL.clone().add(v(-.16, -.04, .30));
+    elbowR = shoulderR.clone().add(v(.16, -.04, .30));
+    handL = elbowL.clone().add(v(-.08, -.04, .34));
+    handR = elbowR.clone().add(v(.08, -.04, .34));
+  } else if (isReceive) {
     // Classic volleyball receive: both forearms brought together cleanly in front of chest/belly!
     const tiltY = a === player ? clamp(look.pitch * .45, -.16, .22) : 0;
     elbowL = shoulderL.clone().add(v(.07, -.21, .21));
@@ -1789,7 +1843,12 @@ function poseAvatar(a, t, dt = .016) {
 
   // Sleek long AEROSET legs with genuine knee bend when running, crouching, or jumping.
   let kneeL, footL, kneeR, footR;
-  if (airborne) {
+  if (isDive) {
+    kneeL = hipL.clone().add(v(-.04, -.18, -.22));
+    kneeR = hipR.clone().add(v(.04, -.20, -.20));
+    footL = kneeL.clone().add(v(-.02, -.20, -.30));
+    footR = kneeR.clone().add(v(.02, -.21, -.28));
+  } else if (airborne) {
     const tuck = clamp(a.vy / 11, -.6, 1);
     const pike = isSpike ? .24 : isBlock ? .28 : isTrick ? .42 : 0;
     kneeL = hipL.clone().add(v(-.02, -.28 + Math.max(0, tuck) * .10, .16 + pike));
@@ -1864,7 +1923,7 @@ function poseAvatar(a, t, dt = .016) {
   syncRagdollPose(a);
 }
 
-let cameraDistance = 4.4, cameraPivotY = 1.65;
+let cameraDistance = 4.0, cameraPivotY = 1.48;
 function clipCameraDistance(origin, dir, maxDistance) {
   const bounds = { x: [-17.0, 17.0], y: [.48, 11.0], z: [-14.0, 14.0] };
   let distance = maxDistance;
@@ -1882,12 +1941,12 @@ function clipCameraDistance(origin, dir, maxDistance) {
 function updateCamera(dt) {
   const basis = getLookBasis(look.yaw, look.pitch);
   const ragTorsoY = player.ragdoll?.active ? player.ragdoll.bodies.torso.translation().y : null;
-  const targetPivotY = ragTorsoY !== null ? Math.max(.75, ragTorsoY + .25) : 1.65 + player.y * .72;
+  const targetPivotY = ragTorsoY !== null ? Math.max(.82, ragTorsoY + .12) : 1.48 + player.y * .72;
   cameraPivotY = damp(cameraPivotY, targetPivotY, 14, dt);
-  const pivot = v(player.x, cameraPivotY, player.z).add(v(basis.right.x * .72, 0, basis.right.z * .72));
+  const pivot = v(player.x, cameraPivotY, player.z).add(v(basis.right.x * 1.0, 0, basis.right.z * 1.0));
   const back = v(-basis.forward3D.x, -basis.forward3D.y, -basis.forward3D.z);
   const cinematicPull = state.hitstop > 0 ? .58 : state.slowMo > 0 ? .34 : 0;
-  const desiredDistance = player.action === 'spike' ? 3.6 : 4.4;
+  const desiredDistance = player.ragdoll?.active || player.action === 'dive' ? 3.6 : player.action === 'spike' ? 3.6 : 4.0;
   const targetDistance = clipCameraDistance(pivot, back, desiredDistance - cinematicPull);
   cameraDistance = targetDistance < cameraDistance ? targetDistance : damp(cameraDistance, targetDistance, 10, dt);
   camera.position.copy(pivot).addScaledVector(back, cameraDistance);
@@ -1897,7 +1956,7 @@ function updateCamera(dt) {
   camera.updateMatrixWorld();
   updateAimReticle();
   if (state.screenShake > 0) { const s = state.screenShake; camera.position.x += (Math.random() - .5) * s; camera.position.y += (Math.random() - .5) * s * .55; camera.position.z += (Math.random() - .5) * s; }
-  const fov = (practice.active ? 59 : 61 + clamp(ballGroup.position.y * .22, 0, 4) + (player.action === 'spike' ? 2.2 : 0)) - (state.hitstop > 0 ? 5 : state.slowMo > 0 ? 2 : 0);
+  const fov = (practice.active ? 59 : 59 + clamp(ballGroup.position.y * .22, 0, 4) + (player.action === 'spike' ? 6 : 0)) - (state.hitstop > 0 ? 5 : state.slowMo > 0 ? 2 : 0);
   camera.fov = damp(camera.fov, fov, 8, dt);
   camera.updateProjectionMatrix();
 }
