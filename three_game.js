@@ -59,8 +59,9 @@ renderer.setSize(window.innerWidth, window.innerHeight, false);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = .98;
+// Neutral mapping keeps the cobalt floor and candy-gloss silhouettes saturated.
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.toneMappingExposure = 1;
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), .04).texture;
 // Keep the glassy highlight language while leaving enough directional contrast
@@ -231,6 +232,8 @@ const _tmpQ = new THREE.Quaternion();
 const _tmpV = new THREE.Vector3();
 const _tmpV2 = new THREE.Vector3();
 const _rootQuat = new THREE.Quaternion();
+const _limbDown = new THREE.Vector3(0, -1, 0);
+const RAGDOLL_LIMBS = [['upperL', 'lowerL', 'handL'], ['upperR', 'lowerR', 'handR'], ['thighL', 'shinL', 'footL'], ['thighR', 'shinR', 'footR']];
 const _worldQuat = new THREE.Quaternion();
 
 function localToWorldAvatar(a, localPos, out = new THREE.Vector3()) {
@@ -249,8 +252,20 @@ function syncRagdollPose(a) {
     const src = p[key] ? p[key].position : RAGDOLL_REST[key];
     localToWorldAvatar(a, src, _tmpV);
     b[key].setTranslation({ x: _tmpV.x, y: Math.max(.08, _tmpV.y), z: _tmpV.z }, true);
-    const q = key === 'torso' ? _worldQuat : _rootQuat;
+    const q = key === 'torso' || key === 'pelvis' || key === 'head' ? _worldQuat : _rootQuat;
     b[key].setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true);
+  }
+  // Seed each capsule along the visible limb before release. Upright capsules
+  // make the whole mannequin snap vertical for one frame when the ragdoll starts.
+  const aim = (key, dir) => {
+    if (dir.lengthSq() < 1e-6) return;
+    _tmpQ.setFromUnitVectors(_limbDown, dir.normalize()).premultiply(_rootQuat);
+    b[key].setRotation({ x: _tmpQ.x, y: _tmpQ.y, z: _tmpQ.z, w: _tmpQ.w }, true);
+  };
+  for (const [up, low, tip] of RAGDOLL_LIMBS) {
+    const upper = p[up].position, lower = p[low].position, end = p[tip].position;
+    aim(up, _tmpV.copy(lower).sub(upper));
+    aim(low, _tmpV2.copy(end).sub(lower));
   }
 }
 
@@ -347,6 +362,7 @@ function endRagdollToRecover(a) {
     a.y = 0;
     a.vx = a.vy = a.vz = 0;
   }
+  a.root.rotation.y = a.facing ?? 0;
   r.recoverSnap = captureRagdollSnapshot(a);
   r.active = false;
   r.mode = 'recover';
