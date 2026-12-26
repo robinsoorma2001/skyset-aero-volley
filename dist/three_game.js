@@ -131,8 +131,8 @@ const RIG = {
   pelvisY: .84,
   shoulderLocal: { x: .235, y: .27, z: 0 },
   hipLocal: { x: .135, y: -.06, z: 0 },
-  armUpperLen: .36,
-  armLowerLen: .34,
+  armUpperLen: .33,
+  armLowerLen: .32,
   legUpperLen: .39,
   legLowerLen: .38,
   armR0: .070, armR1: .067,
@@ -590,6 +590,11 @@ function applyMap(mapId = 'atrium') {
       const panel = new THREE.Mesh(new THREE.CylinderGeometry(.72, .72, .035, 6), hexMat);
       panel.position.set(side * 13.02, y, z); panel.rotation.z = Math.PI / 2; mapSetGroup.add(panel);
     }
+    const farHexMat = glow(0x6dfff2);
+    for (const x of [-8, -4, 0, 4, 8]) for (const y of [1.55, 3.35, 5.15]) {
+      const panel = new THREE.Mesh(new THREE.CylinderGeometry(.72, .72, .035, 6), farHexMat);
+      panel.position.set(x, y, 14.12); panel.rotation.x = Math.PI / 2; mapSetGroup.add(panel);
+    }
     for (const x of [-13.35, 13.35]) {
       for (const y of [2.4, 5.0, 7.6]) {
         const rail = box([.08, .06, 5.6], [x, y, 0], glow(0xfff06a), mapSetGroup);
@@ -604,8 +609,10 @@ function applyMap(mapId = 'atrium') {
   } else if (state.map === 'arcade') {
     const towerMat = glow(0xffffff);
     for (const [x, z, s] of [[-14, -8, 1.2], [14, -2, .9], [-14, 5, .8], [14, 8, 1.1]]) {
-      const tower = new THREE.Mesh(new THREE.BoxGeometry(s, s, s), towerMat);
-      tower.position.set(x, 3.6 + s * .5, z); tower.rotation.set(.15, .25, -.12); mapSetGroup.add(tower);
+      for (let level = 0; level < 4; level++) {
+        const tower = new THREE.Mesh(new THREE.BoxGeometry(s, s, s), towerMat);
+        tower.position.set(x, .65 + level * s * .92, z); tower.rotation.set(.15, .25, -.12); mapSetGroup.add(tower);
+      }
     }
     for (const z of [-8.5, -4.5, 0, 4.5, 8.5]) {
       box([20, .025, .045], [0, .065, z], glow(z % 9 === 0 ? 0xff70c2 : 0x8efaff), mapSetGroup);
@@ -646,19 +653,19 @@ function createAeroShellMaterial() {
   });
 }
 
-// AEROSET capsule torso: a soft gel pill with only a hint of shoulder taper.
+// AEROSET torso: narrow rounded shoulders widening to a broad, nearly flat base.
 function createPearGeometry() {
   const profile = [
-    new THREE.Vector2(0, -.36),
-    new THREE.Vector2(.105, -.35),
-    new THREE.Vector2(.150, -.30),
-    new THREE.Vector2(.170, -.21),
-    new THREE.Vector2(.176, -.10),
-    new THREE.Vector2(.170, .04),
-    new THREE.Vector2(.158, .17),
-    new THREE.Vector2(.138, .28),
-    new THREE.Vector2(.105, .34),
-    new THREE.Vector2(0, .36)
+    new THREE.Vector2(0, -0.36),
+    new THREE.Vector2(0.12, -0.355),
+    new THREE.Vector2(0.164, -0.325),
+    new THREE.Vector2(0.182, -0.25),
+    new THREE.Vector2(0.18, -0.13),
+    new THREE.Vector2(0.166, 0.02),
+    new THREE.Vector2(0.144, 0.15),
+    new THREE.Vector2(0.118, 0.25),
+    new THREE.Vector2(0.08, 0.325),
+    new THREE.Vector2(0, 0.36)
   ];
   const geometry = new THREE.LatheGeometry(profile, 24);
   geometry.computeVertexNormals();
@@ -783,8 +790,8 @@ function createAvatar(color, accent, name) {
   const root = new THREE.Group();
   const torso = new THREE.Mesh(createPearGeometry(), body); torso.scale.set(1.0, 1.0, .86); root.add(torso);
   const torsoShell = new THREE.Mesh(createPearGeometry(), shell); torsoShell.scale.set(1.06, 1.05, .92); root.add(torsoShell);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(.190, 22, 16), body); root.add(head);
-  const headShell = new THREE.Mesh(new THREE.SphereGeometry(.220, 22, 16), shell); root.add(headShell);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(.165, 22, 16), body); root.add(head);
+  const headShell = new THREE.Mesh(new THREE.SphereGeometry(.195, 22, 16), shell); root.add(headShell);
   const armL = createNoodleLimb(body, shell, RIG.armR0), armR = createNoodleLimb(body, shell, RIG.armR0);
   const legL = createNoodleLimb(body, shell, RIG.legR0), legR = createNoodleLimb(body, shell, RIG.legR0);
   for (const limb of [armL, armR, legL, legR]) { root.add(limb.core, limb.shell); limb.core.castShadow = true; }
@@ -1993,6 +2000,25 @@ function updateBall(dt) {
   }
 }
 
+// Two-bone arm: reach for the hand target, bend toward the pose's elbow hint,
+// and never stretch or shrink beyond RIG.armUpperLen + RIG.armLowerLen.
+function solveArm(shoulder, elbowHint, handTarget) {
+  const U = RIG.armUpperLen, L = RIG.armLowerLen;
+  const dir = handTarget.clone().sub(shoulder);
+  const reach = clamp(dir.length(), .22, (U + L) * .995);
+  if (dir.lengthSq() < 1e-8) dir.set(0, -1, 0); else dir.normalize();
+  const along = (U * U - L * L + reach * reach) / (2 * reach);
+  const lift = Math.sqrt(Math.max(0, U * U - along * along));
+  const pole = elbowHint.clone().sub(shoulder);
+  pole.addScaledVector(dir, -pole.dot(dir));
+  if (pole.lengthSq() < 1e-6) pole.set(0, 0, -1).addScaledVector(dir, dir.z);
+  pole.normalize();
+  return [
+    shoulder.clone().addScaledVector(dir, along).addScaledVector(pole, lift),
+    shoulder.clone().addScaledVector(dir, reach)
+  ];
+}
+
 function poseAvatar(a, t, dt = .016) {
   const root = a.root;
   const p = a.parts;
@@ -2138,11 +2164,15 @@ function poseAvatar(a, t, dt = .016) {
     // Sleek athletic hang & energetic bent-arm running pump.
     const pump = stride * .28;
     const bend = clamp(speedNorm, 0, 1) * .16;
-    elbowL = shoulderL.clone().add(v(-.05, -.22 + Math.abs(pump) * .08, .06 - pump * .65));
-    elbowR = shoulderR.clone().add(v(.05, -.22 + Math.abs(pump) * .08, .06 + pump * .65));
-    handL = elbowL.clone().add(v(-.01, -.24 + bend, .16 - pump * .9 + bend * .9));
-    handR = elbowR.clone().add(v(.01, -.24 + bend, .16 + pump * .9 + bend * .9));
+    elbowL = shoulderL.clone().add(v(-.05, -.30 + Math.abs(pump) * .08, .03 - pump * .65));
+    elbowR = shoulderR.clone().add(v(.05, -.30 + Math.abs(pump) * .08, .03 + pump * .65));
+    handL = elbowL.clone().add(v(-.01, -.31 + bend, .07 - pump * .9 + bend * 1.4));
+    handR = elbowR.clone().add(v(.01, -.31 + bend, .07 + pump * .9 + bend * 1.4));
   }
+
+  // Every pose above is only a target: keep both arms at one constant length.
+  [elbowL, handL] = solveArm(shoulderL, elbowL, handL);
+  [elbowR, handR] = solveArm(shoulderR, elbowR, handR);
 
   // Sleek long AEROSET legs with genuine knee bend when running, crouching, or jumping.
   let kneeL, footL, kneeR, footR;
