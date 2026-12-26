@@ -2358,7 +2358,7 @@ window.addEventListener('blur', () => { Object.keys(keys).forEach(k => delete ke
 
 function updateMouseLook(dx, dy) {
   if (Math.abs(dx) > 250 || Math.abs(dy) > 250) return;
-  look.yaw = wrapAngle(look.yaw - clamp(dx, -120, 120) * look.sensitivity);
+  look.yaw = wrapAngle(look.yaw + clamp(dx, -120, 120) * look.sensitivity);
   look.pitch = clamp(look.pitch - clamp(dy, -120, 120) * look.sensitivity * .85, -.55, .95);
   // During the tiny impact freeze, looking across the ball bends its flight
   // and looking down adds topspin. This makes curve shots an intentional aim
