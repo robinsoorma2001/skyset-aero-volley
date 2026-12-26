@@ -1358,7 +1358,7 @@ function sendBall(from, type = 'receive', opts = {}) {
     const target = v(clamp(lerp(cpuMate.x, cpu.x, .72), -7.4, 7.4), 2.9, clamp(cpu.z - 1.6, 1.4, 4.8));
     const solved = solveBallisticVelocity(ballGroup.position, target, 1.05, 0);
     ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
-    state.cpuSetUp = .95;
+    state.cpuSetUp = solved.flightTime + .55;
   } else {
     // CPU possession has an intentional receive -> set -> finish cadence. A
     // set stays on the gold side and gives the primary hitter a real approach
@@ -1375,7 +1375,7 @@ function sendBall(from, type = 'receive', opts = {}) {
     const targetY = type === 'spike' ? .34 : cpuSet ? 2.85 : 1.35;
     const solved = solveBallisticVelocity(ballGroup.position, v(targetX, targetY, targetZ), flight, cpuSet ? 0 : 3.85);
     ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
-    if (cpuSet) state.cpuSetUp = .95;
+    if (cpuSet) state.cpuSetUp = solved.flightTime + .55;
   }
   // Aerodynamic steering persists briefly after contact. The player can bend
   // this during the hitstop window with mouse look, while topspin keeps spikes
@@ -1646,6 +1646,7 @@ function updateMate(dt) {
 
 function updateAvatar(a, dt, input = false) {
   a.prevVx = a.vx; a.prevVz = a.vz; a.prevVy = a.vy;
+  a.wallKickLock = Math.max(0, (a.wallKickLock || 0) - dt);
   if (a.divePending && !a.ragdoll?.active) {
     a.divePending.timer -= dt;
     a.action = 'dive';
@@ -1712,7 +1713,7 @@ function updateAvatar(a, dt, input = false) {
       a.wallCooldown = .35;
       if (a.action === 'wallrun') a.action = 'idle';
     }
-    if (a.dashTimer <= 0) {
+    if (a.dashTimer <= 0 && a.wallKickLock <= 0) {
       const targetVx = wishX * practice.speed;
       const targetVz = wishZ * practice.speed;
       const currentSpeed = Math.hypot(a.vx, a.vz);
@@ -1734,6 +1735,7 @@ function updateAvatar(a, dt, input = false) {
         a.wallRun = false; a.wallTimer = 0; a.wallCooldown = .35;
         a.vx = -a.wallSide * 8.6;
         a.vy = 13.2;
+        a.wallKickLock = .18;
         a.action = 'wallkick'; a.actionDuration = .62; a.actionTimer = .62; a.trickName = 'wall-kick';
         a.trickChargeTimer = 1.0; a.trickCharge = 1;
         a.spring.twist += a.wallSide * .95;
@@ -1821,8 +1823,8 @@ function estimateBallLanding(position, velocity, floorY = .27) {
 function updateCpu(dt) {
   if (state.hitstop > 0) return;
   if (state.mode === 'local') {
-    const ax = (keys.arrowright ? 1 : 0) - (keys.arrowleft ? 1 : 0);
-    const az = (keys.arrowdown ? 1 : 0) - (keys.arrowup ? 1 : 0);
+    const ax = (keys.arrowleft ? 1 : 0) - (keys.arrowright ? 1 : 0);
+    const az = (keys.arrowup ? 1 : 0) - (keys.arrowdown ? 1 : 0);
     cpu.vx = lerp(cpu.vx, ax * 6.2, dt * 10);
     cpu.vz = lerp(cpu.vz, az * 6.2, dt * 10);
     if (just.enter && cpu.y < .03) cpu.vy = 10;
@@ -1929,7 +1931,7 @@ function updateBall(dt) {
   // CPU contact is resolved at the actual body, with no ball repositioning or net-line teleport.
   // The second defender shares the back court in a real zone, so CPU returns look
   // like physical teammates rather than a single character teleporting to the ball.
-  if (state.mode === 'cpu' && state.cpuSetUp > 0 && ballGroup.position.z > .7 && ballState.vz < -.05 && state.cpuCooldown <= 0 && ballGroup.position.y < 5.4) {
+  if (state.mode === 'cpu' && state.cpuSetUp > 0 && ballGroup.position.z > .7 && state.cpuCooldown <= 0 && ballGroup.position.y < 5.4) {
     const contact = Math.hypot(ballGroup.position.x - cpu.x, ballGroup.position.z - cpu.z, ballGroup.position.y - (cpu.y + 1.25));
     const tier = cpuTier();
     const reach = cpu.y > .25 ? tier.reach + .50 : tier.reach + .30;
@@ -2310,7 +2312,7 @@ function poseAvatar(a, t, dt = .016) {
 
 let cameraDistance = 4.0, cameraPivotY = 1.48;
 function clipCameraDistance(origin, dir, maxDistance) {
-  const bounds = { x: [-17.0, 17.0], y: [.48, 11.0], z: [-14.0, 14.0] };
+  const bounds = { x: [-17.0, 17.0], y: [.78, 11.0], z: [-14.0, 14.0] };
   let distance = maxDistance;
   for (const axis of ['x', 'y', 'z']) {
     const d = dir[axis];
@@ -2320,7 +2322,7 @@ function clipCameraDistance(origin, dir, maxDistance) {
     const hit = (edge - origin[axis]) / d;
     if (hit >= 0 && hit < distance) distance = hit;
   }
-  return Math.max(1.1, distance - .18);
+  return Math.max(1.35, distance - .18);
 }
 
 function updateCamera(dt) {
@@ -2363,7 +2365,11 @@ function update(dt, t) {
     if (state.screen === 'live' && state.hitstop <= 0) tryTouch(action);
     if (state.rally !== before || inputBuffer[key] <= 0) delete inputBuffer[key];
   }
-  if (state.mode === 'local' && just.enter && state.screen === 'live') tryLocalCpuTouch('receive');
+  if (state.mode === 'local' && state.screen === 'live') {
+    if (just.enter || just.j) tryLocalCpuTouch('receive');
+    if (just.k) tryLocalCpuTouch('set');
+    if (just.l) tryLocalCpuTouch('spike');
+  }
   if (inputBuffer.space !== undefined) { inputBuffer.space -= dt; player.jumpBuffer = Math.max(0, inputBuffer.space); if (inputBuffer.space <= 0) { player.jumpBuffer = 0; delete inputBuffer.space; } }
   updateBallTrail();
   aeroBubbles.forEach((b, i) => { b.position.y += b.userData.speed * dt; b.position.x += Math.sin(t * .45 + b.userData.phase) * .0015; if (b.position.y > 10.8) b.position.y = 1.0 + (i % 7) * 1.1; b.material.opacity = .16 + .08 * Math.sin(t * 1.2 + b.userData.phase); });
@@ -2387,9 +2393,9 @@ function update(dt, t) {
     if (state.screen === 'live') {
       updateCpu(simDt);
       updateCpuMate(simDt);
-      keepCpuLanes();
       updateAvatar(cpu, simDt);
       updateAvatar(cpuMate, simDt);
+      keepCpuLanes();
       updateMate(simDt);
       faceAvatarToBall(mate); faceAvatarToBall(cpu); faceAvatarToBall(cpuMate);
       updateBall(simDt);
