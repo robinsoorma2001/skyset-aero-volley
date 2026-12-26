@@ -12,6 +12,7 @@ const ui = {
 };
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const lerp = (a, b, t) => a + (b - a) * t;
+const lerpAngle = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
 const v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const keys = Object.create(null), just = Object.create(null);
 const look = { yaw: 0, pitch: 0, dragging: false };
@@ -115,7 +116,7 @@ function setMessage(text) { state.message = text; ui.message.textContent = text;
 function showCallout(word, sub, color = '#fff') { ui.word.textContent = word; ui.sub.textContent = sub; ui.word.style.color = color; state.callout = 1.0; frame.classList.add('callout'); }
 function updateHud() { ui.player.textContent = state.scoreYou; ui.enemy.textContent = state.scoreCpu; ui.rally.textContent = `rally ${state.rally} · set ${state.set}`; ui.message.textContent = state.message; ui.energy.style.width = `${player.energy}%`; ui.energyLabel.textContent = `${Math.round(player.energy)}%`; }
 function resetRound() { state.roundTime = 0; state.grace = 4.0; state.cpuCooldown = .8; state.touchCooldown = .4; state.lastTouch = 'cpu'; ballState.bounces = 0; ballState.netLock = 0; ballGroup.position.set(clamp(player.x * .2, -2.5, 2.5), 3.25, -1.15); ballState.vx = (Math.random() - .5) * 1.1; ballState.vy = -1.6; ballState.vz = -3.45; setMessage('serve incoming · move under it'); showCallout('READY', 'serve incoming', '#ffffff'); }
-function resetGame() { state.scoreYou = 0; state.scoreCpu = 0; state.set = 1; state.rally = 0; state.screen = 'live'; state.pointTimer = 0; player.x = -2.1; player.z = -5.4; player.y = 0; player.vx = player.vz = player.vy = 0; mate.x = 2.3; mate.z = -5.8; mate.y = 0; mate.launchT = 0; mate.launchHit = false; mate.launchCooldown = 0; cpu.x = 1.6; cpu.z = 5.3; cpu.y = 0; cpuMate.x = -2.5; cpuMate.z = 5.8; for (const a of [player, mate, cpu, cpuMate]) { if (a.ragdoll) { a.ragdoll.active = false; a.ragdoll.timer = 0; } } resetRound(); ui.start.hidden = true; ui.end.hidden = true; updateHud(); }
+function resetGame() { state.scoreYou = 0; state.scoreCpu = 0; state.set = 1; state.rally = 0; state.screen = 'live'; state.pointTimer = 0; look.yaw = 0; look.pitch = 0; look.dragging = false; if (document.pointerLockElement === canvas) document.exitPointerLock?.(); player.x = -2.1; player.z = -5.4; player.y = 0; player.vx = player.vz = player.vy = 0; player.facing = 0; mate.x = 2.3; mate.z = -5.8; mate.y = 0; mate.launchT = 0; mate.launchHit = false; mate.launchCooldown = 0; cpu.x = 1.6; cpu.z = 5.3; cpu.y = 0; cpuMate.x = -2.5; cpuMate.z = 5.8; for (const a of [player, mate, cpu, cpuMate]) { if (a.ragdoll) { a.ragdoll.active = false; a.ragdoll.timer = 0; } } resetRound(); ui.start.hidden = true; ui.end.hidden = true; updateHud(); }
 function finishPoint(winner, reason) { if (state.screen !== 'live') return; if (winner === 'you') { state.scoreYou++; showCallout('POINT', 'gold side keeps the rally', '#fff36e'); setMessage(reason || 'clean finish'); } else { state.scoreCpu++; showCallout('POINT', 'rose side takes the floor', '#ff93cb'); setMessage(reason || 'ball down'); } state.screen = 'point'; state.pointTimer = 1.35; burst(ballGroup.position, winner === 'you' ? 0xffe238 : 0xff64b5, 22); updateHud(); }
 function sendBall(from, type = 'receive') { const towardCpu = from === 'you' || from === 'mate'; const targetX = towardCpu ? clamp((player.x * .2) + (Math.random() - .5) * 4, -7, 7) : clamp(player.x + (Math.random() - .5) * 2, -7, 7); const dx = targetX - ballGroup.position.x; const dz = (towardCpu ? 6.7 : -6.7); ballState.vx = dx * .55; ballState.vz = dz; ballState.vy = type === 'spike' ? 7.7 : type === 'set' ? 10.4 : 8.1; ballState.bounces = 0; ballState.netLock = .25; state.lastTouch = from; state.rally++; state.cpuCooldown = .45; state.touchCooldown = .24; setMessage(type === 'spike' ? 'spike line · drive it down' : type === 'set' ? 'high set · chase the finish' : 'perfect receive · keep it alive'); showCallout(type === 'spike' ? 'SPIKE' : type === 'set' ? 'SET' : 'RECEIVE', type === 'spike' ? 'jump through the hit' : type === 'set' ? 'set it high' : 'every touch is a skill', type === 'spike' ? '#ff98c8' : type === 'set' ? '#fff36e' : '#bfffff'); burst(ballGroup.position, type === 'spike' ? 0xffef52 : 0x9cffff, type === 'spike' ? 18 : 9); }
 function tryTouch(type) { if (state.screen !== 'live' || state.touchCooldown > 0) return; player.action = type; player.actionTimer = .45; const hand = v(player.x, player.y + (type === 'spike' ? 2.6 : 2.2), player.z + .2); const dist = ballGroup.position.distanceTo(hand); const canSpike = type === 'spike' && player.y < .85 && ballGroup.position.y < 2.8; if (dist > (type === 'spike' ? 2.55 : 3.15)) { setMessage(type === 'spike' ? 'jump closer to spike' : 'move under the ball'); return; } if (canSpike) { setMessage('jump to spike · get under the ball'); return; } const lift = type === 'spike' ? 1.0 : 0; ballGroup.position.x += clamp((player.x - ballGroup.position.x) * .28, -0.35, .35); ballGroup.position.z = player.z + .55; ballGroup.position.y = Math.max(ballGroup.position.y, player.y + (type === 'spike' ? 2.25 : 1.75)); if (type === 'spike') ragdollImpulse(player, { x: player.vx * .15, y: 1.4, z: 2.2 }, .42); sendBall('you', type); }
@@ -131,11 +132,18 @@ function updateAvatar(a, dt, input = false) {
     az = (keys.w ? 1 : 0) - (keys.s ? 1 : 0);
     const inputLength = Math.hypot(ax, az);
     if (inputLength > 1) { ax /= inputLength; az /= inputLength; }
+    // Use the explicit mouse yaw as the movement basis. This keeps W forward
+    // and D on screen-right without letting the smoothed camera or ball aim
+    // change the controls underneath the player.
+    const forwardX = Math.sin(look.yaw), forwardZ = Math.cos(look.yaw);
+    const rightX = Math.cos(look.yaw), rightZ = -Math.sin(look.yaw);
+    const moveX = rightX * ax + forwardX * az;
+    const moveZ = rightZ * ax + forwardZ * az;
     const dash = just.shift && inputLength > 0 && a.energy > 22;
     const speed = dash ? 12.5 : 6.8;
     const response = inputLength > 0 ? 20 : 14;
-    a.vx = lerp(a.vx, ax * speed, Math.min(1, dt * response));
-    a.vz = lerp(a.vz, az * speed, Math.min(1, dt * response));
+    a.vx = lerp(a.vx, moveX * speed, Math.min(1, dt * response));
+    a.vz = lerp(a.vz, moveZ * speed, Math.min(1, dt * response));
     if (dash) { a.energy -= 22; burst(v(a.x, .7 + a.y, a.z), 0xffffff, 8); }
     if ((just[' '] || just.space) && a.y <= .02) { a.vy = 13.1; ragdollImpulse(a, { x: a.vx * .08, y: 1.8, z: a.vz * .08 }, .34); a.action = 'jump'; a.actionTimer = .55; burst(v(a.x, .15, a.z), 0x9cffff, 7); }
   } else {
@@ -165,7 +173,7 @@ function poseAvatar(a, t) { const root = a.root; root.position.set(a.x, a.y, a.z
   const elbowL = shoulderL.clone().lerp(handL, .52).add(v(0, set ? .13 : receive ? -.12 : -.04, -.08)), elbowR = shoulderR.clone().lerp(handR, .52).add(v(0, set ? .13 : receive ? -.12 : -.04, -.08));
   const footL = v(-.38, airborne ? .18 : .08, airborne ? .18 : -.06 + swing), footR = v(.38, airborne ? .18 : .08, airborne ? -.18 : .06 - swing); const kneeL = hipL.clone().lerp(footL, .52).add(v(0, .04, .08)), kneeR = hipR.clone().lerp(footR, .52).add(v(0, .04, .08));
   placeLimb(p.upperL, shoulderL, elbowL); placeLimb(p.lowerL, elbowL, handL); placeLimb(p.upperR, shoulderR, elbowR); placeLimb(p.lowerR, elbowR, handR); placeLimb(p.thighL, hipL, kneeL); placeLimb(p.shinL, kneeL, footL); placeLimb(p.thighR, hipR, kneeR); placeLimb(p.shinR, kneeR, footR); p.handL.position.copy(handL); p.handR.position.copy(handR); p.footL.position.copy(footL); p.footR.position.copy(footR);
-  const yaw = a.facing ?? 0; root.rotation.y = THREE.MathUtils.lerp(root.rotation.y, yaw, .14); root.rotation.z = THREE.MathUtils.lerp(root.rotation.z, clamp(a.vx * .025, -.18, .18), .12); a.ring.position.set(a.x, .035, a.z); a.ring.scale.setScalar(1 + (action === 'launch' ? .2 : 0) + Math.sin(t * 7) * .025); a.ring.material.opacity = a === player ? .8 : .32; a.shadow.position.set(a.x, .022, a.z); a.shadow.scale.set(1 + a.y * .08, 1 / (1 + a.y * .08), 1); syncRagdollPose(a); applyRagdollVisuals(a); }
+  const yaw = a.facing ?? 0; root.rotation.y = lerpAngle(root.rotation.y, yaw, .14); root.rotation.z = THREE.MathUtils.lerp(root.rotation.z, clamp(a.vx * .025, -.18, .18), .12); a.ring.position.set(a.x, .035, a.z); a.ring.scale.setScalar(1 + (action === 'launch' ? .2 : 0) + Math.sin(t * 7) * .025); a.ring.material.opacity = a === player ? .8 : .32; a.shadow.position.set(a.x, .022, a.z); a.shadow.scale.set(1 + a.y * .08, 1 / (1 + a.y * .08), 1); syncRagdollPose(a); applyRagdollVisuals(a); }
 function updateCamera(dt) {
   // The camera stays attached to the player, while mouse look changes its
   // orbit independently from the court-space movement controls.
@@ -173,11 +181,7 @@ function updateCamera(dt) {
   const forwardX = Math.sin(look.yaw) * cp;
   const forwardY = sp;
   const forwardZ = Math.cos(look.yaw) * cp;
-  const focus = v(
-    lerp(player.x + forwardX * 4.2, ballGroup.position.x, .14),
-    2.02 + forwardY * 2.2 + clamp(ballGroup.position.y * .10, 0, .52),
-    lerp(player.z + forwardZ * 4.2, ballGroup.position.z, .14),
-  );
+  const focus = v(player.x + forwardX * 4.2, 2.02 + forwardY * 2.2 + clamp(ballGroup.position.y * .06, 0, .32), player.z + forwardZ * 4.2);
   const desired = v(player.x + .22 - forwardX * 5.35, 2.32, player.z - forwardZ * 5.35);
   camera.position.lerp(desired, Math.min(1, dt * 7));
   camera.lookAt(focus);
@@ -192,12 +196,14 @@ function loop(now) { const dt = Math.min(.034, (now - (loop.last || now)) / 1000
 function resize() { const w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 window.addEventListener('resize', resize);
 const keyboardKey = e => ({ KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd', ShiftLeft: 'shift', ShiftRight: 'shift', Space: ' ', ArrowUp: 'arrowup', ArrowDown: 'arrowdown', ArrowLeft: 'arrowleft', ArrowRight: 'arrowright' }[e.code] || e.key.toLowerCase());
-window.addEventListener('keydown', e => { const k = keyboardKey(e); keys[k] = true; if (!just[k]) just[k] = true; if ([' ', 'space', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault(); if (k === 'r') resetGame(); if (k === 'z') tryTouch('receive'); if (k === 'x') tryTouch('set'); if (k === 'c') tryTouch('spike'); if (k === 'v') launchMate(); });
+window.addEventListener('keydown', e => { const k = keyboardKey(e); keys[k] = true; if (!just[k]) just[k] = true; if ([' ', 'space', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault(); if (k === 'escape' && document.pointerLockElement === canvas) document.exitPointerLock?.(); if (k === 'r') resetGame(); if (k === 'z') tryTouch('receive'); if (k === 'x') tryTouch('set'); if (k === 'c') tryTouch('spike'); if (k === 'v') launchMate(); });
 window.addEventListener('keyup', e => { keys[keyboardKey(e)] = false; });
 window.addEventListener('blur', () => { Object.keys(keys).forEach(k => delete keys[k]); Object.keys(just).forEach(k => delete just[k]); look.dragging = false; });
 function updateMouseLook(dx, dy) { look.yaw = clamp(look.yaw + dx * .0024, -2.5, 2.5); look.pitch = clamp(look.pitch - dy * .0018, -.5, .4); }
-canvas.addEventListener('pointerdown', e => { if (e.button !== 0) return; look.dragging = true; try { canvas.setPointerCapture?.(e.pointerId); } catch {} try { canvas.requestPointerLock?.(); } catch {} });
-canvas.addEventListener('pointermove', e => { if (document.pointerLockElement === canvas || look.dragging) updateMouseLook(e.movementX || 0, e.movementY || 0); });
+const pointer = { x: 0, y: 0, valid: false };
+canvas.addEventListener('pointerdown', e => { if (e.button !== 0) return; look.dragging = true; pointer.x = e.clientX; pointer.y = e.clientY; pointer.valid = true; try { canvas.setPointerCapture?.(e.pointerId); } catch {} try { const lockRequest = canvas.requestPointerLock?.(); lockRequest?.catch?.(() => {}); } catch {} });
+canvas.addEventListener('pointermove', e => { if (document.pointerLockElement !== canvas && !look.dragging) return; const dx = e.movementX || (pointer.valid ? e.clientX - pointer.x : 0); const dy = e.movementY || (pointer.valid ? e.clientY - pointer.y : 0); pointer.x = e.clientX; pointer.y = e.clientY; pointer.valid = true; updateMouseLook(dx, dy); });
+document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement !== canvas) look.dragging = false; });
 window.addEventListener('pointerup', e => { if (e.button === 0) { look.dragging = false; try { canvas.releasePointerCapture?.(e.pointerId); } catch {} } });
 document.querySelectorAll('.mode').forEach(b => b.addEventListener('click', () => { state.mode = b.dataset.mode; document.querySelectorAll('.mode').forEach(x => x.classList.toggle('active', x === b)); }));
 document.getElementById('start-btn').addEventListener('click', resetGame); document.getElementById('again-btn').addEventListener('click', resetGame);
