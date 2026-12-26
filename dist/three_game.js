@@ -1366,7 +1366,9 @@ window.__aeroDebug = () => {
 window.__aeroDebugLaunch = (from = 'you', type = 'spike') => {
   if (state.screen !== 'live') { state.screen = 'live'; resetRound(); }
   state.userActed = true; state.engaged = true; state.grace = 99;
-  ballGroup.position.set(player.x, type === 'spike' ? 3.0 : 1.55, player.z + .35);
+  const source = from === 'cpu' ? cpu : from === 'cpuMate' ? cpuMate : player;
+  const towardNet = from === 'cpu' || from === 'cpuMate' ? -.35 : .35;
+  ballGroup.position.set(source.x, type === 'spike' ? 3.0 : 1.55, source.z + towardNet);
   sendBall(from, type);
   return window.__aeroDebug();
 };
