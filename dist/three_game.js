@@ -1640,6 +1640,10 @@ function updateAvatar(a, dt, input = false) {
     const ax = (keys.d ? 1 : 0) - (keys.a ? 1 : 0);
     const az = (keys.w ? 1 : 0) - (keys.s ? 1 : 0);
     inputLength = Math.hypot(ax, az);
+    // A fresh run stays in a readable serve loop until the player actually
+    // engages. Moving, dashing, diving, tricking, or calling a touch is a
+    // deliberate opt-in to normal point scoring.
+    if (a === player && (inputLength > 0 || just.shift || just.f || just.q || just.v || inputBuffer.z !== undefined || inputBuffer.x !== undefined || inputBuffer.c !== undefined)) state.userActed = true;
     const n = inputLength > 0 ? 1 / inputLength : 0;
     const basis = getLookBasis(look.yaw, 0);
     wishX = (basis.right.x * ax + basis.flatForward.x * az) * n;
@@ -1989,7 +1993,11 @@ function updateBall(dt) {
     // An untouched opening serve is a read window, never a scored rally.
     // Respawn it cleanly instead of letting the teammate or a second bounce
     // turn an idle launch into an unavoidable match loss.
-    if (!state.userActed && state.grace > 0) {
+    if (!state.userActed) {
+      // Never end a fresh run while the player is still reading the court.
+      // Once they move or touch the ball, the normal scoring state machine is
+      // armed and missed contacts become fair points.
+      if (state.grace <= 0) state.grace = 7.0;
       ballState.bounces = 0; ballState.netLock = 0;
       ballGroup.position.set(clamp(player.x * .2, -2.5, 2.5), 3.25, -1.15);
       ballState.vx = (Math.random() - .5) * .9; ballState.vy = 4.2; ballState.vz = -2.8;
@@ -1998,7 +2006,6 @@ function updateBall(dt) {
       setMessage('serve incoming · move under it');
       return;
     }
-    if (!state.userActed && state.grace <= 0) { finishPoint('cpu', 'serve missed · move under it'); return; }
     if (ballState.bounces < 1) {
       ballState.bounces++;
       ballGroup.position.y = .33;
