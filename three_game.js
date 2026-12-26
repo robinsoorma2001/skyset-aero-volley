@@ -62,7 +62,7 @@ const pinkLight = new THREE.PointLight(0xff4fa7, 8, 28, 2); pinkLight.position.s
 const goldLight = new THREE.PointLight(0xffbb31, 4, 22, 2); goldLight.position.set(-5, 4, -6); scene.add(goldLight);
 
 function mat(color, opts = {}) { return new THREE.MeshPhysicalMaterial({ color, roughness: opts.roughness ?? .16, metalness: opts.metalness ?? .05, clearcoat: opts.clearcoat ?? .92, clearcoatRoughness: opts.clearcoatRoughness ?? .06, emissive: opts.emissive ?? 0, emissiveIntensity: opts.emissiveIntensity ?? 0, transparent: opts.transparent ?? false, opacity: opts.opacity ?? 1, side: opts.side ?? THREE.FrontSide }); }
-const floorMat = mat(0x0838d8, { roughness: .44, metalness: .01, clearcoat: .24 });
+const floorMat = mat(0x075ac4, { roughness: .44, metalness: .01, clearcoat: .24 });
 floorMat.envMapIntensity = .02; floorMat.specularIntensity = .24; floorMat.roughness = .52; floorMat.clearcoat = .10;
 const frameMat = mat(0x052e87, { roughness: .18, metalness: .45, clearcoat: .86 });
 const glassMat = mat(0x28c6f1, { roughness: .05, transparent: true, opacity: .16, side: THREE.DoubleSide });
@@ -429,12 +429,14 @@ box([36, .08, .09], [0, .03, -14.5], whiteMat); box([36, .08, .09], [0, .03, 14.
 box([20, .045, .075], [0, .04, -7.2], whiteMat); box([20, .045, .075], [0, .04, 7.2], whiteMat); box([.075, .045, 14.4], [-10, .04, 0], whiteMat); box([.075, .045, 14.4], [10, .04, 0], whiteMat); box([20, .045, .05], [0, .04, 0], new THREE.MeshBasicMaterial({ color: 0x99ffff, transparent: true, opacity: .52 }));
 // Blue glass walls and roof framing.
 box([36, 12, .08], [0, 6, 14.5], glassMat); box([36, 12, .08], [0, 6, -14.5], glassMat); box([.08, 12, 29], [-17.5, 6, 0], glassMat); box([.08, 12, 29], [17.5, 6, 0], glassMat);
+box([36, .10, 29], [0, 11.82, 0], new THREE.MeshBasicMaterial({ color: 0x05246d }));
 // Inner court glass apron keeps the parkour lane visually attached to the playable walls.
 for (const side of [-1, 1]) { box([.045, 9.2, 21.5], [side * 12.65, 4.6, 0], glassMat); }
 for (const x of [-16, -12, -8, -4, 0, 4, 8, 12, 16]) { box([.12, 12, .14], [x, 6, 14.35], frameMat); box([.12, 12, .14], [x, 6, -14.35], frameMat); }
 for (const z of [-12, -8, -4, 0, 4, 8, 12]) { box([.14, 12, .12], [-17.35, 6, z], frameMat); box([.14, 12, .12], [17.35, 6, z], frameMat); }
 box([36, .12, .12], [0, 11.7, 14.35], frameMat); box([36, .12, .12], [0, 11.7, -14.35], frameMat);
 for (const x of [-10, -5, 0, 5, 10]) { box([.12, .08, 18], [x, 11.4, 0], frameMat); const strip = box([1.4, .07, 5.2], [x + 1.6, 11.28, 0], new THREE.MeshBasicMaterial({ color: 0xeaffff })); strip.rotation.z = Math.PI / 2; }
+for (const x of [-9, -3, 3, 9]) for (const z of [-5.2, 1.2, 7.0]) box([2.8, .045, 1.05], [x, 11.74, z], new THREE.MeshBasicMaterial({ color: 0xf4ffff, transparent: true, opacity: .9 }));
 // Outside horizon, visible through the far glass.
 const sky = new THREE.Mesh(new THREE.PlaneGeometry(34, 10), new THREE.MeshBasicMaterial({ color: 0x5be8ff })); sky.position.set(0, 5.7, 14.4); scene.add(sky);
 const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .68 });
@@ -719,7 +721,7 @@ function updateBallTrail() {
   trailRibbonGeometry.attributes.position.needsUpdate = true;
 }
 
-const state = { screen: 'menu', mode: 'cpu', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', cpuCooldown: .6, cpuSetUp: 0, mateComboReady: 0, touchCooldown: 0, lastTouch: 'cpu', bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 2 };
+const state = { screen: 'menu', mode: 'cpu', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', cpuCooldown: .6, cpuSetUp: 0, mateComboReady: 0, touchCooldown: 0, lastTouch: 'cpu', bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 1 };
 const ballState = { vx: 0, vy: 0, vz: 0, curveX: 0, topspin: 0, bounces: 0, netLock: 0 };
 const aimState = {
   target: v(0, .27, 4.5),
@@ -1921,7 +1923,7 @@ function update(dt, t) {
   if (inputBuffer.space !== undefined) { inputBuffer.space -= dt; player.jumpBuffer = Math.max(0, inputBuffer.space); if (inputBuffer.space <= 0) { player.jumpBuffer = 0; delete inputBuffer.space; } }
   updateBallTrail();
   aeroBubbles.forEach((b, i) => { b.position.y += b.userData.speed * dt; b.position.x += Math.sin(t * .45 + b.userData.phase) * .0015; if (b.position.y > 10.8) b.position.y = 1.0 + (i % 7) * 1.1; b.material.opacity = .16 + .08 * Math.sin(t * 1.2 + b.userData.phase); });
-  if (mateLabelLife > 0) { mateLabelLife -= dt; mateLabel.position.set(mate.x, mate.y + 2.08, mate.z); mateLabel.material.opacity = clamp(mateLabelLife / .22, 0, 1); if (mateLabelLife <= 0) mateLabel.visible = false; }
+  if (mateLabelLife > 0) { mateLabelLife -= dt; mateLabel.position.set(mate.x, mate.y + 1.78, mate.z); mateLabel.material.opacity = clamp(mateLabelLife / .22, 0, 1); if (mateLabelLife <= 0) mateLabel.visible = false; }
   trickHoops.forEach((hoop, i) => {
     hoop.rotation.z += dt * (0.6 + i * .18);
     const d = Math.hypot(player.x - hoop.position.x, player.y + 1.0 - hoop.position.y, player.z - hoop.position.z);
