@@ -1178,7 +1178,7 @@ function setPracticeMode(active) {
   if (active) resetPracticeState(); else { state.screen = 'menu'; setMessage('ready on serve'); }
   updateHud();
 }
-function adjustPractice(field, delta) { practice[field] = clamp(practice[field] + delta, field === 'speed' ? 3 : 8, field === 'speed' ? 12 : 90); updatePracticeHud(); }
+function adjustPractice(field, delta) { practice[field] = clamp(practice[field] + delta, field === 'speed' ? 3 : 8, field === 'speed' ? 12 : 120); updatePracticeHud(); }
 
 window.__aeroDebug = () => {
   const t = player.ragdoll?.bodies.torso.translation();
@@ -1813,6 +1813,25 @@ function updateCpuMate(dt) {
   }
 }
 
+function keepCpuLanes() {
+  const dx = cpuMate.x - cpu.x, dz = cpuMate.z - cpu.z;
+  const distance = Math.hypot(dx, dz);
+  if (distance >= 1.6) return;
+  const nx = distance > .001 ? dx / distance : 1;
+  const nz = distance > .001 ? dz / distance : 0;
+  const push = (1.6 - distance) * .52;
+  cpu.x = clamp(cpu.x - nx * push, -12.1, 12.1);
+  cpu.z = clamp(cpu.z - nz * push, .75, 8.25);
+  cpuMate.x = clamp(cpuMate.x + nx * push, -12.1, 12.1);
+  cpuMate.z = clamp(cpuMate.z + nz * push, .75, 8.25);
+}
+
+function faceAvatarToBall(a) {
+  if (a.ragdoll?.active) return;
+  const dx = ballGroup.position.x - a.x, dz = ballGroup.position.z - a.z;
+  if (dx * dx + dz * dz > .04) a.facing = Math.atan2(dx, dz);
+}
+
 function updateBall(dt) {
   if (state.screen !== 'live') return;
   if (state.hitstop > 0) return;
@@ -1942,7 +1961,7 @@ function updateBall(dt) {
     // An untouched opening serve is a read window, never a scored rally.
     // Respawn it cleanly instead of letting the teammate or a second bounce
     // turn an idle launch into an unavoidable match loss.
-    if (!state.userActed) {
+    if (!state.userActed && state.grace > 0) {
       ballState.bounces = 0; ballState.netLock = 0;
       ballGroup.position.set(clamp(player.x * .2, -2.5, 2.5), 3.25, -1.15);
       ballState.vx = (Math.random() - .5) * .9; ballState.vy = -1.6; ballState.vz = -3.45;
@@ -1951,15 +1970,7 @@ function updateBall(dt) {
       setMessage('serve incoming · move under it');
       return;
     }
-    if ((state.grace > 0 && !state.userActed) || state.roundRally === 0) {
-      ballState.bounces = 0; ballState.netLock = 0;
-      ballGroup.position.set(clamp(player.x * .2, -2.5, 2.5), 3.25, -1.15);
-      ballState.vx = (Math.random() - .5) * .9; ballState.vy = -1.6; ballState.vz = -3.45;
-      state.roundRally = 0; state.lastTouch = 'cpu'; state.playerTouched = false; state.userActed = false; state.mateComboReady = 0; state.mateSetSpot = null;
-      state.cpuCooldown = .8; state.touchCooldown = 0;
-      setMessage('serve incoming · move under it');
-      return;
-    }
+    if (!state.userActed && state.grace <= 0) { finishPoint('cpu', 'serve missed · move under it'); return; }
     if (ballState.bounces < 1) {
       ballState.bounces++;
       ballGroup.position.y = .33;
@@ -2285,9 +2296,11 @@ function update(dt, t) {
     if (state.screen === 'live') {
       updateCpu(simDt);
       updateCpuMate(simDt);
+      keepCpuLanes();
       updateAvatar(cpu, simDt);
       updateAvatar(cpuMate, simDt);
       updateMate(simDt);
+      faceAvatarToBall(mate); faceAvatarToBall(cpu); faceAvatarToBall(cpuMate);
       updateBall(simDt);
     }
   } else if (state.screen === 'point') {
