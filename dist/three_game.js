@@ -1032,7 +1032,7 @@ function updateHud() {
   frame.classList.toggle('in-game', state.screen === 'live' || state.screen === 'practice');
   ui.player.textContent = state.scoreYou;
   ui.enemy.textContent = state.scoreCpu;
-  ui.rally.textContent = practice.active ? 'practice / free move' : `rally ${state.rally} · set ${state.set}`;
+  ui.rally.textContent = practice.active ? 'PRACTICE' : `${state.scoreYou}  ·  ${state.scoreCpu}`;
   ui.message.textContent = state.message;
   state.matchGrade = computeMatchGrade();
   updateWorldScore();
