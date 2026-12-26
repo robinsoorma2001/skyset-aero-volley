@@ -221,6 +221,7 @@ function makeRagdollRig(a) {
     recoverDuration: .34,
     recoverSnap: null,
     activeStrength: 0,
+    elapsed: 0,
     recoverToAir: false,
     recoverAction: null
   };
@@ -288,6 +289,7 @@ function ragdollImpulse(a, impulse, duration = 1.05, opts = {}) {
   r.mode = 'ragdoll';
   r.timer = duration;
   r.duration = duration;
+  r.elapsed = 0;
   r.recoverTimer = 0;
   r.recoverSnap = null;
   r.activeStrength = opts.activeStrength ?? 0;
@@ -475,6 +477,11 @@ for (const cloud of [[110,86,90,28],[280,62,76,22],[505,102,120,30],[690,70,62,2
 skyCtx.fillStyle = '#4cc56b'; skyCtx.beginPath(); skyCtx.moveTo(0, 260); for (let x = 0; x <= skyCanvas.width; x += 32) skyCtx.quadraticCurveTo(x + 16, 218 + Math.sin(x * .018) * 16, x + 32, 260); skyCtx.lineTo(skyCanvas.width, skyCanvas.height); skyCtx.lineTo(0, skyCanvas.height); skyCtx.closePath(); skyCtx.fill();
 const skyTexture = new THREE.CanvasTexture(skyCanvas); skyTexture.colorSpace = THREE.SRGBColorSpace;
 const sky = new THREE.Mesh(new THREE.PlaneGeometry(34, 12), new THREE.MeshBasicMaterial({ map: skyTexture, transparent: true, opacity: .96, side: THREE.DoubleSide })); sky.position.set(0, 5.4, 14.4); scene.add(sky);
+// A low-cost procedural dome removes the hard corner seam when the player
+// looks away from the default far wall. The painted plane remains in front for
+// the source-like horizon composition, while this backs every map with 360° air.
+const skyDome = new THREE.Mesh(new THREE.SphereGeometry(58, 32, 18), new THREE.MeshBasicMaterial({ map: skyTexture, transparent: true, opacity: .34, side: THREE.BackSide, depthWrite: false }));
+skyDome.position.set(0, 7, 0); scene.add(skyDome);
 function redrawSky(mapId) {
   const ctx = skyCtx;
   ctx.clearRect(0, 0, skyCanvas.width, skyCanvas.height);
@@ -547,7 +554,8 @@ function updateWorldScore() {
 }
 // Hanging plants and vines sell the open-air reference without blocking play.
 const vineMat = mat(0x1dbe66, { roughness: .32, clearcoat: .35 });
-for (const [x, z, len] of [[-13, 13.5, 2.5], [-6, 13.8, 1.7], [0, 13.95, 3.15], [8, 13.7, 2.2], [14, 13.3, 1.3]]) { const g = new THREE.Group(); g.position.set(x, 11.2, z); const stem = new THREE.Mesh(new THREE.CylinderGeometry(.035, .05, len, 8), vineMat); stem.position.y = -len / 2; g.add(stem); for (let i = 0; i < 4; i++) { const leaf = new THREE.Mesh(new THREE.SphereGeometry(.13, 8, 6), vineMat); leaf.scale.set(.65, .22, 1); leaf.position.set(Math.sin(i * 2.1) * .22, -len * (.2 + i * .18), Math.cos(i) * .08); g.add(leaf); } scene.add(g); }
+const vineGroup = new THREE.Group(); scene.add(vineGroup);
+for (const [x, z, len] of [[-13, 13.5, 2.5], [-6, 13.8, 1.7], [0, 13.95, 3.15], [8, 13.7, 2.2], [14, 13.3, 1.3]]) { const g = new THREE.Group(); g.position.set(x, 11.2, z); const stem = new THREE.Mesh(new THREE.CylinderGeometry(.035, .05, len, 8), vineMat); stem.position.y = -len / 2; g.add(stem); for (let i = 0; i < 4; i++) { const leaf = new THREE.Mesh(new THREE.SphereGeometry(.13, 8, 6), vineMat); leaf.scale.set(.65, .22, 1); leaf.position.set(Math.sin(i * 2.1) * .22, -len * (.2 + i * .18), Math.cos(i) * .08); g.add(leaf); } vineGroup.add(g); }
 // AERO trick course accents. Cyan wall rails and floating hoops make the glass hall read as a playable movement space.
 const trickCourse = new THREE.Group(); scene.add(trickCourse);
 const railMat = new THREE.MeshBasicMaterial({ color: 0x65f5ff, transparent: true, opacity: .42, depthWrite: false });
@@ -580,6 +588,8 @@ function applyMap(mapId = 'atrium') {
   scene.background.setHex(cfg.bg); scene.fog.color.setHex(cfg.bg);
   redrawSky(state.map); redrawFloor(state.map);
   sky.material.color.setHex(state.map === 'arcade' ? 0xffe6bc : state.map === 'skyrail' ? 0xd7f2ff : 0xffffff);
+  skyDome.material.color.setHex(state.map === 'arcade' ? 0xffd8a1 : state.map === 'skyrail' ? 0x8b8cff : state.map === 'pool' ? 0x9dfff0 : 0xffffff);
+  skyDome.material.opacity = state.map === 'skyrail' ? .52 : .32;
   hill.material.color.setHex(state.map === 'pool' ? 0x3bd8a1 : state.map === 'arcade' ? 0x7f54c8 : 0x4cc56b);
   // The courts keep the same readable footprint, but each one has a distinct
   // amount of architecture in the frame. Tideglass opens the roof to the sky,
@@ -596,6 +606,7 @@ function applyMap(mapId = 'atrium') {
   pinkLight.color.setHex(state.map === 'pool' ? 0x55fff0 : 0xff4fa7);
   goldLight.color.setHex(state.map === 'skyrail' ? 0xfff06a : 0xffbb31);
   mapSetGroup.clear();
+  vineGroup.visible = state.map === 'atrium';
   const glow = color => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .72, depthWrite: false });
   if (state.map === 'pool') {
     const horizonMat = new THREE.MeshBasicMaterial({ color: 0x4fd08b, transparent: true, opacity: .72, depthWrite: false });
@@ -691,7 +702,7 @@ function applyMap(mapId = 'atrium') {
       arch.rotation.z = Math.PI * .03;
     }
     // Solar Matrix gets a contained sunburst and pixel motes behind the court.
-    const sun = new THREE.Mesh(new THREE.CircleGeometry(2.1, 32), glow(0xfff3b0)); sun.position.set(7.1,7.35,13.9); mapSetGroup.add(sun);
+    const sun = new THREE.Mesh(new THREE.CircleGeometry(2.1, 32), new THREE.MeshBasicMaterial({ color: 0xfff3b0, transparent: true, opacity: .86, side: THREE.DoubleSide, depthWrite: false })); sun.position.set(7.1,7.35,13.9); sun.rotation.y = Math.PI; mapSetGroup.add(sun);
     for(let i=0;i<12;i++){const ray=box([.055,2.7,.03],[7.1+Math.cos(i*Math.PI/6)*3.0,7.35+Math.sin(i*Math.PI/6)*3.0,13.84],glow(0xffd77a),mapSetGroup); ray.rotation.z=i*Math.PI/6;}
     for(let i=0;i<18;i++){const mote=new THREE.Mesh(new THREE.BoxGeometry(.035,.035,.02),glow(i%2?0xff70c2:0x8efaff)); mote.position.set(-15+(i*1.73)%30,3.2+(i*1.11)%6,13.98); mapSetGroup.add(mote);}
     for (const x of [-9.8, 0, 9.8]) {
@@ -1263,6 +1274,7 @@ function resetAvatarRagdoll(a) {
     a.ragdoll.active = false;
     a.ragdoll.mode = 'none';
     a.ragdoll.timer = 0;
+    a.ragdoll.elapsed = 0;
     a.ragdoll.recoverTimer = 0;
     a.ragdoll.recoverSnap = null;
     a.ragdoll.recoverToAir = false;
@@ -1680,6 +1692,8 @@ function updateMate(dt) {
     const landing = estimateBallLanding(ballGroup.position, ballState);
     const mateDistance = Math.hypot(landing.x - mate.x, landing.z - mate.z);
     const playerDistance = Math.hypot(ballGroup.position.x - player.x, ballGroup.position.z - player.z);
+    const boostWindow = Math.hypot(player.x - mate.x, player.z - mate.z) < 3.5 && ballGroup.position.y > 2.45 && player.y < .8;
+    if (boostWindow && mateLabelLife < .15 && mate.launchCooldown <= 0) showMateLabel('BOOST ME', '#fff36e');
     const playerCalledSet = state.mateComboReady > 0 && state.lastTouch === 'you' && state.touchCooldown <= 0;
     // The teammate is cooperative after the player has made a readable play.
     // It must never steal the opening serve and turn an untouched fresh run
@@ -2410,7 +2424,7 @@ function poseAvatar(a, t, dt = .016) {
   p.handL.position.copy(aL[2]); p.handR.position.copy(aR[2]);
   p.footL.position.copy(lL[2]); p.footR.position.copy(lR[2]);
   p.receiveArc.visible = isReceive;
-  if (isReceive) { p.receiveArc.position.set(0, 1.02 + crouch, .48); p.receiveArc.rotation.set(Math.PI * .42 + clamp((a === player ? look.pitch : 0) * .18, -.08, .08), 0, 0); p.receiveArc.material.opacity = .48 + .18 * Math.sin(t * 12); }
+  if (isReceive) { p.receiveArc.position.set(0, 1.18 + crouch, .44); p.receiveArc.rotation.set(Math.PI * .34 + clamp((a === player ? look.pitch : 0) * .18, -.08, .08), 0, 0); p.receiveArc.material.opacity = .48 + .18 * Math.sin(t * 12); }
   p.styleHalo.visible = a === player && (a.trickChargeTimer || 0) > 0;
   if (p.styleHalo.visible) { p.styleHalo.position.y = 1.18 + Math.sin(t * 10) * .05; p.styleHalo.scale.setScalar(1 + Math.sin(t * 13) * .12); p.styleHalo.material.opacity = .55 + .25 * Math.sin(t * 15); }
 
@@ -2613,7 +2627,12 @@ function update(dt, t) {
     if (!r) continue;
     if (r.active) {
       r.timer -= simDt;
-      if (r.timer <= 0) {
+      r.elapsed = (r.duration || .92) - r.timer;
+      const torsoVel = r.bodies.torso.linvel();
+      const speed = Math.hypot(torsoVel.x, torsoVel.y, torsoVel.z);
+      // Let a settled dive stand up early, but keep a fast tumble in the air
+      // long enough to read as a real physical fall.
+      if (r.timer <= 0 || (r.elapsed > .45 && speed < 1.2)) {
         endRagdollToRecover(a);
       }
     } else if (r.mode === 'recover') {
