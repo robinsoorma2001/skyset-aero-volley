@@ -491,7 +491,9 @@ function redrawSky(mapId) {
     ctx.fillStyle = 'rgba(255,255,255,.66)';
     for (const cloud of [[110,86,90,28],[280,62,76,22],[505,102,120,30],[690,70,62,20]]) { ctx.beginPath(); ctx.ellipse(cloud[0], cloud[1], cloud[2], cloud[3], 0, 0, Math.PI * 2); ctx.fill(); }
   }
-  ctx.fillStyle = mapId === 'pool' ? '#4fd08b' : mapId === 'arcade' ? '#d47951' : '#4cc56b';
+  // Bliss gets a low emerald meadow silhouette, while Aurora keeps the
+  // horizon nocturnal instead of inheriting the daytime green hill.
+  ctx.fillStyle = mapId === 'pool' ? '#4fd08b' : mapId === 'arcade' ? '#d47951' : mapId === 'skyrail' ? '#27358e' : '#4cc56b';
   ctx.beginPath(); ctx.moveTo(0, 260); for (let x = 0; x <= skyCanvas.width; x += 32) ctx.quadraticCurveTo(x + 16, 218 + Math.sin(x * .018) * 16, x + 32, 260); ctx.lineTo(skyCanvas.width, skyCanvas.height); ctx.lineTo(0, skyCanvas.height); ctx.closePath(); ctx.fill();
   skyTexture.needsUpdate = true;
 }
@@ -593,6 +595,16 @@ function applyMap(mapId = 'atrium') {
   mapSetGroup.clear();
   const glow = color => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .72, depthWrite: false });
   if (state.map === 'pool') {
+    const meadowMat = new THREE.MeshBasicMaterial({ color: 0x52d987, transparent: true, opacity: .62, depthWrite: false });
+    for (const side of [-1, 1]) {
+      const meadow = box([3.1, .06, 28], [side * 14.35, .05, 0], meadowMat, mapSetGroup);
+      meadow.rotation.y = side * .018;
+    }
+    const lilyMat = new THREE.MeshBasicMaterial({ color: 0xb4ffe0, transparent: true, opacity: .42, depthWrite: false });
+    for (const [x, z, s] of [[-13.6, -8.5, .9], [13.4, -3.2, .66], [-14.0, 2.8, .74], [13.7, 8.1, .86]]) {
+      const lily = new THREE.Mesh(new THREE.CircleGeometry(s, 24), lilyMat);
+      lily.rotation.x = -Math.PI / 2; lily.position.set(x, .085, z); mapSetGroup.add(lily);
+    }
     for (let z = -6; z <= 6; z += 2) {
       const ripple = new THREE.Mesh(new THREE.TorusGeometry(1.15, .018, 8, 48), glow(0x75ffff));
       ripple.rotation.x = -Math.PI / 2; ripple.position.set(0, .055, z); mapSetGroup.add(ripple);
