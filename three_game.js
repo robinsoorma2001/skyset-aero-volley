@@ -921,7 +921,7 @@ function updateBallTrail() {
   trailRibbonGeometry.attributes.color.needsUpdate = true;
 }
 
-const state = { screen: 'menu', mode: 'cpu', map: 'atrium', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', cpuCooldown: .6, cpuSetUp: 0, mateComboReady: 0, mateSetSpot: null, touchCooldown: 0, lastTouch: 'cpu', playerTouched: false, userActed: false, cpuSaveAttemptRally: -1, bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 2 };
+const state = { screen: 'menu', mode: 'cpu', map: 'atrium', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', cpuCooldown: .6, cpuSetUp: 0, setUpSpike: false, mateComboReady: 0, mateSetSpot: null, touchCooldown: 0, lastTouch: 'cpu', playerTouched: false, userActed: false, cpuSaveAttemptRally: -1, bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 2 };
 const MAPS = {
   atrium: { title: 'SUN DECK', detail: 'open sky · balanced flight', gravity: 17.5, wind: 0, jumpMult: 1, accelMult: 1, brakeMult: 1, wallTimer: .9, netUpdraft: 0, styleBonus: 0, floor: 0x075ac4, frame: 0x052e87, glass: 0x28c6f1, bg: 0x0879ce, accent: 0xffe238 },
   pool: { title: 'BLISS MEADOW', detail: 'emerald waterlight · slow loft · ripple lanes', gravity: 15.8, wind: .16, jumpMult: 1, accelMult: .86, brakeMult: .78, wallTimer: .9, netUpdraft: 2.4, styleBonus: 2, floor: 0x056fba, frame: 0x06438d, glass: 0x3be7f0, bg: 0x13b7d3, accent: 0x8efaff },
@@ -1189,6 +1189,7 @@ function updatePracticeHud() {
 }
 function updateHud() {
   frame.classList.toggle('in-game', state.screen === 'live' || state.screen === 'practice');
+  frame.classList.toggle('point-pause', state.screen === 'point');
   ui.player.textContent = state.scoreYou;
   ui.enemy.textContent = state.scoreCpu;
   ui.rally.textContent = practice.active ? 'PRACTICE' : `${state.scoreYou}  ·  ${state.scoreCpu}`;
@@ -1296,7 +1297,7 @@ window.__aeroDebug = () => {
 
 function resetRound() {
   state.roundTime = 0; state.roundRally = 0; state.grace = 7.0; state.cpuCooldown = .8; state.touchCooldown = .4; state.lastTouch = 'cpu'; state.playerTouched = false; state.userActed = false; state.engaged = false; state.cpuSaveAttemptRally = -1;
-  state.hitstop = 0; state.slowMo = 0; state.cpuSetUp = 0; state.mateComboReady = 0; state.mateSetSpot = null; frame.classList.remove('slowmo'); ballState.bounces = 0; ballState.netLock = 0; ballState.curveX = 0; ballState.topspin = 0; ballState.wind = activeMap().wind * (Math.random() < .5 ? -1 : 1);
+  state.hitstop = 0; state.slowMo = 0; state.cpuSetUp = 0; state.setUpSpike = false; state.mateComboReady = 0; state.mateSetSpot = null; frame.classList.remove('slowmo'); ballState.bounces = 0; ballState.netLock = 0; ballState.curveX = 0; ballState.topspin = 0; ballState.wind = activeMap().wind * (Math.random() < .5 ? -1 : 1);
   for (const avatar of [player, mate, cpu, cpuMate]) { avatar.vy = 0; avatar.action = 'idle'; avatar.actionTimer = 0; avatar.wallRun = false; avatar.wallSide = 0; }
   ballGroup.position.set(clamp(player.x * .2, -2.5, 2.5), 3.25, -1.15);
   ballState.vx = (Math.random() - .5) * .9; ballState.vy = 4.2; ballState.vz = -2.8;
@@ -1440,7 +1441,7 @@ function tryTouch(type) {
     player.z + basis.flatForward.z * .35
   );
   const dist = ballGroup.position.distanceTo(hand);
-  const lowGroundedSpike = shotType === 'spike' && player.y < .65 && ballGroup.position.y < 2.55;
+  const lowGroundedSpike = shotType === 'spike' && player.y < .65;
   if (dist > (shotType === 'spike' ? 2.45 : 2.85)) {
     setMessage(shotType === 'spike' ? 'jump closer to spike' : 'move under the ball');
     return;
@@ -1461,6 +1462,7 @@ function tryTouch(type) {
   const trickSpike = shotType === 'spike' && (player.trickChargeTimer || 0) > 0;
   const assistedFinish = shotType === 'spike' && state.lastTouch === 'mate';
   if (trickSpike) { player.trickChargeTimer = 0; player.trickCharge = 0; }
+  state.setUpSpike = assistedFinish || trickSpike;
   sendBall('you', shotType, { charged: trickSpike, parry: perfectParry || netBlock, curve: netBlock ? clamp((ballGroup.position.x - player.x) * 3.4, -4, 4) : undefined });
   if (assistedFinish) {
     state.styleMeter = clamp(state.styleMeter + 14, 0, 100);
@@ -1854,7 +1856,9 @@ function updateCpu(dt) {
     cpu.vx = approach(cpu.vx, desiredVx, (15 + tier.anticipation * 12) * dt);
     cpu.vz = approach(cpu.vz, desiredVz, (15 + tier.anticipation * 12) * dt);
     const bodyDistance = Math.hypot(ballGroup.position.x - cpu.x, ballGroup.position.z - cpu.z);
-    if (incoming && ballGroup.position.y > 2.7 && bodyDistance < tier.reach + .2 && cpu.y < .03) cpu.vy = tier.jump;
+    // On a set, wait for the ball to fall into hitting range before jumping.
+    const readyToJump = state.cpuSetUp > 0 ? ballState.vy < 0 && ballGroup.position.y < 5.1 : true;
+    if (incoming && readyToJump && ballGroup.position.y > 2.7 && bodyDistance < tier.reach + .2 && cpu.y < .03) cpu.vy = tier.jump;
   }
 }
 
@@ -1948,12 +1952,13 @@ function updateBall(dt) {
     // torso center made a save look like a remote magnet when the avatar was
     // still a full arm-length away from the ball.
     const facingX = Math.sin(cpu.facing || 0), facingZ = Math.cos(cpu.facing || 0);
-    const contactY = cpu.y + (ballGroup.position.y > 2.25 ? 1.82 : 1.28);
+    const contactY = cpu.y + (ballGroup.position.y > 2.25 ? 1.95 : 1.28);
     const contactX = cpu.x + facingX * .42;
     const contactZ = cpu.z + facingZ * .42;
     const contact = Math.hypot(ballGroup.position.x - contactX, ballGroup.position.z - contactZ, ballGroup.position.y - contactY);
     const tier = cpuTier();
-    const reach = cpu.y > .25 ? tier.reach + .50 : tier.reach + .30;
+    // One arm length plus the ball: the hand has to be at the ball.
+    const reach = ballState.vy < 0 ? 1.05 : 0;
     const saveChance = clamp(tier.save + clamp(1 - contact / Math.max(reach, .01), 0, 1) * .22, .35, .96);
     if (contact < reach && Math.random() < saveChance) {
       cpu.action = 'spike'; cpu.actionDuration = .46; cpu.actionTimer = .46;
@@ -1984,7 +1989,8 @@ function updateBall(dt) {
     }
     const canAttempt = state.cpuSaveAttemptRally !== state.roundRally;
     // Fast balls are harder to dig, so a set-up spike beats a floated receive.
-    const heat = clamp((Math.hypot(ballState.vx, ballState.vy, ballState.vz) - 12) / 8, 0, 1) * .55;
+    // A spike straight off the serve or a CPU return is read early, so it keeps the normal dig chance.
+    const heat = state.setUpSpike ? clamp((Math.hypot(ballState.vx, ballState.vy, ballState.vz) - 12) / 8, 0, 1) * .55 : 0;
     const saveChance = defender ? clamp(tier.save - heat + clamp(1 - bestContact / Math.max(bestReach, .01), 0, 1) * .24, .12, .97) : 0;
     if (defender && bestContact < bestReach && canAttempt && (state.cpuSaveAttemptRally = state.roundRally, Math.random() < saveChance)) {
       const action = ballGroup.position.y > 2.75 ? 'set' : 'receive';
@@ -2329,7 +2335,7 @@ function poseAvatar(a, t, dt = .016) {
   syncRagdollPose(a);
 }
 
-let cameraDistance = 4.0, cameraPivotY = 1.48;
+let cameraDistance = 4.0, cameraPivotY = 1.48, cameraLift = 0;
 function clipCameraDistance(origin, dir, maxDistance) {
   const bounds = { x: [-17.0, 17.0], y: [.78, 11.0], z: [-14.0, 14.0] };
   let distance = maxDistance;
@@ -2353,11 +2359,20 @@ function updateCamera(dt) {
   const back = v(-basis.forward3D.x, -basis.forward3D.y, -basis.forward3D.z);
   const cinematicPull = state.hitstop > 0 ? .58 : state.slowMo > 0 ? .34 : 0;
   const desiredDistance = player.ragdoll?.active || player.action === 'dive' ? 3.6 : player.action === 'spike' ? 3.6 : 4.0;
-  const targetDistance = clipCameraDistance(pivot, back, desiredDistance - cinematicPull);
+  // Step back along the look ray while a high ball hangs on the player's side.
+  const highBall = state.screen === 'live' && !practice.active && ballGroup.position.z < 1 ? clamp((ballGroup.position.y - 3.2) / 1.6, 0, 1) : 0;
+  const targetDistance = clipCameraDistance(pivot, back, desiredDistance - cinematicPull + highBall * 1.8);
   cameraDistance = targetDistance < cameraDistance ? targetDistance : damp(cameraDistance, targetDistance, 10, dt);
   camera.position.copy(pivot).addScaledVector(back, cameraDistance);
   const lookTarget = pivot.clone().addScaledVector(v(basis.forward3D.x, basis.forward3D.y, basis.forward3D.z), 16);
   camera.lookAt(lookTarget);
+  // Tilt only the picture so a high set stays in frame. Aim reads look.pitch,
+  // so the look ray and every shot target are unchanged.
+  const liftBall = ballGroup.position;
+  const ballElevation = Math.atan2(liftBall.y - camera.position.y, Math.max(.01, Math.hypot(liftBall.x - camera.position.x, liftBall.z - camera.position.z)));
+  const wantLift = state.screen === 'live' && !practice.active && liftBall.z < 1 ? clamp(ballElevation - .33 - look.pitch, 0, .6) : 0;
+  cameraLift = damp(cameraLift, wantLift, 10, dt);
+  camera.rotateX(cameraLift);
   camera.updateMatrixWorld();
   updateAimReticle();
   if (state.screenShake > 0) { const s = state.screenShake; camera.position.x += (Math.random() - .5) * s; camera.position.y += (Math.random() - .5) * s * .55; camera.position.z += (Math.random() - .5) * s; }
