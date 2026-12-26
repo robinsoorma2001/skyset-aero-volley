@@ -909,7 +909,7 @@ function createAvatar(color, accent, name) {
       headVelX: 0, headVelY: 0, headVelZ: 0,
       landDip: 0
     },
-    launchT: 0, launchFrom: v(), launchTarget: v(), launchHit: false, launchCooldown: 0, assistCooldown: 0, assistCount: 0, wallRun: false, wallSide: 0, wallTimer: 0, wallCooldown: 0, trickName: '', trickChargeTimer: 0, trickCharge: 0, divePending: null
+    launchT: 0, launchFrom: v(), launchTarget: v(), launchHit: false, launchCooldown: 0, assistCooldown: 0, assistCount: 0, wallRun: false, wallSide: 0, wallTimer: 0, wallCooldown: 0, trickName: '', trickChargeTimer: 0, trickCharge: 0, divePending: null, diveCooldown: 0
   };
   root.traverse(o => { if (o.isMesh) { o.castShadow = o.material !== shell; o.receiveShadow = true; } });
   scene.add(root);
@@ -1292,6 +1292,7 @@ function resetAvatarRagdoll(a) {
   a.wallTimer = 0;
   a.wallCooldown = 0;
   a.divePending = null;
+  a.diveCooldown = 0;
 }
 function resetPracticeState() {
   state.screen = 'practice'; state.scoreYou = 0; state.scoreCpu = 0; state.rally = 0;
@@ -1359,9 +1360,19 @@ window.__aeroDebug = () => {
     practice: { ...practice }
   };
 };
+// Deterministic smoke-test hook used by the local browser harness. It leaves
+// the normal input path untouched and only exposes a ball launch for QA.
+window.__aeroDebugLaunch = (from = 'you', type = 'spike') => {
+  if (state.screen !== 'live') { state.screen = 'live'; resetRound(); }
+  state.userActed = true; state.engaged = true; state.grace = 99;
+  ballGroup.position.set(player.x, type === 'spike' ? 3.0 : 1.55, player.z + .35);
+  sendBall(from, type);
+  return window.__aeroDebug();
+};
 
 function resetRound() {
   state.roundTime = 0; state.roundRally = 0; state.grace = 7.0; state.cpuCooldown = .8; state.touchCooldown = .4; state.lastTouch = 'cpu'; state.playerTouched = false; state.userActed = false; state.serveTossed = false; state.engaged = false; state.cpuSaveAttemptRally = -1; state.cpuBlockAttemptRally = -1;
+  cpuPlay.touches = 0; cpuPlay.next = null; cpuPlay.gap = Infinity;
   player.swingLock = 0; player.airSwing = false; player.missedSpike = false;
   trailReady = false;
   state.callout = 0; frame.classList.remove('callout');
@@ -1404,6 +1415,12 @@ function finishPoint(winner, reason) {
 }
 
 function sendBall(from, type = 'receive', opts = {}) {
+  if (from === 'you' || from === 'mate') {
+    cpuPlay.touches = 0; cpuPlay.next = null; cpuPlay.gap = Infinity;
+  } else if (from === 'cpu' || from === 'cpuMate') {
+    cpuPlay.touches += 1;
+    cpuPlay.next = type === 'set' ? (from === 'cpu' ? cpuMate : cpu) : null;
+  }
   if (from === 'you') {
     state.playerTouched = true; state.userActed = true;
     const shot = computePlayerShotFromLookRay(type, ballGroup.position, opts.charged ? 1.3 : opts.parry ? 1.25 : 1);
@@ -1433,30 +1450,31 @@ function sendBall(from, type = 'receive', opts = {}) {
     const solved = solveBallisticVelocity(ballGroup.position, target, isAssistSet ? 1.05 : .72, isAssistSet ? 3.7 : 3.65);
     ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
     mate.assistCount += isAssistSet ? 1 : 0;
-  } else if (from === 'cpuMate') {
-    // The second CPU defender sends a visible high set to the primary hitter
-    // instead of teleporting the ball straight back across the net.
-    const target = v(clamp(lerp(cpuMate.x, cpu.x, .72), -7.4, 7.4), 2.9, clamp(cpu.z - 1.6, 1.4, 4.8));
-    const solved = solveBallisticVelocity(ballGroup.position, target, 1.05, 0);
-    ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
-    state.cpuSetUp = solved.flightTime + .55;
-  } else {
-    // CPU possession has an intentional receive -> set -> finish cadence. A
-    // set stays on the gold side and gives the primary hitter a real approach
-    // window instead of snapping the ball straight back across the net.
-    const cpuSet = from === 'cpu' && type === 'set';
+  } else if (from === 'cpu' || from === 'cpuMate') {
+    const me = from === 'cpuMate' ? cpuMate : cpu;
+    const partner = me === cpu ? cpuMate : cpu;
     const isCpuSpike = type === 'spike';
-    const openCourtX = player.x >= 0 ? -6.4 : 6.4;
-    const targetX = cpuSet
-      ? clamp(cpu.x + (Math.random() - .5) * .7, -7.2, 7.2)
-      : isCpuSpike ? clamp(openCourtX + (Math.random() - .5) * 1.6, -7.2, 7.2)
-      : clamp(player.x * .65 + (Math.random() - .5) * 3.0, -7.2, 7.2);
-    const targetZ = cpuSet ? clamp(cpu.z - 1.6, 1.4, 4.8) : isCpuSpike ? -5.85 : clamp(player.z * .85 + (Math.random() - .5) * 1.4, -6.8, -3.2);
-    const flight = type === 'spike' ? .58 : cpuSet ? 1.05 : 1.15;
-    const targetY = type === 'spike' ? .34 : cpuSet ? 2.85 : 1.35;
-    const solved = solveBallisticVelocity(ballGroup.position, v(targetX, targetY, targetZ), flight, cpuSet ? 0 : 3.85);
-    ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
-    if (cpuSet) state.cpuSetUp = solved.flightTime + .55;
+    if (state.mode === 'local') {
+      const openCourtX = player.x >= 0 ? -6.4 : 6.4;
+      const targetX = isCpuSpike ? clamp(openCourtX + (Math.random() - .5) * 1.6, -7.2, 7.2) : clamp(player.x * .65 + (Math.random() - .5) * 3.0, -7.2, 7.2);
+      const targetZ = isCpuSpike ? -5.85 : clamp(player.z * .85 + (Math.random() - .5) * 1.4, -6.8, -3.2);
+      const flight = isCpuSpike ? .58 : 1.15;
+      const solved = solveBallisticVelocity(ballGroup.position, v(targetX, isCpuSpike ? .34 : 1.35, targetZ), flight, isCpuSpike ? 3.85 : 3.85);
+      ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
+    } else {
+      // Touch one lifts to the partner's setting lane. Touch two lifts to the
+      // original receiver's hitting lane. Touch three is the actual spike.
+      const touch = cpuPlay.touches;
+      const target = isCpuSpike || touch >= 3
+        ? v(clamp((player.x >= 0 ? -5.4 : 5.4) + (Math.random() - .5) * 1.8, -7.2, 7.2), .34, -5.85)
+        : touch === 1
+          ? v(clamp(partner.x, -7.2, 7.2), 2.72, clamp(partner.z - .55, 1.25, 6.2))
+          : v(clamp(partner.x + (Math.random() - .5) * .55, -7.2, 7.2), 3.25, clamp(partner.z - .95, 1.25, 5.6));
+      const flight = isCpuSpike || touch >= 3 ? .58 : touch === 1 ? 1.0 : .82;
+      const solved = solveBallisticVelocity(ballGroup.position, target, flight, isCpuSpike || touch >= 3 ? 3.75 : 0);
+      ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
+      state.cpuSetUp = !isCpuSpike && touch === 2 ? solved.flightTime + .55 : 0;
+    }
   }
   // Aerodynamic steering persists briefly after contact. The player can bend
   // this during the hitstop window with mouse look, while topspin keeps spikes
@@ -1592,24 +1610,21 @@ function triggerTrick(kind = 'aero-flip') {
 }
 
 function triggerDive() {
-  if (player.ragdoll?.active || (state.screen !== 'live' && state.screen !== 'practice')) return;
+  if (player.ragdoll?.active || player.divePending || (player.ragdoll?.mode === 'recover') || (player.diveCooldown || 0) > 0 || (state.screen !== 'live' && state.screen !== 'practice')) return;
   const basis = getLookBasis(look.yaw, 0);
+  const rawX = (keys.d ? 1 : 0) - (keys.a ? 1 : 0);
+  const rawZ = (keys.w ? 1 : 0) - (keys.s ? 1 : 0);
+  const rawLength = Math.hypot(rawX, rawZ);
   const moveSpeed = Math.hypot(player.vx, player.vz);
-  const dx = moveSpeed > .8 ? player.vx / moveSpeed : basis.flatForward.x;
-  const dz = moveSpeed > .8 ? player.vz / moveSpeed : basis.flatForward.z;
-  // Allow desperate diving save along the look ray if the ball is close!
-  if (state.screen === 'live' && state.touchCooldown <= 0) {
-    const reach = v(player.x + dx * .75, player.y + .95, player.z + dz * .75);
-    if (ballGroup.position.distanceTo(reach) < 3.45) {
-      ballGroup.position.y = Math.max(ballGroup.position.y, .85);
-      sendBall('you', 'receive');
-      showCallout('DIVE SAVE', 'full-extension recovery', '#9cffff');
-    }
-  }
+  const inputDx = rawLength > 0 ? (basis.right.x * rawX + basis.flatForward.x * rawZ) / rawLength : 0;
+  const inputDz = rawLength > 0 ? (basis.right.z * rawX + basis.flatForward.z * rawZ) / rawLength : 0;
+  const dx = rawLength > 0 ? inputDx : moveSpeed > .8 ? player.vx / moveSpeed : basis.flatForward.x;
+  const dz = rawLength > 0 ? inputDz : moveSpeed > .8 ? player.vz / moveSpeed : basis.flatForward.z;
   // Hold a readable flat dive for a tenth of a second before releasing the
   // articulated rig. The source game sells the launch silhouette first, then
   // lets the limbs tumble on impact.
   player.divePending = { timer: .12, impulse: { x: dx * 7.6, y: 3.6, z: dz * 7.6 }, opts: { spinX: dz * 1.8, spinZ: -dx * 1.8 } };
+  player.diveCooldown = .78;
   player.action = 'dive'; player.actionDuration = .12; player.actionTimer = .12;
   burst(v(player.x, .35 + player.y, player.z), 0x9cffff, 16); state.screenShake = .2; flashFrame(180);
 }
@@ -1734,6 +1749,7 @@ function updateMate(dt) {
 
 function updateAvatar(a, dt, input = false) {
   a.prevVx = a.vx; a.prevVz = a.vz; a.prevVy = a.vy;
+  a.diveCooldown = Math.max(0, (a.diveCooldown || 0) - dt);
   a.wallKickLock = Math.max(0, (a.wallKickLock || 0) - dt);
   if (a.divePending && !a.ragdoll?.active) {
     a.divePending.timer -= dt;
@@ -1750,6 +1766,10 @@ function updateAvatar(a, dt, input = false) {
     a.actionTimer = Math.max(0, a.actionTimer - dt);
     return;
   }
+  const recoveryBlend = a.ragdoll?.mode === 'recover'
+    ? smoothstep(clamp(1 - a.ragdoll.recoverTimer / Math.max(.01, a.ragdoll.recoverDuration), 0, 1))
+    : 1;
+  const recoveryScale = lerp(.18, 1, recoveryBlend);
   let wishX = 0, wishZ = 0, inputLength = 0;
   const prevVx = a.vx, prevVz = a.vz;
   if (a.y <= .02) a.coyoteTimer = .09;
@@ -1802,8 +1822,8 @@ function updateAvatar(a, dt, input = false) {
       if (a.action === 'wallrun') a.action = 'idle';
     }
     if (a.dashTimer <= 0 && a.wallKickLock <= 0) {
-      const targetVx = wishX * practice.speed;
-      const targetVz = wishZ * practice.speed;
+      const targetVx = wishX * practice.speed * recoveryScale;
+      const targetVz = wishZ * practice.speed * recoveryScale;
       const currentSpeed = Math.hypot(a.vx, a.vz);
       const alignment = currentSpeed > .05 ? (a.vx * wishX + a.vz * wishZ) / currentSpeed : 1;
       const mapAccel = practice.accel * activeMap().accelMult;
@@ -1908,6 +1928,10 @@ function estimateBallLanding(position, velocity, floorY = .27) {
   return { x, z, time };
 }
 
+// A small shared plan keeps the two gold-side players from both chasing the
+// same landing point.  It is deliberately data-only so movement stays driven
+// by avatar velocity and Rapier, never by position snaps.
+const cpuPlay = { touches: 0, next: null, gap: Infinity };
 function updateCpu(dt) {
   if (state.hitstop > 0) return;
   if (state.mode === 'local') {
@@ -1917,29 +1941,66 @@ function updateCpu(dt) {
     cpu.vz = lerp(cpu.vz, az * 6.2, dt * 10);
     if (just.enter && cpu.y < .03) cpu.vy = 10;
   } else {
-    const tier = cpuTier();
-    const incoming = state.lastTouch === 'you' || state.lastTouch === 'mate'
-      ? ballState.vz > .05 || state.cpuSetUp > 0
-      : state.cpuSetUp > 0;
-    const landing = estimateBallLanding(ballGroup.position, ballState);
-    const preBlockRead = state.mateComboReady > 0 && state.lastTouch === 'mate' && ballGroup.position.z < 0 && ballGroup.position.y > 2.2;
-    const blockApproach = state.setUpSpike && state.lastTouch === 'you' && ballGroup.position.z < 1.25 && ballGroup.position.y > 2.55;
-    const blockLane = blockApproach || preBlockRead;
-    const targetX = blockLane ? clamp(ballGroup.position.x, -9.2, 9.2) : incoming ? clamp(landing.x, -9.6, 9.6) : clamp(ballGroup.position.x, -10.7, 10.7);
-    const targetZ = blockLane ? 1.05 : incoming ? clamp(landing.z, state.cpuSetUp > 0 ? 1.35 : 1.3, 8.0) : 5.0;
-    const maxSpeed = tier.speed + 1.6;
-    const desiredVx = clamp((targetX - cpu.x) * (3.0 + tier.anticipation), -maxSpeed, maxSpeed);
-    const desiredVz = clamp((targetZ - cpu.z) * (3.0 + tier.anticipation), -maxSpeed, maxSpeed);
-    cpu.vx = approach(cpu.vx, desiredVx, (15 + tier.anticipation * 12) * dt);
-    cpu.vz = approach(cpu.vz, desiredVz, (15 + tier.anticipation * 12) * dt);
-    const bodyDistance = Math.hypot(ballGroup.position.x - cpu.x, ballGroup.position.z - cpu.z);
-    // On a set, wait for the ball to fall into hitting range before jumping.
-    const readyToJump = state.cpuSetUp > 0 ? ballState.vy < 0 && ballGroup.position.y < 3.9 : true;
-    if (incoming && readyToJump && ballGroup.position.y > 2.7 && bodyDistance < tier.reach + .2 && cpu.y < .03) cpu.vy = tier.jump;
-    if (blockApproach && cpu.y < .03 && Math.hypot(ballGroup.position.x - cpu.x, ballGroup.position.z - cpu.z) < 2.5 && ballGroup.position.y > 2.9) {
-      cpu.vy = tier.jump + 1.3;
-      cpu.action = 'block'; cpu.actionDuration = .42; cpu.actionTimer = .42;
+    if (cpuIncoming() && (!cpuPlay.next || cpuPlay.next.ragdoll?.active)) {
+      const landing = estimateBallLanding(ballGroup.position, ballState, 1.1);
+      const cpuGap = cpu.ragdoll?.active ? Infinity : Math.hypot(landing.x - cpu.x, landing.z - cpu.z);
+      const mateGap = cpuMate.ragdoll?.active ? Infinity : Math.hypot(landing.x - cpuMate.x, landing.z - cpuMate.z);
+      cpuPlay.next = cpuGap <= mateGap ? cpu : cpuMate;
+      cpuPlay.gap = Math.min(cpuGap, mateGap);
     }
+    driveCpu(cpu, cpuMate, dt);
+  }
+}
+
+function cpuIncoming() {
+  return state.roundRally > 0 && state.lastTouch !== 'cpu' && state.lastTouch !== 'cpuMate' && ballState.vz > .05;
+}
+
+function driveCpu(a, partner, dt) {
+  if (a.ragdoll?.active) return;
+  const tier = cpuTier();
+  const ball = ballGroup.position;
+  const touches = cpuPlay.touches;
+  const side = a.x >= partner.x ? 1 : -1;
+  let targetX, targetZ, blocker = false;
+  if (state.roundRally > 0 && cpuPlay.next === a) {
+    const landing = estimateBallLanding(ball, ballState, touches === 0 ? 1.1 : touches === 1 ? 2.0 : 3.0);
+    targetX = landing.x;
+    targetZ = landing.z + (touches === 1 ? .15 : .38);
+  } else if (state.roundRally > 0 && cpuPlay.next) {
+    // The partner moves to the setting lane or covers the hitter's seam.
+    targetX = clamp(touches === 0 ? partner.x + side * 2.4 : a.x, -6.4, 6.4);
+    targetZ = touches === 0 ? 1.7 : touches === 1 ? 4.15 : 3.35;
+  } else {
+    const read = state.lastTouch === 'mate' ? Math.tan(clamp(look.yaw, -1, 1)) * (5.4 - ball.z) : 0;
+    targetX = clamp((ball.x + read) * .8, -4.8, 4.8) + side * 2.0;
+    targetZ = 5.4;
+    const preBlockRead = state.setUpSpike && (state.lastTouch === 'you' || state.lastTouch === 'mate') && ball.z < .25 && ball.y > 2.2;
+    if (state.cpuDifficulty > 1 && (state.lastTouch === 'mate' || state.lastTouch === 'you') && ball.z < .25) {
+      const line = clamp(ball.x + Math.tan(clamp(look.yaw, -1, 1)) * (1 - ball.z), -9, 9);
+      blocker = Math.abs(a.x - line) < Math.abs(partner.x - line);
+      targetX = blocker ? line : (line + read) * .5;
+      targetZ = blocker ? 1.25 : 5.6;
+    }
+    if (preBlockRead && blocker && a.z < 2.5 && a.y < .03 && Math.abs(a.x - ball.x) < 1.45) {
+      a.vy = tier.jump + 1.15;
+      a.action = 'block'; a.actionDuration = .42; a.actionTimer = .42;
+    }
+  }
+  const maxSpeed = tier.speed + 1.6;
+  const gain = blocker ? 9 : 3.0 + tier.anticipation;
+  const response = ((blocker ? 40 : touches === 0 && cpuPlay.next === a ? 24 : 15) + tier.anticipation * 12) * dt;
+  a.vx = approach(a.vx, clamp((clamp(targetX, -9.6, 9.6) - a.x) * gain, -maxSpeed, maxSpeed), response);
+  a.vz = approach(a.vz, clamp((clamp(targetZ, 1.2, 8.0) - a.z) * gain, -maxSpeed, maxSpeed), response);
+  const flat = Math.hypot(ball.x - a.x, ball.z - a.z);
+  const hit = ((cpuPlay.next === a && touches >= 2) || (state.cpuSetUp > 0 && a === cpu)) && ballState.vy < 0 && ball.y < 5 && ball.y > 2.7 && flat < 1.5;
+  const rise = blocker && a.z < 2.2 && player.y > .9 && Math.hypot(ball.x - player.x, ball.y - player.y - 1.92, ball.z - player.z) < 2.3;
+  const preBlock = state.setUpSpike && (state.lastTouch === 'you' || state.lastTouch === 'mate') && ball.z < .75 && ball.y > 2.55 && a.z < 2.5;
+  const block = rise || preBlock || cpuIncoming() && a.z < 2.4 && ball.y > 2.7 && flat < tier.reach + .35;
+  if ((hit || block) && a.y < .03) {
+    a.vy = tier.jump + (rise ? 1.3 : 0);
+    a.action = block ? 'block' : 'jump';
+    a.actionDuration = .42; a.actionTimer = .42;
   }
 }
 
@@ -1952,25 +2013,7 @@ function cpuTier() {
   return tiers[clamp(Math.round(state.cpuDifficulty) - 1, 0, tiers.length - 1)];
 }
 function updateCpuMate(dt) {
-  if (state.mode === 'local' || cpuMate.ragdoll?.active) return;
-  const tier = cpuTier();
-  const incoming = (state.lastTouch === 'you' || state.lastTouch === 'mate') && ballState.vz > .05 && state.cpuCooldown <= 0;
-  const landing = estimateBallLanding(ballGroup.position, ballState);
-  // Two readable defensive zones. The primary defender owns the near half while
-  // the mate shades the opposite lane and only commits when the landing is real.
-  const coverX = clamp(-cpu.x * .82, -9.2, 9.2);
-  const laneBias = cpuMate.x <= 0 ? -1.0 : 1.0;
-  const targetX = incoming ? clamp(landing.x + laneBias, -9.6, 9.6) : coverX;
-  const targetZ = incoming ? clamp(landing.z + .45, 1.1, 8.1) : 6.05;
-  const desiredVx = clamp((targetX - cpuMate.x) * 3.0, -tier.speed, tier.speed);
-  const desiredVz = clamp((targetZ - cpuMate.z) * 3.0, -tier.speed, tier.speed);
-  cpuMate.vx = approach(cpuMate.vx, desiredVx, 18 * dt);
-  cpuMate.vz = approach(cpuMate.vz, desiredVz, 18 * dt);
-  const bodyDistance = Math.hypot(ballGroup.position.x - cpuMate.x, ballGroup.position.z - cpuMate.z);
-  if (incoming && ballGroup.position.y > 2.4 && bodyDistance < tier.reach + .35 && cpuMate.y < .03) {
-    cpuMate.vy = tier.jump;
-    cpuMate.action = 'jump'; cpuMate.actionDuration = .42; cpuMate.actionTimer = .42;
-  }
+  if (state.mode !== 'local') driveCpu(cpuMate, cpu, dt);
 }
 
 function keepCpuLanes() {
@@ -2051,43 +2094,49 @@ function updateBall(dt) {
     }
   }
   if (state.mode === 'cpu' && state.cpuSetUp > 0 && ballGroup.position.z > .7 && state.cpuCooldown <= 0 && ballGroup.position.y < 5.4) {
-    // Resolve the finish against the hitter's forward hand envelope. Using the
-    // torso center made a save look like a remote magnet when the avatar was
-    // still a full arm-length away from the ball.
-    const facingX = Math.sin(cpu.facing || 0), facingZ = Math.cos(cpu.facing || 0);
-    const contactY = cpu.y + (ballGroup.position.y > 2.25 ? 1.95 : 1.28);
-    const contactX = cpu.x + facingX * .42;
-    const contactZ = cpu.z + facingZ * .42;
+    // A high set belongs to the opposite gold player. Resolve the finish
+    // against that player's forward hand envelope so the pair visibly plays
+    // receive -> set -> spike instead of the first defender self-setting.
+    const hitter = cpuPlay.next && !cpuPlay.next.ragdoll?.active ? cpuPlay.next : cpu;
+    const facingX = Math.sin(hitter.facing || 0), facingZ = Math.cos(hitter.facing || 0);
+    const contactY = hitter.y + (ballGroup.position.y > 2.25 ? 1.95 : 1.28);
+    const contactX = hitter.x + facingX * .42;
+    const contactZ = hitter.z + facingZ * .42;
     const contact = Math.hypot(ballGroup.position.x - contactX, ballGroup.position.z - contactZ, ballGroup.position.y - contactY);
     const tier = cpuTier();
-    // One arm length plus the ball: the hand has to be at the ball.
+    // One arm length plus the ball. The hand has to be at the ball.
     const verticalGap = Math.abs(ballGroup.position.y - contactY);
-    const reach = ballState.vy < 0 && verticalGap < 1.15 ? 1.32 : 0;
+    const reach = ballState.vy < 0 && verticalGap < 1.0 ? 1.30 : 0;
     const saveChance = clamp(tier.save + clamp(1 - contact / Math.max(reach, .01), 0, 1) * .22, .35, .96);
     if (contact < reach && Math.random() < saveChance) {
-      cpu.action = 'spike'; cpu.actionDuration = .46; cpu.actionTimer = .46;
-      sendBall('cpu', 'spike');
+      hitter.action = 'spike'; hitter.actionDuration = .46; hitter.actionTimer = .46;
+      sendBall(hitter === cpuMate ? 'cpuMate' : 'cpu', 'spike');
       state.cpuSetUp = 0; state.cpuCooldown = .82;
       setMessage('cpu finish · read the hitter');
       showCallout('CPU SPIKE', 'close the tape', '#ff82c5');
       impactRing(ballGroup.position, 0xff82c5);
     } else if (contact < reach) {
-      cpu.action = 'dive'; cpu.actionDuration = .42; cpu.actionTimer = .42;
-      ragdollImpulse(cpu, { x: (ballGroup.position.x - cpu.x) * 1.1, y: 2.2, z: -1.6 }, .58, { activeStrength: .08 });
+      hitter.action = 'dive'; hitter.actionDuration = .42; hitter.actionTimer = .42;
+      ragdollImpulse(hitter, { x: (ballGroup.position.x - hitter.x) * 1.1, y: 2.2, z: -1.6 }, .58, { activeStrength: .08 });
       state.cpuSetUp = 0; state.cpuCooldown = .55;
       setMessage('cpu mistimed the finish · punish the gap');
     }
   }
-  if (state.mode === 'cpu' && ballGroup.position.z > .7 && ballState.vz > 0 && state.cpuCooldown <= 0 && ballGroup.position.y < 4.8) {
+  const cpuPartnerBall = (state.lastTouch === 'cpu' || state.lastTouch === 'cpuMate') && !!cpuPlay.next;
+  if (state.mode === 'cpu' && ballGroup.position.z > .7 && (ballState.vz > 0 || cpuPartnerBall) && state.cpuCooldown <= 0 && ballGroup.position.y < 4.8) {
     const tier = cpuTier();
-    const defenders = [cpu, cpuMate];
+    const planned = cpuPlay.next && !cpuPlay.next.ragdoll?.active ? cpuPlay.next : null;
+    const defenders = planned ? [planned, planned === cpu ? cpuMate : cpu] : [cpu, cpuMate];
     let defender = null, bestContact = Infinity, bestHorizontal = Infinity, bestReach = 0;
     for (const candidate of defenders) {
       if (candidate.ragdoll?.active) continue;
-      const horizontal = Math.hypot(ballGroup.position.x - candidate.x, ballGroup.position.z - candidate.z);
-      const vertical = Math.abs(ballGroup.position.y - (candidate.y + 1.25));
-      if (vertical > 1.25) continue;
-      const reach = candidate.y > .25 ? tier.reach + .28 : tier.reach;
+      const facingX = Math.sin(candidate.facing || 0), facingZ = Math.cos(candidate.facing || 0);
+      const handY = candidate.y + (ballGroup.position.y > 2.25 ? 1.95 : 1.28);
+      const handX = candidate.x + facingX * .42, handZ = candidate.z + facingZ * .42;
+      const horizontal = Math.hypot(ballGroup.position.x - handX, ballGroup.position.z - handZ);
+      const vertical = Math.abs(ballGroup.position.y - handY);
+      if (vertical > 1.05) continue;
+      const reach = candidate.y > .25 ? 1.42 : 1.30;
       const contact = Math.hypot(horizontal, vertical);
       if (contact < bestContact) { bestContact = contact; bestHorizontal = horizontal; bestReach = reach; defender = candidate; }
       if (contact < reach) break;
@@ -2122,12 +2171,12 @@ function updateBall(dt) {
       // success window when the defender is close enough, otherwise the same
       // impulse hands off to the Rapier ragdoll instead of teleporting a save.
       state.cpuSaveAttemptRally = state.roundRally;
-      const lungeReach = bestReach + .62;
+      const lungeReach = 1.42;
       const lungeSuccess = bestContact < lungeReach && Math.random() < clamp((tier.save - heat) * .58 + (lungeReach - bestContact) * .12, .08, .62);
       defender.action = 'dive'; defender.actionDuration = .42; defender.actionTimer = .42;
       defender.vx = clamp((ballGroup.position.x - defender.x) * 3.4, -8.5, 8.5);
       defender.vz = clamp((ballGroup.position.z - defender.z) * 3.4, -8.5, 8.5);
-      if (lungeSuccess) {
+      if (lungeSuccess && bestContact < lungeReach) {
         sendBall(defender === cpuMate ? 'cpuMate' : 'cpu', 'receive');
         state.cpuCooldown = .82;
         setMessage(defender === cpuMate ? 'cpu mate dug the corner' : 'cpu dug the corner');
@@ -2545,20 +2594,6 @@ function update(dt, t) {
     if (just.k) tryLocalCpuTouch('set');
     if (just.l) tryLocalCpuTouch('spike');
   }
-  // Optional player serve toss. A fresh run still uses the forgiving auto
-  // serve until the player chooses to take control with Space. Once tossed,
-  // the normal Z/X/C contact windows decide the serve style and aim.
-  if (state.screen === 'live' && just[' '] && state.roundRally === 0 && !state.userActed && !state.serveTossed) {
-    state.userActed = true; state.engaged = true; state.serveTossed = true; state.grace = 7.0;
-    state.lastTouch = 'you'; state.touchCooldown = 0;
-    ballGroup.position.set(player.x, 2.72, player.z + .28);
-    ballState.vx = 0; ballState.vy = 5.0; ballState.vz = 1.8;
-    player.action = 'set'; player.actionDuration = .34; player.actionTimer = .34;
-    showCallout('SERVE TOSS', 'choose your contact · read the arc', '#8efaff');
-    setMessage('serve toss · Z receive · X float · C finish');
-    burst(ballGroup.position, 0x8efaff, 12); aeroTone(520, .1, .026, 'triangle');
-    delete inputBuffer.space; delete just[' '];
-  }
   if (inputBuffer.space !== undefined) { inputBuffer.space -= dt; player.jumpBuffer = Math.max(0, inputBuffer.space); if (inputBuffer.space <= 0) { player.jumpBuffer = 0; delete inputBuffer.space; } }
   updateBallTrail();
   aeroBubbles.forEach((b, i) => { b.position.y += b.userData.speed * dt; b.position.x += Math.sin(t * .45 + b.userData.phase) * .0015; if (b.position.y > 10.8) b.position.y = 1.0 + (i % 7) * 1.1; b.material.opacity = .16 + .08 * Math.sin(t * 1.2 + b.userData.phase); });
@@ -2635,6 +2670,23 @@ function update(dt, t) {
   const subStep = 1 / 90;
   physics.timestep = subStep;
   while (physicsAccumulator >= subStep) {
+    // Floor friction makes a dive read as a short athletic slide instead of a
+    // six-metre ice skid. Damping is applied to the live rigid bodies before
+    // each Rapier step, so the motion remains physical and frame-rate stable.
+    for (const avatar of [player, mate, cpu, cpuMate]) {
+      const rr = avatar.ragdoll;
+      if (!rr?.active) continue;
+      const torso = rr.bodies.torso.translation();
+      const grounded = torso.y < .72;
+      for (const body of Object.values(rr.bodies)) {
+        body.setLinearDamping?.(grounded ? 1.35 : .42);
+        body.setAngularDamping?.(grounded ? 2.8 : 1.8);
+        if (grounded) {
+          const vel = body.linvel();
+          body.setLinvel({ x: vel.x * .965, y: vel.y, z: vel.z * .965 }, true);
+        }
+      }
+    }
     physics.step();
     physicsAccumulator -= subStep;
   }
@@ -2649,7 +2701,9 @@ function update(dt, t) {
       const speed = Math.hypot(torsoVel.x, torsoVel.y, torsoVel.z);
       // Let a settled dive stand up early, but keep a fast tumble in the air
       // long enough to read as a real physical fall.
-      if (r.timer <= 0 || (r.elapsed > .45 && speed < 1.2)) {
+      const torsoY = r.bodies.torso.translation().y;
+      const settledOnFloor = torsoY < .78;
+      if (r.timer <= 0 || (r.elapsed > .45 && speed < 1.2 && (r.recoverToAir || settledOnFloor))) {
         endRagdollToRecover(a);
       }
     } else if (r.mode === 'recover') {
