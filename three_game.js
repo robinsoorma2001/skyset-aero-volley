@@ -651,7 +651,7 @@ function applyMap(mapId = 'atrium') {
     const auroraMat = glow(0x71fff0);
     for (let band=0; band<3; band++) {
       const pts=[]; for(let i=0;i<=18;i++){const x=-16+i*1.8; pts.push(new THREE.Vector3(x,6.1+band*.62+Math.sin(i*.65+band)*.34,14.0));}
-      const curve=new THREE.CatmullRomCurve3(pts); const ribbon=new THREE.Line(curve, new THREE.LineBasicMaterial({color:band===1?0xb29bff:0x71fff0,transparent:true,opacity:.32,depthWrite:false})); mapSetGroup.add(ribbon);
+      const curve=new THREE.CatmullRomCurve3(pts); const ribbon=new THREE.Mesh(new THREE.TubeGeometry(curve, 72, .07, 6), new THREE.MeshBasicMaterial({color:band===1?0xb29bff:0x71fff0,transparent:true,opacity:.42,depthWrite:false})); mapSetGroup.add(ribbon);
     }
   } else if (state.map === 'arcade') {
     const towerMat = glow(0xffffff);
@@ -1472,10 +1472,6 @@ function tryTouch(type) {
   );
   const dist = ballGroup.position.distanceTo(hand);
   if (dist > (shotType === 'spike' ? 2.45 : 2.85)) {
-    const missLock = player.y > .05 ? 1.1 : .35;
-    player.swingLock = Math.max(player.swingLock || 0, missLock);
-    player.airSwing = player.y > .05;
-    player.missedSpike = shotType === 'spike';
     setMessage(shotType === 'spike' ? 'jump closer to spike' : 'move under the ball');
     return;
   }
