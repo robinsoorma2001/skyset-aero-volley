@@ -30,8 +30,9 @@ function getLookBasis(yaw = look.yaw, pitch = 0) {
   const sy = Math.sin(yaw), cy = Math.cos(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
   return {
     flatForward: { x: sy, z: cy },
-    // Three.js camera screen-right is forward × up. At yaw 0 that is -X.
-    right: { x: -cy, z: sy },
+    // Camera screen-right is up × forward. At yaw 0, +X is the player's
+    // visual right, so D/right and aim offsets stay intuitive.
+    right: { x: cy, z: -sy },
     forward3D: { x: sy * cp, y: sp, z: cy * cp }
   };
 }
