@@ -461,6 +461,10 @@ for (const y of [1, 2, 3]) line(v(-13.25, y, 0), v(13.25, y, 0), new THREE.LineB
 
 const particles = [];
 function burst(pos, color, count = 12) { for (let i = 0; i < count; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(.04 + Math.random() * .05, 7, 6), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 1 })); m.position.copy(pos); m.userData.life = .55 + Math.random() * .45; m.userData.v = v((Math.random() - .5) * 5, Math.random() * 4 + 1, (Math.random() - .5) * 4); scene.add(m); particles.push(m); } }
+function impactRing(pos, color = 0x9cffff) {
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(.28, .026, 8, 32), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .9 }));
+  ring.position.copy(pos); ring.rotation.x = Math.PI / 2; ring.userData.life = .30; ring.userData.v = v(0, 0, 0); ring.userData.ring = true; scene.add(ring); particles.push(ring);
+}
 
 function createAeroShellMaterial() {
   return new THREE.MeshPhysicalMaterial({
@@ -960,11 +964,10 @@ window.__aeroDebug = () => {
 
 function resetRound() {
   state.roundTime = 0; state.roundRally = 0; state.grace = 4.0; state.cpuCooldown = .8; state.touchCooldown = .4; state.lastTouch = 'cpu';
-  state.hitstop = 0; ballState.bounces = 0; ballState.netLock = 0; ballState.curveX = 0; ballState.topspin = 0;
+  state.hitstop = 0; state.slowMo = 0; frame.classList.remove('slowmo'); ballState.bounces = 0; ballState.netLock = 0; ballState.curveX = 0; ballState.topspin = 0;
   ballGroup.position.set(clamp(player.x * .2, -2.5, 2.5), 3.25, -1.15);
   ballState.vx = (Math.random() - .5) * .9; ballState.vy = -1.6; ballState.vz = -3.45;
   setMessage('serve incoming · move under it');
-  showCallout('READY', 'serve incoming', '#ffffff');
 }
 
 function resetGame() {
@@ -986,7 +989,7 @@ function finishPoint(winner, reason) {
   if (state.screen !== 'live') return;
   if (winner === 'you') { state.scoreYou++; showCallout('POINT', 'gold side keeps the rally', '#fff36e'); setMessage(reason || 'clean finish'); }
   else { state.scoreCpu++; showCallout('POINT', 'rose side takes the floor', '#ff93cb'); setMessage(reason || 'ball down'); }
-  state.screen = 'point'; state.pointTimer = 1.35; state.screenShake = .46;
+  state.screen = 'point'; state.pointTimer = 1.35; state.screenShake = .46; triggerSlowMo(.45, .30);
   burst(ballGroup.position, winner === 'you' ? 0xffe238 : 0xff64b5, 46);
   burst(v(ballGroup.position.x, ballGroup.position.y + .25, ballGroup.position.z), winner === 'you' ? 0x8efaff : 0xff82c5, 28);
   showCallout(winner === 'you' ? 'POINT!' : 'RALLY LOST', winner === 'you' ? 'AERO FINISH · CLEAN LINE' : 'RESET · READ THE NEXT ARC', winner === 'you' ? '#fff36e' : '#ff9bd3'); flashFrame(320);
@@ -1036,8 +1039,9 @@ function sendBall(from, type = 'receive', opts = {}) {
   const label = type === 'setterDump' ? 'DUMP' : type === 'spike' ? 'SPIKE' : type === 'set' ? 'SET' : 'RECEIVE';
   const sub = type === 'setterDump' ? 'soft hands · hard read' : type === 'spike' ? (opts.charged ? 'trick charge · break the block' : 'drive along your aim') : type === 'set' ? 'set it high' : 'every touch is a skill';
   setMessage(type === 'spike' ? 'spike line · aimed on look ray' : type === 'setterDump' ? 'setter dump · over the tape' : type === 'set' ? 'high set · aimed on look ray' : 'perfect receive · aimed on look ray');
-  showCallout(label, sub, type === 'spike' ? '#ff98c8' : type === 'setterDump' ? '#8efaff' : type === 'set' ? '#fff36e' : '#bfffff');
+  if (type === 'setterDump' || opts.charged) showCallout(label, sub, type === 'setterDump' ? '#8efaff' : '#ff98c8');
   burst(ballGroup.position, type === 'spike' ? 0xffef52 : 0x9cffff, type === 'spike' ? 18 : 9);
+  if (opts.charged || opts.parry || type === 'setterDump') impactRing(ballGroup.position, opts.charged ? 0xffef52 : 0x8efaff);
   state.maxRally = Math.max(state.maxRally, state.roundRally);
   recordReplayEvent('touch', { from, type, rally: state.roundRally, x: ballGroup.position.x, y: ballGroup.position.y, z: ballGroup.position.z });
   aeroTone(type === 'spike' ? 620 : type === 'set' ? 480 : 340, type === 'spike' ? .13 : .07, type === 'spike' ? .042 : .022, type === 'spike' ? 'sawtooth' : 'sine');
@@ -1168,6 +1172,7 @@ function launchMate() {
   mate.launchCooldown = 2.8;
   mate.action = 'launch';
   mate.actionTimer = 1.0;
+  triggerSlowMo(.30, .35);
   showCallout('TWIN BOOST', 'launch your teammate sky-high', '#ffffff');
   setMessage('teammate launch · aim for the spike');
   burst(v(mate.x, .4, mate.z), 0xfff078, 24); state.screenShake = .18; flashFrame(200);
@@ -1749,22 +1754,23 @@ function updateCamera(dt) {
   cameraPivotY = damp(cameraPivotY, targetPivotY, 14, dt);
   const pivot = v(player.x, cameraPivotY, player.z).add(v(basis.right.x * .40, 0, basis.right.z * .40));
   const back = v(-basis.forward3D.x, -basis.forward3D.y, -basis.forward3D.z);
-  const targetDistance = clipCameraDistance(pivot, back, 4.2);
+  const cinematicPull = state.hitstop > 0 ? .58 : state.slowMo > 0 ? .34 : 0;
+  const targetDistance = clipCameraDistance(pivot, back, 4.2 - cinematicPull);
   cameraDistance = targetDistance < cameraDistance ? targetDistance : damp(cameraDistance, targetDistance, 10, dt);
   camera.position.copy(pivot).addScaledVector(back, cameraDistance);
-  if (state.screenShake > 0) { const s = state.screenShake; camera.position.x += (Math.random() - .5) * s; camera.position.y += (Math.random() - .5) * s * .55; camera.position.z += (Math.random() - .5) * s; }
   camera.lookAt(pivot.clone().addScaledVector(v(basis.forward3D.x, basis.forward3D.y, basis.forward3D.z), 16));
   camera.updateMatrixWorld();
-  const fov = practice.active ? 59 : 61 + clamp(ballGroup.position.y * .22, 0, 4) + (player.action === 'spike' ? 2.2 : 0);
+  updateAimReticle();
+  if (state.screenShake > 0) { const s = state.screenShake; camera.position.x += (Math.random() - .5) * s; camera.position.y += (Math.random() - .5) * s * .55; camera.position.z += (Math.random() - .5) * s; }
+  const fov = (practice.active ? 59 : 61 + clamp(ballGroup.position.y * .22, 0, 4) + (player.action === 'spike' ? 2.2 : 0)) - (state.hitstop > 0 ? 5 : state.slowMo > 0 ? 2 : 0);
   camera.fov = damp(camera.fov, fov, 8, dt);
   camera.updateProjectionMatrix();
-  updateAimReticle();
 }
 
 let physicsAccumulator = 0;
 function update(dt, t) {
   state.slowMo = Math.max(0, state.slowMo - dt);
-  const simDt = state.slowMo > 0 ? dt * state.slowFactor : dt;
+  const simDt = state.hitstop > 0 ? 0 : (state.slowMo > 0 ? dt * state.slowFactor : dt);
   state.screenShake = Math.max(0, state.screenShake - dt * 1.8);
   state.hitstop = Math.max(0, state.hitstop - dt);
   player.trickChargeTimer = Math.max(0, (player.trickChargeTimer || 0) - simDt);
@@ -1804,7 +1810,12 @@ function update(dt, t) {
   }
 
   if (state.mode === 'cpu' && state.screen === 'live') { state.cpuCooldown = Math.max(0, state.cpuCooldown - simDt); }
-  for (const p of particles) { p.userData.life -= simDt; p.position.addScaledVector(p.userData.v, simDt); p.userData.v.y -= 8 * simDt; p.material.opacity = clamp(p.userData.life, 0, 1); }
+  for (const p of particles) {
+    p.userData.life -= simDt;
+    if (p.userData.ring) { const scale = 1 + (1 - Math.max(0, p.userData.life) / .30) * 5.5; p.scale.setScalar(scale); }
+    else { p.position.addScaledVector(p.userData.v, simDt); p.userData.v.y -= 8 * simDt; }
+    p.material.opacity = clamp(p.userData.life / (p.userData.ring ? .30 : 1), 0, 1);
+  }
   for (let i = particles.length - 1; i >= 0; i--) if (particles[i].userData.life <= 0) { scene.remove(particles[i]); particles.splice(i, 1); }
   if (state.callout > 0) { state.callout -= simDt; if (state.callout <= 0) frame.classList.remove('callout'); }
 
@@ -1841,7 +1852,7 @@ function update(dt, t) {
   poseAvatar(cpuMate, t, simDt);
   ballRing.position.set(ballGroup.position.x, .045, ballGroup.position.z);
   ballRing.scale.setScalar(1 + Math.sin(t * 7) * .06);
-  updateCamera(simDt);
+  updateCamera(dt);
   updateHud();
   Object.keys(just).forEach(k => delete just[k]);
 }
