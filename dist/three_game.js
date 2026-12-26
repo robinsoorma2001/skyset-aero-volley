@@ -854,9 +854,11 @@ const ball = new THREE.Mesh(new THREE.SphereGeometry(.26, 20, 14), mat(0xfff8e7,
 // shell gives every flight a crisp silhouette while the two source-style bands
 // still carry the bright arcade color.
 const ballOutline = new THREE.Mesh(new THREE.SphereGeometry(.276, 20, 14), new THREE.MeshBasicMaterial({ color: 0x08235e, transparent: true, opacity: .88, side: THREE.BackSide, depthWrite: false })); ballGroup.add(ballOutline);
-const bandA = torus(.255, .048, new THREE.MeshBasicMaterial({ color: 0x3e82ff }), ballGroup); bandA.rotation.y = .65;
-const bandB = torus(.255, .041, new THREE.MeshBasicMaterial({ color: 0xffcc1f }), ballGroup); bandB.rotation.x = 1.15;
-const ballGlow = new THREE.Mesh(new THREE.SphereGeometry(.41, 16, 10), glowMat); ballGroup.add(ballGlow);
+// Keep the volleyball crisp. The source clips use a clean glossy sphere with
+// only a restrained pair of color seams, rather than a large ringed halo.
+const bandA = torus(.255, .018, new THREE.MeshBasicMaterial({ color: 0x3e82ff, transparent: true, opacity: .48 }), ballGroup); bandA.rotation.y = .65;
+const bandB = torus(.255, .016, new THREE.MeshBasicMaterial({ color: 0xffcc1f, transparent: true, opacity: .52 }), ballGroup); bandB.rotation.x = 1.15;
+const ballGlow = new THREE.Mesh(new THREE.SphereGeometry(.33, 16, 10), new THREE.MeshBasicMaterial({ color: 0xdfffff, transparent: true, opacity: .12, side: THREE.DoubleSide, depthWrite: false })); ballGroup.add(ballGlow);
 scene.add(ballGroup);
 const ballRing = torus(.46, .024, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .62 })); ballRing.rotation.x = -Math.PI / 2; scene.add(ballRing);
 const trailColors = [0xfff078, 0xff6fba, 0x8c7cff, 0x61e9ff, 0xc4ffff, 0xffffff];
