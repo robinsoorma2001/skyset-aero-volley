@@ -1306,6 +1306,7 @@ function resetRound() {
   state.roundTime = 0; state.roundRally = 0; state.grace = 7.0; state.cpuCooldown = .8; state.touchCooldown = .4; state.lastTouch = 'cpu'; state.playerTouched = false; state.userActed = false; state.engaged = false; state.cpuSaveAttemptRally = -1;
   player.swingLock = 0; player.airSwing = false;
   trailReady = false;
+  state.callout = 0; frame.classList.remove('callout');
   state.hitstop = 0; state.slowMo = 0; state.cpuSetUp = 0; state.setUpSpike = false; state.mateComboReady = 0; state.mateSetSpot = null; frame.classList.remove('slowmo'); ballState.bounces = 0; ballState.netLock = 0; ballState.curveX = 0; ballState.topspin = 0; ballState.wind = activeMap().wind * (Math.random() < .5 ? -1 : 1);
   for (const avatar of [player, mate, cpu, cpuMate]) { avatar.vy = 0; avatar.action = 'idle'; avatar.actionTimer = 0; avatar.wallRun = false; avatar.wallSide = 0; }
   ballGroup.position.set(clamp(player.x * .2, -2.5, 2.5), 3.25, -1.15);
@@ -1426,7 +1427,9 @@ function tryTouch(type) {
   const incomingSpeed = Math.hypot(ballState.vx, ballState.vy, ballState.vz);
   const ballToPlayer = Math.hypot(ballGroup.position.x - player.x, ballGroup.position.z - player.z);
   const nearNet = Math.abs(player.z) < 1.55 && Math.abs(ballGroup.position.z) < 1.25;
+  const lowGroundedSpike = type === 'spike' && player.y < .65;
   const netBlock = (type === 'receive' || type === 'set') && player.y > .48 && nearNet && ballState.vz < -.2 && ballGroup.position.y > 2.35 && ballToPlayer < 2.85;
+  if (lowGroundedSpike && !netBlock) { setMessage('jump to spike · get under the ball'); return; }
   const idealContactY = player.y + 1.62;
   const contactTimingError = Math.abs(ballGroup.position.y - idealContactY);
   const perfectParry = type === 'receive' && ballState.vz < -1.2 && incomingSpeed > 9.5 && ballToPlayer < 1.25 && contactTimingError < .30 && ballGroup.position.y > 1.1 && ballGroup.position.y < 3.2;
@@ -1450,7 +1453,6 @@ function tryTouch(type) {
     player.z + basis.flatForward.z * .35
   );
   const dist = ballGroup.position.distanceTo(hand);
-  const lowGroundedSpike = shotType === 'spike' && player.y < .65;
   if (dist > (shotType === 'spike' ? 2.45 : 2.85)) {
     setMessage(shotType === 'spike' ? 'jump closer to spike' : 'move under the ball');
     return;
@@ -2421,7 +2423,7 @@ function update(dt, t) {
   if (player.trickChargeTimer <= 0) player.trickCharge = 0;
   for (const [key, action] of [['z', 'receive'], ['x', 'set'], ['c', 'spike']]) {
     if (!(key in inputBuffer)) continue;
-    if (player.swingLock > 0) { delete inputBuffer[key]; continue; }
+    if (player.swingLock > 0) { if (state.message !== 'recovering · wait for the next touch') setMessage('recovering · wait for the next touch'); delete inputBuffer[key]; continue; }
     // A spike is swung in the air: C pressed on the ground, or together with
     // Space, only explains itself.
     if (key === 'c' && player.y < .35) { tryTouch(action); delete inputBuffer[key]; continue; }
