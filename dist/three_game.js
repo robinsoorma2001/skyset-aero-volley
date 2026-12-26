@@ -1346,6 +1346,7 @@ window.__aeroDebug = () => {
     },
     ball: { x: ballGroup.position.x, y: ballGroup.position.y, z: ballGroup.position.z, vx: ballState.vx, vy: ballState.vy, vz: ballState.vz, curveX: ballState.curveX, topspin: ballState.topspin, wind: ballState.wind },
     hitstop: state.hitstop,
+    cpuPlay: { touches: cpuPlay.touches, next: cpuPlay.next === cpu ? 'cpu' : cpuPlay.next === cpuMate ? 'cpuMate' : null, gap: cpuPlay.gap },
     styleMeter: state.styleMeter,
     aim: {
       x: aimState.target.x, y: aimState.target.y, z: aimState.target.z,
@@ -1482,9 +1483,9 @@ function sendBall(from, type = 'receive', opts = {}) {
   ballState.curveX = from === 'you' ? (opts.curve ?? ((type === 'spike' || type === 'setterDump') ? clamp(aimState.dir.x * 3.2, -3.8, 3.8) : 0)) : 0;
   ballState.topspin = from === 'you' ? (opts.topspin ?? (type === 'spike' ? 2.7 : type === 'setterDump' ? 1.6 : 0)) : 0;
   ballState.bounces = 0; ballState.netLock = .22; state.lastTouch = from; state.rally++; state.roundRally++;
-  // A CPU mate set is a real two-touch sequence. Give the primary hitter a
-  // short reaction window instead of applying the normal defender lockout.
-  state.cpuCooldown = (from === 'cpuMate' || (from === 'cpu' && type === 'set')) ? .38 : .45;
+  // Any planned partner touch gets a short reaction window. A ball sent over
+  // the net keeps the normal defender lockout.
+  state.cpuCooldown = cpuPlay.next ? .38 : .45;
   state.touchCooldown = .22;
   const label = type === 'setterDump' ? 'DUMP' : type === 'spike' ? 'SPIKE' : type === 'set' ? 'SET' : 'RECEIVE';
   const sub = type === 'setterDump' ? 'soft hands · hard read' : type === 'spike' ? (opts.charged ? 'trick charge · break the block' : 'drive along your aim') : type === 'set' ? 'set it high' : 'every touch is a skill';
