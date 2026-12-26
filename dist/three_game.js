@@ -692,7 +692,7 @@ function updateBallTrail() {
   trailRibbonGeometry.attributes.position.needsUpdate = true;
 }
 
-const state = { screen: 'menu', mode: 'cpu', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', cpuCooldown: .6, cpuSetUp: 0, touchCooldown: 0, lastTouch: 'cpu', bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 2 };
+const state = { screen: 'menu', mode: 'cpu', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', cpuCooldown: .6, cpuSetUp: 0, mateComboReady: 0, touchCooldown: 0, lastTouch: 'cpu', bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 2 };
 const ballState = { vx: 0, vy: 0, vz: 0, curveX: 0, topspin: 0, bounces: 0, netLock: 0 };
 const aimState = {
   target: v(0, .27, 4.5),
@@ -1051,6 +1051,7 @@ function sendBall(from, type = 'receive', opts = {}) {
     ballState.vx = shot.vx;
     ballState.vy = shot.vy;
     ballState.vz = shot.vz;
+    if (type === 'receive' && shot.target.z < -.35) { state.mateComboReady = .95; mate.assistCooldown = 0; }
     if (opts.charged) {
       ballState.vx *= 1.22; ballState.vy *= 1.14; ballState.vz *= 1.22;
       state.trickSpikes++; state.styleMeter = clamp(state.styleMeter + 24, 0, 100);
@@ -1278,7 +1279,8 @@ function updateMate(dt) {
     const landing = estimateBallLanding(ballGroup.position, ballState);
     const mateDistance = Math.hypot(landing.x - mate.x, landing.z - mate.z);
     const playerDistance = Math.hypot(ballGroup.position.x - player.x, ballGroup.position.z - player.z);
-    const assisting = ballIncoming && mate.assistCooldown <= 0 && state.touchCooldown <= 0 && mateDistance < 8.5 && playerDistance > 2.2;
+    const playerCalledSet = state.mateComboReady > 0 && state.lastTouch === 'you' && state.touchCooldown <= 0;
+    const assisting = (ballIncoming || playerCalledSet) && mate.assistCooldown <= 0 && state.touchCooldown <= 0 && mateDistance < 8.5 && playerDistance > 2.2;
     const desiredX = assisting ? clamp(landing.x, -9.2, 9.2) : clamp(player.x + 2.35, -10.5, 10.5);
     const desiredZ = assisting ? clamp(landing.z, -7.4, -1.2) : -5.55;
     const moveRate = assisting ? 7.4 : 3.5;
@@ -1855,6 +1857,7 @@ function update(dt, t) {
   const simDt = state.hitstop > 0 ? 0 : (state.slowMo > 0 ? dt * state.slowFactor : dt);
   state.screenShake = Math.max(0, state.screenShake - dt * 1.8);
   state.hitstop = Math.max(0, state.hitstop - dt);
+  state.mateComboReady = Math.max(0, state.mateComboReady - simDt);
   player.trickChargeTimer = Math.max(0, (player.trickChargeTimer || 0) - simDt);
   frame.classList.toggle('slowmo', state.slowMo > 0);
   if (player.trickChargeTimer <= 0) player.trickCharge = 0;
