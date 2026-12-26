@@ -624,8 +624,9 @@ function createAvatar(color, accent, name) {
   for (const limb of [armL, armR, legL, legR]) { root.add(limb.core, limb.shell); limb.core.castShadow = true; }
   const proxy = key => { const m = new THREE.Object3D(); m.name = `proxy-${key}`; m.visible = false; root.add(m); return m; };
   const receiveArc = new THREE.Mesh(new THREE.TorusGeometry(.34, .025, 7, 24, Math.PI * 1.2), new THREE.MeshBasicMaterial({ color: 0xbfffff, transparent: true, opacity: .72, depthWrite: false })); receiveArc.visible = false; root.add(receiveArc);
+  const styleHalo = new THREE.Mesh(new THREE.TorusGeometry(.32, .018, 7, 24), new THREE.MeshBasicMaterial({ color: 0xffe66b, transparent: true, opacity: .8, depthWrite: false })); styleHalo.rotation.x = Math.PI / 2; styleHalo.position.y = 1.18; styleHalo.visible = false; root.add(styleHalo);
   const parts = {
-    torso, torsoShell, head, headShell, armL, armR, legL, legR, receiveArc,
+    torso, torsoShell, head, headShell, armL, armR, legL, legR, receiveArc, styleHalo,
     pelvis: proxy('pelvis'), neck: proxy('neck'),
     upperL: proxy('upperL'), lowerL: proxy('lowerL'), upperR: proxy('upperR'), lowerR: proxy('lowerR'),
     thighL: proxy('thighL'), shinL: proxy('shinL'), thighR: proxy('thighR'), shinR: proxy('shinR'),
@@ -1798,6 +1799,8 @@ function poseAvatar(a, t, dt = .016) {
   p.footL.position.copy(lL[2]); p.footR.position.copy(lR[2]);
   p.receiveArc.visible = isReceive;
   if (isReceive) { p.receiveArc.position.set(0, 1.02 + crouch, .48); p.receiveArc.rotation.set(clamp((a === player ? look.pitch : 0) * .42, -.26, .24), 0, 0); p.receiveArc.material.opacity = .48 + .18 * Math.sin(t * 12); }
+  p.styleHalo.visible = a === player && (a.trickChargeTimer || 0) > 0;
+  if (p.styleHalo.visible) { p.styleHalo.position.y = 1.18 + Math.sin(t * 10) * .05; p.styleHalo.scale.setScalar(1 + Math.sin(t * 13) * .12); p.styleHalo.material.opacity = .55 + .25 * Math.sin(t * 15); }
 
   root.rotation.z = damp(root.rotation.z, clamp(localRight * .014 + (a.wallRun ? -a.wallSide * .48 : 0), -.58, .58), 12, dt);
   a.ring.position.set(a.x, .035, a.z);
