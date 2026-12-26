@@ -424,6 +424,8 @@ box([36, .08, .09], [0, .03, -14.5], whiteMat); box([36, .08, .09], [0, .03, 14.
 box([20, .045, .075], [0, .04, -7.2], whiteMat); box([20, .045, .075], [0, .04, 7.2], whiteMat); box([.075, .045, 14.4], [-10, .04, 0], whiteMat); box([.075, .045, 14.4], [10, .04, 0], whiteMat); box([20, .045, .05], [0, .04, 0], new THREE.MeshBasicMaterial({ color: 0x99ffff, transparent: true, opacity: .52 }));
 // Blue glass walls and roof framing.
 box([36, 12, .08], [0, 6, 14.5], glassMat); box([36, 12, .08], [0, 6, -14.5], glassMat); box([.08, 12, 29], [-17.5, 6, 0], glassMat); box([.08, 12, 29], [17.5, 6, 0], glassMat);
+// Inner court glass apron keeps the parkour lane visually attached to the playable walls.
+for (const side of [-1, 1]) { box([.045, 9.2, 21.5], [side * 12.65, 4.6, 0], glassMat); }
 for (const x of [-16, -12, -8, -4, 0, 4, 8, 12, 16]) { box([.12, 12, .14], [x, 6, 14.35], frameMat); box([.12, 12, .14], [x, 6, -14.35], frameMat); }
 for (const z of [-12, -8, -4, 0, 4, 8, 12]) { box([.14, 12, .12], [-17.35, 6, z], frameMat); box([.14, 12, .12], [17.35, 6, z], frameMat); }
 box([36, .12, .12], [0, 11.7, 14.35], frameMat); box([36, .12, .12], [0, 11.7, -14.35], frameMat);
@@ -453,10 +455,12 @@ for (const side of [-1, 1]) {
     marker.rotation.y = Math.PI * .5;
   }
 }
+const trickHoops = [];
 for (const [x, y, z, color] of [[-7.8, 3.6, -1.8, 0x8efaff], [7.6, 4.3, 2.4, 0xfff06a], [0, 5.2, 6.1, 0xff82c5]]) {
   const hoop = torus(.58, .045, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .38, depthWrite: false }), trickCourse);
   hoop.position.set(x, y, z);
   hoop.rotation.y = Math.PI * .5;
+  hoop.userData.hit = false; trickHoops.push(hoop);
 }
 // Net, top tape, posts.
 box([.12, 3.4, .12], [-13.25, 1.7, 0], whiteMat); box([.12, 3.4, .12], [13.25, 1.7, 0], whiteMat); box([26.5, .11, .12], [0, NET_TOP_Y, 0], whiteMat); box([26.5, .07, .08], [0, .25, 0], cyanMat);
@@ -469,7 +473,7 @@ function impactRing(pos, color = 0x9cffff) {
   const ring = new THREE.Mesh(new THREE.TorusGeometry(.28, .026, 8, 32), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .9 }));
   ring.position.copy(pos); ring.rotation.x = Math.PI / 2; ring.userData.life = .30; ring.userData.v = v(0, 0, 0); ring.userData.ring = true; scene.add(ring); particles.push(ring);
 }
-function wallRipple(side, y, z) { const r = new THREE.Mesh(new THREE.TorusGeometry(.18, .018, 8, 24), new THREE.MeshBasicMaterial({ color: 0x8efaff, transparent: true, opacity: .9, depthWrite: false })); r.position.set(side * 12.35, y, z); r.rotation.y = Math.PI / 2; r.userData.life = .34; r.userData.v = v(0, 0, 0); r.userData.ring = true; r.userData.wall = true; scene.add(r); particles.push(r); }
+function wallRipple(side, y, z) { const r = new THREE.Mesh(new THREE.TorusGeometry(.18, .018, 8, 24), new THREE.MeshBasicMaterial({ color: 0x8efaff, transparent: true, opacity: .9, depthWrite: false })); r.position.set(side * 12.65, y, z); r.rotation.y = Math.PI / 2; r.userData.life = .34; r.userData.v = v(0, 0, 0); r.userData.ring = true; r.userData.wall = true; scene.add(r); particles.push(r); }
 
 function createAeroShellMaterial() {
   return new THREE.MeshPhysicalMaterial({
@@ -1858,6 +1862,17 @@ function update(dt, t) {
   if (inputBuffer.space !== undefined) { inputBuffer.space -= dt; player.jumpBuffer = Math.max(0, inputBuffer.space); if (inputBuffer.space <= 0) delete inputBuffer.space; }
   updateBallTrail();
   aeroBubbles.forEach((b, i) => { b.position.y += b.userData.speed * dt; b.position.x += Math.sin(t * .45 + b.userData.phase) * .0015; if (b.position.y > 10.8) b.position.y = 1.0 + (i % 7) * 1.1; b.material.opacity = .16 + .08 * Math.sin(t * 1.2 + b.userData.phase); });
+  trickHoops.forEach((hoop, i) => {
+    hoop.rotation.z += dt * (0.6 + i * .18);
+    const d = Math.hypot(player.x - hoop.position.x, player.y + 1.0 - hoop.position.y, player.z - hoop.position.z);
+    if (d < .92 && player.action === 'trick' && !hoop.userData.hit) {
+      hoop.userData.hit = true; state.styleMeter = clamp(state.styleMeter + 12, 0, 100);
+      showCallout('HOOP HIT', 'style charge', '#fff36a'); impactRing(hoop.position, 0xfff06a);
+      recordReplayEvent('hoop', { index: i, x: hoop.position.x, y: hoop.position.y, z: hoop.position.z }); aeroTone(760 + i * 90, .12, .03, 'triangle');
+    }
+    if (d > 1.5) hoop.userData.hit = false;
+    hoop.material.opacity = hoop.userData.hit ? .95 : .28 + Math.sin(t * 3 + i) * .10;
+  });
   aimRing.material.color.set(player.trickChargeTimer > 0 ? 0xffe66b : 0x8efaff);
   if (player.trickChargeTimer > 0) { player.ring.material.color.set(0xffe66b); player.ring.material.opacity = .95; } else player.ring.material.color.set(player.accent);
   if (state.screen === 'live' || state.screen === 'practice') {
