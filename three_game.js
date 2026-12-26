@@ -8,7 +8,7 @@ const frame = document.getElementById('game-frame');
 const ui = {
   player: document.getElementById('player-score'), enemy: document.getElementById('enemy-score'), rally: document.getElementById('rally'), message: document.getElementById('message'),
   energy: document.getElementById('energy-bar'), energyLabel: document.getElementById('energy-label'), styleBar: document.getElementById('style-bar'), styleLabel: document.getElementById('style-label'), start: document.getElementById('start-overlay'), end: document.getElementById('end-overlay'), endTitle: document.getElementById('end-title'), endCopy: document.getElementById('end-copy'),
-  callout: document.getElementById('action-callout'), word: document.getElementById('action-word'), sub: document.getElementById('action-sub'),
+  callout: document.getElementById('action-callout'), word: document.getElementById('action-word'), sub: document.getElementById('action-sub'), mapDetail: document.getElementById('map-detail'),
   practicePanel: document.getElementById('practice-panel'), practiceCrosshair: document.getElementById('practice-crosshair'), practiceSpeed: document.getElementById('practice-speed'), practiceAccel: document.getElementById('practice-accel'), practiceBrake: document.getElementById('practice-brake'), practiceReadout: document.getElementById('practice-readout')
 };
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
@@ -492,6 +492,50 @@ for (const [x, y, z, color] of [[-7.8, 3.6, -1.8, 0x8efaff], [7.6, 4.3, 2.4, 0xf
   hoop.userData.hit = false; trickHoops.push(hoop);
 }
 trickHoops.forEach(hoop => { hoop.visible = false; });
+
+// Map variants keep the same readable AEROSET court footprint while changing
+// the colour grade, set dressing and one restrained flight rule.
+const mapSetGroup = new THREE.Group(); scene.add(mapSetGroup);
+function applyMap(mapId = 'atrium') {
+  const cfg = MAPS[mapId] || MAPS.atrium;
+  state.map = mapId in MAPS ? mapId : 'atrium';
+  floorMat.color.setHex(cfg.floor); frameMat.color.setHex(cfg.frame); glassMat.color.setHex(cfg.glass);
+  scene.background.setHex(cfg.bg); scene.fog.color.setHex(cfg.bg);
+  sky.material.color.setHex(cfg.bg); hill.material.color.setHex(state.map === 'pool' ? 0x3bd8a1 : state.map === 'arcade' ? 0x7f54c8 : 0x4cc56b);
+  cyanLight.color.setHex(state.map === 'arcade' ? 0x7f8cff : 0x26dbff);
+  pinkLight.color.setHex(state.map === 'pool' ? 0x55fff0 : 0xff4fa7);
+  goldLight.color.setHex(state.map === 'skyrail' ? 0xfff06a : 0xffbb31);
+  mapSetGroup.clear();
+  const glow = color => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .72, depthWrite: false });
+  if (state.map === 'pool') {
+    for (let z = -6; z <= 6; z += 2) {
+      const ripple = new THREE.Mesh(new THREE.TorusGeometry(1.15, .018, 8, 48), glow(0x75ffff));
+      ripple.rotation.x = -Math.PI / 2; ripple.position.set(0, .055, z); mapSetGroup.add(ripple);
+    }
+    for (const x of [-8.4, 8.4]) box([.08, 2.8, .08], [x, 1.4, 0], glow(0x8efaff), mapSetGroup);
+  } else if (state.map === 'skyrail') {
+    for (const x of [-10.8, 10.8]) {
+      for (const y of [2.4, 5.0, 7.6]) {
+        const rail = box([.08, .06, 5.6], [x, y, 0], glow(0xfff06a), mapSetGroup);
+        rail.rotation.y = Math.PI * .5;
+      }
+    }
+    for (const [x, z] of [[-7.5, -4.0], [7.5, -1.0], [-7.5, 4.5], [7.5, 6.5]]) {
+      const pylon = box([.18, 6.8, .18], [x, 3.4, z], glow(0x8efaff), mapSetGroup);
+      pylon.rotation.z = x < 0 ? -.08 : .08;
+    }
+  } else if (state.map === 'arcade') {
+    for (const z of [-8.5, -4.5, 0, 4.5, 8.5]) {
+      box([20, .025, .045], [0, .065, z], glow(z % 9 === 0 ? 0xff70c2 : 0x8efaff), mapSetGroup);
+    }
+    for (const x of [-9.5, -4.75, 0, 4.75, 9.5]) {
+      const arch = box([.06, 5.4, .06], [x, 2.7, 13.9], glow(0xff70c2), mapSetGroup);
+      arch.rotation.z = Math.PI * .03;
+    }
+  }
+  if (ui.mapDetail) ui.mapDetail.textContent = `${cfg.title} · ${cfg.detail}`;
+  document.querySelectorAll('.map-choice').forEach(button => button.classList.toggle('active', button.dataset.map === state.map));
+}
 // Net, top tape, posts.
 box([.12, 3.4, .12], [-13.25, 1.7, 0], whiteMat); box([.12, 3.4, .12], [13.25, 1.7, 0], whiteMat); box([26.5, .11, .12], [0, NET_TOP_Y, 0], whiteMat); box([26.5, .07, .08], [0, .25, 0], cyanMat);
 for (let x = -13; x <= 13; x += 1) line(v(x, .3, 0), v(x, 3.35, 0), new THREE.LineBasicMaterial({ color: 0xd9ffff, transparent: true, opacity: .43 }));
@@ -736,7 +780,15 @@ function updateBallTrail() {
   trailRibbonGeometry.attributes.position.needsUpdate = true;
 }
 
-const state = { screen: 'menu', mode: 'cpu', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', cpuCooldown: .6, cpuSetUp: 0, mateComboReady: 0, touchCooldown: 0, lastTouch: 'cpu', bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 1 };
+const state = { screen: 'menu', mode: 'cpu', map: 'atrium', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', cpuCooldown: .6, cpuSetUp: 0, mateComboReady: 0, touchCooldown: 0, lastTouch: 'cpu', bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 1 };
+const MAPS = {
+  atrium: { title: 'SUN DECK', detail: 'open sky · balanced flight', gravity: 17.5, wind: 0, floor: 0x075ac4, frame: 0x052e87, glass: 0x28c6f1, bg: 0x0879ce, accent: 0xffe238 },
+  pool: { title: 'TIDEGLASS', detail: 'pool light · slow loft · ripple lanes', gravity: 15.8, wind: .16, floor: 0x056fba, frame: 0x06438d, glass: 0x3be7f0, bg: 0x13b7d3, accent: 0x8efaff },
+  skyrail: { title: 'SKYRAIL', detail: 'high roof · wall-kick routes · crosswind', gravity: 14.8, wind: .42, floor: 0x1555c7, frame: 0x24359a, glass: 0x55c9ff, bg: 0x394fd1, accent: 0xfff06a },
+  arcade: { title: 'ARCADE 2004', detail: 'cobalt neon · tight angles · style bonus', gravity: 18.4, wind: -.18, floor: 0x1642a8, frame: 0x171d72, glass: 0x3e9ce5, bg: 0x151f82, accent: 0xff70c2 }
+};
+const activeMap = () => MAPS[state.map] || MAPS.atrium;
+const mapGravity = () => activeMap().gravity;
 const ballState = { vx: 0, vy: 0, vz: 0, curveX: 0, topspin: 0, bounces: 0, netLock: 0 };
 const aimState = {
   target: v(0, .27, 4.5),
@@ -800,13 +852,13 @@ function solveBallisticVelocity(fromPos, targetPos, baseTime, minNetClearY = 0) 
     const linearYAtNet = lerp(fromPos.y, targetPos.y, f);
     const neededLift = minNetClearY - linearYAtNet;
     if (neededLift > 0) {
-      const tMin = Math.sqrt(neededLift / (.5 * BALL_GRAVITY * f * (1 - f)));
+      const tMin = Math.sqrt(neededLift / (.5 * mapGravity() * f * (1 - f)));
       if (tMin > T) T = Math.min(tMin, 1.85);
     }
   }
   return {
     vx: (targetPos.x - fromPos.x) / T,
-    vy: (targetPos.y - fromPos.y + .5 * BALL_GRAVITY * T * T) / T,
+    vy: (targetPos.y - fromPos.y + .5 * mapGravity() * T * T) / T,
     vz: (targetPos.z - fromPos.z) / T,
     flightTime: T
   };
@@ -1030,6 +1082,7 @@ window.__aeroDebug = () => {
   const h = player.ragdoll?.bodies.head.translation();
   return {
     screen: state.screen,
+    map: state.map,
     player: {
       x: player.x, y: player.y, z: player.z, vx: player.vx, vz: player.vz, facing: player.facing,
       ragdoll: !!player.ragdoll?.active,
@@ -1482,7 +1535,7 @@ function updateAvatar(a, dt, input = false) {
         a.jumpBuffer = 0;
         delete inputBuffer.space;
       } else if (a.y <= .02 || (a.coyoteTimer || 0) > 0) {
-        a.vy = 12.2; a.action = 'jump'; a.actionDuration = .45; a.actionTimer = .45;
+        a.vy = 12.2 * (state.map === 'skyrail' ? 1.08 : 1); a.action = 'jump'; a.actionDuration = .45; a.actionTimer = .45;
         a.spring.headVelY -= 2.4;
         a.coyoteTimer = 0; a.jumpBuffer = 0;
         delete inputBuffer.space;
@@ -1531,7 +1584,7 @@ function updateAvatar(a, dt, input = false) {
 }
 
 function estimateBallLanding(position, velocity, floorY = .27) {
-  const g = BALL_GRAVITY;
+  const g = mapGravity();
   const discriminant = Math.max(0, velocity.vy * velocity.vy + 2 * g * (position.y - floorY));
   const flight = Math.max(0, (velocity.vy + Math.sqrt(discriminant)) / g);
   return {
@@ -1604,10 +1657,11 @@ function updateBall(dt) {
   // Curvature is a gentle lateral acceleration, while topspin bleeds vertical
   // velocity into a readable dive. Both decay so every touch remains finite.
   ballState.vx += ballState.curveX * dt;
+  ballState.vx += activeMap().wind * Math.sin(state.roundTime * 1.35) * dt;
   ballState.vy -= ballState.topspin * dt;
   ballState.curveX = approach(ballState.curveX, 0, dt * 2.25);
   ballState.topspin = approach(ballState.topspin, 0, dt * 2.0);
-  ballState.vy -= BALL_GRAVITY * dt;
+  ballState.vy -= mapGravity() * dt;
   ballGroup.position.x += ballState.vx * dt;
   ballGroup.position.y += ballState.vy * dt;
   ballGroup.position.z += ballState.vz * dt;
@@ -2131,12 +2185,14 @@ document.addEventListener('pointerlockchange', () => { look.locked = document.po
 window.addEventListener('pointerup', e => { if (e.button === 0 && !look.locked) { look.dragging = false; try { canvas.releasePointerCapture?.(e.pointerId); } catch {} } });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 document.querySelectorAll('.mode').forEach(b => b.addEventListener('click', () => { state.mode = b.dataset.mode; document.querySelectorAll('.mode').forEach(x => x.classList.toggle('active', x === b)); }));
+document.querySelectorAll('.map-choice').forEach(b => b.addEventListener('click', () => { applyMap(b.dataset.map); }));
 document.getElementById('start-btn').addEventListener('click', resetGame);
 document.getElementById('again-btn').addEventListener('click', resetGame);
 document.getElementById('practice-btn')?.addEventListener('click', () => setPracticeMode(true));
 document.getElementById('practice-exit')?.addEventListener('click', e => { e.currentTarget.blur(); setPracticeMode(false); });
 document.querySelectorAll('[data-practice-adjust]').forEach(button => button.addEventListener('click', () => { button.blur(); adjustPractice(button.dataset.practiceAdjust, Number(button.dataset.delta)); }));
 
+applyMap(state.map);
 resetRound();
 poseAvatar(player, 0); poseAvatar(mate, 0); poseAvatar(cpu, 0); poseAvatar(cpuMate, 0);
 updateCamera(.016);
