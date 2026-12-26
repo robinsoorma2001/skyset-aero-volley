@@ -219,10 +219,9 @@ function updateCamera(dt) {
   const forwardY = sp;
   const forwardZ = Math.cos(look.yaw) * cp;
   const rightX = Math.cos(look.yaw), rightZ = -Math.sin(look.yaw);
-  const focus = v(player.x + forwardX * 4.2 + rightX * .14, 2.02 + forwardY * 2.2 + clamp(ballGroup.position.y * .06, 0, .32), player.z + forwardZ * 4.2 + rightZ * .14);
   const desired = v(player.x + rightX * .65 - forwardX * 4.6, 2.38, player.z + rightZ * .65 - forwardZ * 4.6);
   camera.position.copy(desired);
-  camera.lookAt(focus);
+  camera.lookAt(v(desired.x + forwardX * 10, desired.y + forwardY * 10, desired.z + forwardZ * 10));
   const fov = 62 + clamp(ballGroup.position.y * .24, 0, 4) + (player.action === 'spike' ? 2.2 : 0);
   camera.fov = lerp(camera.fov, fov, dt * 4.5);
   camera.updateProjectionMatrix();
