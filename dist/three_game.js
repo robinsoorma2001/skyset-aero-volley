@@ -1298,6 +1298,7 @@ window.__aeroDebug = () => {
 function resetRound() {
   state.roundTime = 0; state.roundRally = 0; state.grace = 7.0; state.cpuCooldown = .8; state.touchCooldown = .4; state.lastTouch = 'cpu'; state.playerTouched = false; state.userActed = false; state.engaged = false; state.cpuSaveAttemptRally = -1;
   player.swingLock = 0; player.airSwing = false;
+  trailReady = false;
   state.hitstop = 0; state.slowMo = 0; state.cpuSetUp = 0; state.setUpSpike = false; state.mateComboReady = 0; state.mateSetSpot = null; frame.classList.remove('slowmo'); ballState.bounces = 0; ballState.netLock = 0; ballState.curveX = 0; ballState.topspin = 0; ballState.wind = activeMap().wind * (Math.random() < .5 ? -1 : 1);
   for (const avatar of [player, mate, cpu, cpuMate]) { avatar.vy = 0; avatar.action = 'idle'; avatar.actionTimer = 0; avatar.wallRun = false; avatar.wallSide = 0; }
   ballGroup.position.set(clamp(player.x * .2, -2.5, 2.5), 3.25, -1.15);
@@ -1860,7 +1861,7 @@ function updateCpu(dt) {
     cpu.vz = approach(cpu.vz, desiredVz, (15 + tier.anticipation * 12) * dt);
     const bodyDistance = Math.hypot(ballGroup.position.x - cpu.x, ballGroup.position.z - cpu.z);
     // On a set, wait for the ball to fall into hitting range before jumping.
-    const readyToJump = state.cpuSetUp > 0 ? ballState.vy < 0 && ballGroup.position.y < 5.1 : true;
+    const readyToJump = state.cpuSetUp > 0 ? ballState.vy < 0 && ballGroup.position.y < 3.9 : true;
     if (incoming && readyToJump && ballGroup.position.y > 2.7 && bodyDistance < tier.reach + .2 && cpu.y < .03) cpu.vy = tier.jump;
   }
 }
@@ -1962,7 +1963,7 @@ function updateBall(dt) {
     const tier = cpuTier();
     // One arm length plus the ball: the hand has to be at the ball.
     const verticalGap = Math.abs(ballGroup.position.y - contactY);
-    const reach = ballState.vy < 0 && verticalGap < 1.15 ? 1.05 : 0;
+    const reach = ballState.vy < 0 && verticalGap < 1.15 ? 1.32 : 0;
     const saveChance = clamp(tier.save + clamp(1 - contact / Math.max(reach, .01), 0, 1) * .22, .35, .96);
     if (contact < reach && Math.random() < saveChance) {
       cpu.action = 'spike'; cpu.actionDuration = .46; cpu.actionTimer = .46;
@@ -2063,7 +2064,7 @@ function updateBall(dt) {
         if (state.engaged) { finishPoint('cpu', 'serve missed · move under it'); return; }
         state.grace = 7.0;
       }
-      ballState.bounces = 0; ballState.netLock = 0;
+      ballState.bounces = 0; ballState.netLock = 0; trailReady = false;
       ballGroup.position.set(clamp(player.x * .2, -2.5, 2.5), 3.25, -1.15);
       ballState.vx = (Math.random() - .5) * .9; ballState.vy = 4.2; ballState.vz = -2.8;
       state.roundRally = 0; state.lastTouch = 'cpu'; state.playerTouched = false; state.mateComboReady = 0; state.mateSetSpot = null;
