@@ -537,6 +537,10 @@ function updateNoodleLimb(limb, p0, p1, p2, r0, r1) {
     const { positions, capRings, bodyRings, rings, segments } = mesh.userData;
     const tangent = v(), normal = v(), binormal = v(), reference = v(0, 1, 0), point = v();
     const R0 = r0 * multiplier, R1 = r1 * multiplier;
+    // Continuous parallel-transport (Bishop) frame prevents 90-degree normal flips / pinches on bent limbs.
+    if (Math.abs(tStart.y) > .85) reference.set(1, 0, 0);
+    else reference.set(0, 1, 0);
+    normal.crossVectors(tStart, reference).normalize();
     for (let i = 0; i <= rings; i++) {
       let radius;
       if (i < capRings) {
@@ -567,9 +571,13 @@ function updateNoodleLimb(limb, p0, p1, p2, r0, r1) {
         else tangent.normalize();
         radius = THREE.MathUtils.lerp(R0, R1, t);
       }
-      if (Math.abs(tangent.y) > .9) reference.set(1, 0, 0);
-      else reference.set(0, 1, 0);
-      normal.crossVectors(tangent, reference).normalize();
+      normal.addScaledVector(tangent, -normal.dot(tangent));
+      if (normal.lengthSq() < 1e-8) {
+        if (Math.abs(tangent.y) > .85) reference.set(1, 0, 0);
+        else reference.set(0, 1, 0);
+        normal.crossVectors(tangent, reference);
+      }
+      normal.normalize();
       binormal.crossVectors(tangent, normal).normalize();
       for (let j = 0; j <= segments; j++) {
         const phi = (j / segments) * Math.PI * 2;
@@ -825,15 +833,24 @@ function updateHud() {
   updatePracticeHud();
 }
 function resetAvatarRagdoll(a) {
-  if (!a.ragdoll) return;
-  a.ragdoll.active = false;
-  a.ragdoll.mode = 'none';
-  a.ragdoll.timer = 0;
-  a.ragdoll.recoverTimer = 0;
-  a.ragdoll.recoverSnap = null;
-  for (const body of Object.values(a.ragdoll.bodies)) {
-    body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true);
+  if (a.ragdoll) {
+    a.ragdoll.active = false;
+    a.ragdoll.mode = 'none';
+    a.ragdoll.timer = 0;
+    a.ragdoll.recoverTimer = 0;
+    a.ragdoll.recoverSnap = null;
+    a.ragdoll.recoverToAir = false;
+    a.ragdoll.recoverAction = null;
+    for (const body of Object.values(a.ragdoll.bodies)) {
+      body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true);
+    }
   }
+  a.action = 'idle';
+  a.actionTimer = 0;
+  a.trickName = '';
+  a.wallRun = false;
+  a.wallSide = 0;
+  a.wallTimer = 0;
 }
 function resetPracticeState() {
   state.screen = 'practice'; state.scoreYou = 0; state.scoreCpu = 0; state.rally = 0;
@@ -1176,6 +1193,19 @@ function updateAvatar(a, dt, input = false) {
         a.spring.twist += a.wallSide * .95;
         showCallout('WALL KICK', 'launch back into the rally', '#fff06a');
         burst(v(a.wallSide * 11.5, a.y, a.z), 0xfff06a, 14);
+        // Release the articulated rig for a split-second so the kick has real limb inertia.
+        // Rapier blends the body back into the airborne wall-kick pose after the tumble.
+        ragdollImpulse(a, {
+          x: -a.wallSide * 5.8,
+          y: 6.4,
+          z: a.vz * .2
+        }, .22, {
+          spinY: a.wallSide * 4.8,
+          spinZ: -a.wallSide * 3.4,
+          recoverToAir: true,
+          recoverAction: 'wallkick'
+        });
+        a.wallSide = 0;
       } else if (a.y <= .02) {
         a.vy = 12.2; a.action = 'jump'; a.actionDuration = .45; a.actionTimer = .45;
         a.spring.headVelY -= 2.4;
