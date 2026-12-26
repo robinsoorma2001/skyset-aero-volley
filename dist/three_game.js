@@ -30,9 +30,9 @@ function getLookBasis(yaw = look.yaw, pitch = 0) {
   const sy = Math.sin(yaw), cy = Math.cos(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
   return {
     flatForward: { x: sy, z: cy },
-    // Camera screen-right is up × forward. At yaw 0, +X is the player's
-    // visual right, so D/right and aim offsets stay intuitive.
-    right: { x: cy, z: -sy },
+    // Camera screen-right is forward x up. The camera looks down +Z, so at
+    // yaw 0 screen-right is -X (verify: camera.matrixWorld column 0).
+    right: { x: -cy, z: sy },
     forward3D: { x: sy * cp, y: sp, z: cy * cp }
   };
 }
@@ -1024,6 +1024,10 @@ function computePlayerShotFromLookRay(type, fromPos, pace = 1) {
     flightTime = clamp(.76 + horizDist * .052, .80, 1.42);
     minNetClearY = 3.78;
   }
+
+  // Never aim a lofted touch at the tape itself: a short dig
+  // goes to the setter, anything else stays clearly on the side it was aimed.
+  if (type !== 'spike' && Math.abs(target.z) < 1.1) target.z = type === 'receive' && state.lastTouch === 'cpu' ? -1.1 : target.z >= 0 ? 1.1 : -1.1;
 
   // A receive aimed into your own half is a setter call by default. The look
   // ray still controls lateral intent and an explicit look over the tape still
@@ -2357,13 +2361,13 @@ window.addEventListener('blur', () => { Object.keys(keys).forEach(k => delete ke
 
 function updateMouseLook(dx, dy) {
   if (Math.abs(dx) > 250 || Math.abs(dy) > 250) return;
-  look.yaw = wrapAngle(look.yaw + clamp(dx, -120, 120) * look.sensitivity);
+  look.yaw = wrapAngle(look.yaw - clamp(dx, -120, 120) * look.sensitivity);
   look.pitch = clamp(look.pitch - clamp(dy, -120, 120) * look.sensitivity * .85, -.55, .95);
   // During the tiny impact freeze, looking across the ball bends its flight
   // and looking down adds topspin. This makes curve shots an intentional aim
   // gesture rather than an arbitrary random modifier.
   if (state.hitstop > 0 && state.screen === 'live' && state.lastTouch === 'you') {
-    ballState.curveX = clamp(ballState.curveX + dx * .11, -7.5, 7.5);
+    ballState.curveX = clamp(ballState.curveX - dx * .11, -7.5, 7.5);
     ballState.topspin = clamp(ballState.topspin - dy * .055, -4.5, 5.5);
   }
 }
@@ -2377,7 +2381,11 @@ document.querySelectorAll('.mode').forEach(b => b.addEventListener('click', () =
 document.querySelectorAll('.map-choice').forEach(b => b.addEventListener('click', () => { applyMap(b.dataset.map); }));
 document.getElementById('start-btn').addEventListener('click', resetGame);
 document.getElementById('again-btn').addEventListener('click', resetGame);
-document.getElementById('end-courts')?.addEventListener('click', () => { state.screen = 'menu'; ui.end.hidden = true; ui.start.hidden = false; frame.classList.remove('in-game'); updateHud(); });
+document.getElementById('end-courts')?.addEventListener('click', () => {
+  state.scoreYou = 0; state.scoreCpu = 0; state.set = 1; state.rally = 0; state.matchGrade = 'B';
+  state.screen = 'menu'; resetRound(); ui.end.hidden = true; ui.start.hidden = false;
+  frame.classList.remove('in-game'); updateHud();
+});
 document.getElementById('practice-btn')?.addEventListener('click', () => setPracticeMode(true));
 document.getElementById('practice-exit')?.addEventListener('click', e => { e.currentTarget.blur(); setPracticeMode(false); });
 document.querySelectorAll('[data-practice-adjust]').forEach(button => button.addEventListener('click', () => { button.blur(); adjustPractice(button.dataset.practiceAdjust, Number(button.dataset.delta)); }));
