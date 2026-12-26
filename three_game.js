@@ -138,8 +138,8 @@ const RIG = {
   armLowerLen: .32,
   legUpperLen: .39,
   legLowerLen: .38,
-  armR0: .070, armR1: .067,
-  legR0: .092, legR1: .086
+  armR0: .062, armR1: .059,
+  legR0: .082, legR1: .078
 };
 
 const ragdollKeys = ['torso', 'pelvis', 'head', 'upperL', 'lowerL', 'upperR', 'lowerR', 'thighL', 'shinL', 'thighR', 'shinR'];
@@ -814,8 +814,8 @@ function createAvatar(color, accent, name) {
   const body = mat(color, { roughness: .13, metalness: .02, clearcoat: 1, clearcoatRoughness: .035, emissive: color, emissiveIntensity: .06 });
   const shell = createAeroShellMaterial();
   const root = new THREE.Group();
-  const torso = new THREE.Mesh(createPearGeometry(), body); torso.scale.set(1.0, 1.0, .86); root.add(torso);
-  const torsoShell = new THREE.Mesh(createPearGeometry(), shell); torsoShell.scale.set(1.06, 1.05, .92); root.add(torsoShell);
+  const torso = new THREE.Mesh(createPearGeometry(), body); torso.scale.set(.88, 1.0, .76); root.add(torso);
+  const torsoShell = new THREE.Mesh(createPearGeometry(), shell); torsoShell.scale.set(.94, 1.05, .82); root.add(torsoShell);
   const head = new THREE.Mesh(new THREE.SphereGeometry(.165, 22, 16), body); root.add(head);
   const headShell = new THREE.Mesh(new THREE.SphereGeometry(.195, 22, 16), shell); root.add(headShell);
   const armL = createNoodleLimb(body, shell, RIG.armR0), armR = createNoodleLimb(body, shell, RIG.armR0);
