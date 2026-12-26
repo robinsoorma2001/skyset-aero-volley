@@ -585,6 +585,11 @@ function applyMap(mapId = 'atrium') {
     }
     for (const x of [-13.35, 13.35]) box([.08, 2.8, .08], [x, 1.4, 0], glow(0x8efaff), mapSetGroup);
   } else if (state.map === 'skyrail') {
+    const hexMat = glow(0x9d8cff);
+    for (const side of [-1, 1]) for (const y of [1.55, 3.35, 5.15]) for (const z of [-7.5, -3.75, 0, 3.75, 7.5]) {
+      const panel = new THREE.Mesh(new THREE.CylinderGeometry(.72, .72, .035, 6), hexMat);
+      panel.position.set(side * 13.02, y, z); panel.rotation.z = Math.PI / 2; mapSetGroup.add(panel);
+    }
     for (const x of [-13.35, 13.35]) {
       for (const y of [2.4, 5.0, 7.6]) {
         const rail = box([.08, .06, 5.6], [x, y, 0], glow(0xfff06a), mapSetGroup);
@@ -597,6 +602,11 @@ function applyMap(mapId = 'atrium') {
       pylon.rotation.z = x < 0 ? -.08 : .08;
     }
   } else if (state.map === 'arcade') {
+    const towerMat = glow(0xffffff);
+    for (const [x, z, s] of [[-14, -8, 1.2], [14, -2, .9], [-14, 5, .8], [14, 8, 1.1]]) {
+      const tower = new THREE.Mesh(new THREE.BoxGeometry(s, s, s), towerMat);
+      tower.position.set(x, 3.6 + s * .5, z); tower.rotation.set(.15, .25, -.12); mapSetGroup.add(tower);
+    }
     for (const z of [-8.5, -4.5, 0, 4.5, 8.5]) {
       box([20, .025, .045], [0, .065, z], glow(z % 9 === 0 ? 0xff70c2 : 0x8efaff), mapSetGroup);
     }
