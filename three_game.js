@@ -2372,7 +2372,14 @@ function updateCamera(dt) {
   // so the look ray and every shot target are unchanged.
   const liftBall = ballGroup.position;
   const ballElevation = Math.atan2(liftBall.y - camera.position.y, Math.max(.01, Math.hypot(liftBall.x - camera.position.x, liftBall.z - camera.position.z)));
-  const wantLift = state.screen === 'live' && !practice.active && liftBall.z < 1 ? clamp(ballElevation - .33 - look.pitch, 0, .6) : 0;
+  // Near the net the same tilt would push the landing ring and feet off the
+  // bottom, so let the ball ride higher in the frame before losing them.
+  const flatAim = basis.flatForward;
+  const floorElevation = (x, z) => Math.atan2(.05 - camera.position.y, Math.max(.5, (x - camera.position.x) * flatAim.x + (z - camera.position.z) * flatAim.z));
+  const landing = estimateBallLanding(liftBall, ballState);
+  const lowest = Math.min(floorElevation(landing.x, landing.z), floorElevation(player.x, player.z)) + camera.fov * Math.PI / 360 - .05;
+  const viewCentre = Math.max(ballElevation - .42, Math.min(ballElevation - .33, lowest));
+  const wantLift = state.screen === 'live' && !practice.active && liftBall.z < 1 ? clamp(viewCentre - look.pitch, 0, .6) : 0;
   cameraLift = damp(cameraLift, wantLift, 10, dt);
   camera.rotateX(cameraLift);
   camera.updateMatrixWorld();
