@@ -631,7 +631,7 @@ function createAvatar(color, accent, name) {
       headVelX: 0, headVelY: 0, headVelZ: 0,
       landDip: 0
     },
-    launchT: 0, launchFrom: v(), launchTarget: v(), launchHit: false, launchCooldown: 0, assistCooldown: 0, assistCount: 0, wallRun: false, wallSide: 0, wallTimer: 0, trickName: ''
+    launchT: 0, launchFrom: v(), launchTarget: v(), launchHit: false, launchCooldown: 0, assistCooldown: 0, assistCount: 0, wallRun: false, wallSide: 0, wallTimer: 0, trickName: '', trickChargeTimer: 0, trickCharge: 0
   };
   root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   scene.add(root);
@@ -665,8 +665,8 @@ function updateBallTrail() {
   ballTrail.forEach((m, i) => { const p = ballHistory[i]; m.position.copy(p); m.material.opacity = .48 - i * .055; m.scale.setScalar(1 - i * .08); });
 }
 
-const state = { screen: 'menu', mode: 'cpu', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, message: 'ready on serve', cpuCooldown: .6, touchCooldown: 0, lastTouch: 'cpu', bounces: 0, servePulse: 0 };
-const ballState = { vx: 0, vy: 0, vz: 0, bounces: 0, netLock: 0 };
+const state = { screen: 'menu', mode: 'cpu', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', cpuCooldown: .6, touchCooldown: 0, lastTouch: 'cpu', bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 2 };
+const ballState = { vx: 0, vy: 0, vz: 0, curveX: 0, topspin: 0, bounces: 0, netLock: 0 };
 const aimState = {
   target: v(0, .27, 4.5),
   dir: v(0, 0, 1),
@@ -779,6 +779,18 @@ function computePlayerShotFromLookRay(type, fromPos) {
     const speed = fromPos.y > 3.1 ? 18.2 : 15.4;
     flightTime = clamp(horizDist / speed, .30, .92);
     minNetClearY = (fromPos.y > 3.25 && pitch < -.18) ? 3.50 : 3.66;
+  } else if (type === 'setterDump') {
+    // A setter dump is a fast, short touch over the tape. It keeps the user's
+    // look ray as the target while forcing a low trajectory that the defender
+    // has to read instead of waiting for a high set.
+    if (floorPoint) target = v(floorPoint.x, .27, floorPoint.z);
+    else {
+      const dist = clamp(4.6 - pitch * 2.0, 3.2, 6.6);
+      target = v(clamp(fromPos.x + fx * dist, -10.6, 10.6), .27, clamp(fromPos.z + fz * dist, -7.6, 7.6));
+    }
+    const horizDist = Math.hypot(target.x - fromPos.x, target.z - fromPos.z);
+    flightTime = clamp(.42 + horizDist * .035, .42, .72);
+    minNetClearY = 3.78;
   } else if (type === 'set') {
     if (floorPoint && Math.hypot(floorPoint.x - fromPos.x, floorPoint.z - fromPos.z) < 11.5) {
       target = v(floorPoint.x, 2.05, floorPoint.z);
@@ -809,7 +821,35 @@ function computePlayerShotFromLookRay(type, fromPos) {
 }
 
 function setMessage(text) { state.message = text; ui.message.textContent = text; }
+let aeroAudioContext = null;
+function aeroTone(freq = 440, duration = .08, gain = .026, type = 'sine') {
+  try {
+    aeroAudioContext ||= new AudioContext();
+    if (aeroAudioContext.state === 'suspended') aeroAudioContext.resume().catch(() => {});
+    const now = aeroAudioContext.currentTime;
+    const oscillator = aeroAudioContext.createOscillator();
+    const envelope = aeroAudioContext.createGain();
+    oscillator.type = type; oscillator.frequency.setValueAtTime(freq, now);
+    envelope.gain.setValueAtTime(.0001, now);
+    envelope.gain.exponentialRampToValueAtTime(gain, now + .008);
+    envelope.gain.exponentialRampToValueAtTime(.0001, now + duration);
+    oscillator.connect(envelope).connect(aeroAudioContext.destination);
+    oscillator.start(now); oscillator.stop(now + duration + .02);
+  } catch (_) { /* AudioContext is optional on locked-down browsers. */ }
+}
+const replayBuffer = { events: [], max: 80 };
+function recordReplayEvent(type, data = {}) {
+  replayBuffer.events.push({ t: performance.now(), type, ...data });
+  if (replayBuffer.events.length > replayBuffer.max) replayBuffer.events.shift();
+}
+function computeMatchGrade() {
+  const score = state.maxRally + state.boosts * 2 + state.trickSpikes * 3 + Math.round(state.styleMeter / 25) - state.wipeouts * 2;
+  return score >= 28 ? 'S' : score >= 19 ? 'A' : score >= 10 ? 'B' : 'C';
+}
+window.__aeroReplay = () => replayBuffer.events.map(event => ({ ...event }));
+window.__aeroSetCpuDifficulty = level => { state.cpuDifficulty = clamp(Number(level) || 2, 1, 3); return state.cpuDifficulty; };
 function flashFrame(duration = 220) { frame.classList.remove('celebrate'); void frame.offsetWidth; frame.classList.add('celebrate'); setTimeout(() => frame.classList.remove('celebrate'), duration); }
+function triggerSlowMo(duration = .28, factor = .28) { state.slowMo = Math.max(state.slowMo, duration); state.slowFactor = factor; }
 function showCallout(word, sub, color = '#fff') { ui.word.textContent = word; ui.sub.textContent = sub; ui.word.style.color = color; state.callout = 1.0; frame.classList.add('callout'); }
 function updatePracticeHud() {
   if (!ui.practicePanel) return;
@@ -823,10 +863,15 @@ function updatePracticeHud() {
   practiceHeading.rotation.y = look.yaw;
 }
 function updateHud() {
+  frame.classList.toggle('in-game', state.screen === 'live' || state.screen === 'practice');
   ui.player.textContent = state.scoreYou;
   ui.enemy.textContent = state.scoreCpu;
   ui.rally.textContent = practice.active ? 'practice / free move' : `rally ${state.rally} · set ${state.set}`;
   ui.message.textContent = state.message;
+  state.matchGrade = computeMatchGrade();
+  if (ui.grade) ui.grade.textContent = `GRADE ${state.matchGrade}`;
+  if (ui.stats) ui.stats.textContent = `BEST ${state.maxRally} · BOOST ${state.boosts}`;
+  if (ui.style) ui.style.textContent = `STYLE ${Math.round(state.styleMeter)}%`;
   ui.energy.style.width = `${player.energy}%`;
   ui.energyLabel.textContent = `${Math.round(player.energy)}%`;
   if (ui.practiceCrosshair) ui.practiceCrosshair.hidden = !(state.screen === 'live' || state.screen === 'practice');
@@ -896,7 +941,9 @@ window.__aeroDebug = () => {
       torsoQuat: q ? { x: q.x, y: q.y, z: q.z, w: q.w } : null,
       headY: h ? h.y : null
     },
-    ball: { x: ballGroup.position.x, y: ballGroup.position.y, z: ballGroup.position.z, vx: ballState.vx, vy: ballState.vy, vz: ballState.vz },
+    ball: { x: ballGroup.position.x, y: ballGroup.position.y, z: ballGroup.position.z, vx: ballState.vx, vy: ballState.vy, vz: ballState.vz, curveX: ballState.curveX, topspin: ballState.topspin },
+    hitstop: state.hitstop,
+    styleMeter: state.styleMeter,
     aim: {
       x: aimState.target.x, y: aimState.target.y, z: aimState.target.z,
       dirX: aimState.dir.x, dirY: aimState.dir.y, dirZ: aimState.dir.z,
@@ -913,7 +960,7 @@ window.__aeroDebug = () => {
 
 function resetRound() {
   state.roundTime = 0; state.roundRally = 0; state.grace = 4.0; state.cpuCooldown = .8; state.touchCooldown = .4; state.lastTouch = 'cpu';
-  ballState.bounces = 0; ballState.netLock = 0;
+  state.hitstop = 0; ballState.bounces = 0; ballState.netLock = 0; ballState.curveX = 0; ballState.topspin = 0;
   ballGroup.position.set(clamp(player.x * .2, -2.5, 2.5), 3.25, -1.15);
   ballState.vx = (Math.random() - .5) * .9; ballState.vy = -1.6; ballState.vz = -3.45;
   setMessage('serve incoming · move under it');
@@ -922,7 +969,7 @@ function resetRound() {
 
 function resetGame() {
   if (practice.active) { resetPracticeState(); updateHud(); return; }
-  state.scoreYou = 0; state.scoreCpu = 0; state.set = 1; state.rally = 0; state.screen = 'live'; state.pointTimer = 0;
+  state.scoreYou = 0; state.scoreCpu = 0; state.set = 1; state.rally = 0; state.roundRally = 0; state.maxRally = 0; state.boosts = 0; state.trickSpikes = 0; state.wipeouts = 0; state.styleMeter = 0; state.matchGrade = 'B'; state.screen = 'live'; state.pointTimer = 0; replayBuffer.events.length = 0;
   look.yaw = 0; look.pitch = .04; look.dragging = false;
   if (document.pointerLockElement === canvas) document.exitPointerLock?.();
   player.x = -2.1; player.z = -5.4; player.y = 0; player.vx = player.vz = player.vy = 0; player.facing = 0;
@@ -943,15 +990,27 @@ function finishPoint(winner, reason) {
   burst(ballGroup.position, winner === 'you' ? 0xffe238 : 0xff64b5, 46);
   burst(v(ballGroup.position.x, ballGroup.position.y + .25, ballGroup.position.z), winner === 'you' ? 0x8efaff : 0xff82c5, 28);
   showCallout(winner === 'you' ? 'POINT!' : 'RALLY LOST', winner === 'you' ? 'AERO FINISH · CLEAN LINE' : 'RESET · READ THE NEXT ARC', winner === 'you' ? '#fff36e' : '#ff9bd3'); flashFrame(320);
+  state.matchGrade = computeMatchGrade();
+  recordReplayEvent('point', { winner, reason, scoreYou: state.scoreYou, scoreCpu: state.scoreCpu, grade: state.matchGrade });
+  aeroTone(winner === 'you' ? 740 : 260, .16, .045, winner === 'you' ? 'triangle' : 'sine');
   updateHud();
 }
 
-function sendBall(from, type = 'receive') {
+function sendBall(from, type = 'receive', opts = {}) {
   if (from === 'you') {
     const shot = computePlayerShotFromLookRay(type, ballGroup.position);
     ballState.vx = shot.vx;
     ballState.vy = shot.vy;
     ballState.vz = shot.vz;
+    if (opts.charged) {
+      ballState.vx *= 1.22; ballState.vy *= 1.14; ballState.vz *= 1.22;
+      state.trickSpikes++; state.styleMeter = clamp(state.styleMeter + 24, 0, 100);
+      state.hitstop = .075; state.screenShake = Math.max(state.screenShake, .24); triggerSlowMo(.18, .34);
+    }
+    if (opts.parry) {
+      ballState.vx *= 1.18; ballState.vy += 1.15; ballState.vz *= 1.18;
+      state.hitstop = .095; state.styleMeter = clamp(state.styleMeter + 18, 0, 100); triggerSlowMo(.24, .24);
+    }
   } else if (from === 'mate') {
     // The teammate can save a bad ball with a high cooperative set, or finish a launch with a spike.
     const isAssistSet = type === 'set' || type === 'receive';
@@ -968,40 +1027,80 @@ function sendBall(from, type = 'receive') {
     const solved = solveBallisticVelocity(ballGroup.position, v(targetX, 1.35, targetZ), type === 'set' ? 1.25 : 1.15, 3.85);
     ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
   }
+  // Aerodynamic steering persists briefly after contact. The player can bend
+  // this during the hitstop window with mouse look, while topspin keeps spikes
+  // dipping into the court instead of floating through the back line.
+  ballState.curveX = from === 'you' ? (opts.curve ?? ((type === 'spike' || type === 'setterDump') ? clamp(aimState.dir.x * 3.2, -3.8, 3.8) : 0)) : 0;
+  ballState.topspin = from === 'you' ? (opts.topspin ?? (type === 'spike' ? 2.7 : type === 'setterDump' ? 1.6 : 0)) : 0;
   ballState.bounces = 0; ballState.netLock = .22; state.lastTouch = from; state.rally++; state.roundRally++; state.cpuCooldown = .45; state.touchCooldown = .22;
-  setMessage(type === 'spike' ? 'spike line · aimed on look ray' : type === 'set' ? 'high set · aimed on look ray' : 'perfect receive · aimed on look ray');
-  showCallout(type === 'spike' ? 'SPIKE' : type === 'set' ? 'SET' : 'RECEIVE', type === 'spike' ? 'drive along your aim' : type === 'set' ? 'set it high' : 'every touch is a skill', type === 'spike' ? '#ff98c8' : type === 'set' ? '#fff36e' : '#bfffff');
+  const label = type === 'setterDump' ? 'DUMP' : type === 'spike' ? 'SPIKE' : type === 'set' ? 'SET' : 'RECEIVE';
+  const sub = type === 'setterDump' ? 'soft hands · hard read' : type === 'spike' ? (opts.charged ? 'trick charge · break the block' : 'drive along your aim') : type === 'set' ? 'set it high' : 'every touch is a skill';
+  setMessage(type === 'spike' ? 'spike line · aimed on look ray' : type === 'setterDump' ? 'setter dump · over the tape' : type === 'set' ? 'high set · aimed on look ray' : 'perfect receive · aimed on look ray');
+  showCallout(label, sub, type === 'spike' ? '#ff98c8' : type === 'setterDump' ? '#8efaff' : type === 'set' ? '#fff36e' : '#bfffff');
   burst(ballGroup.position, type === 'spike' ? 0xffef52 : 0x9cffff, type === 'spike' ? 18 : 9);
+  state.maxRally = Math.max(state.maxRally, state.roundRally);
+  recordReplayEvent('touch', { from, type, rally: state.roundRally, x: ballGroup.position.x, y: ballGroup.position.y, z: ballGroup.position.z });
+  aeroTone(type === 'spike' ? 620 : type === 'set' ? 480 : 340, type === 'spike' ? .13 : .07, type === 'spike' ? .042 : .022, type === 'spike' ? 'sawtooth' : 'sine');
 }
 
 function tryTouch(type) {
   if (state.screen !== 'live' || state.touchCooldown > 0 || player.ragdoll?.active) return;
-  player.action = type;
-  player.actionDuration = type === 'spike' ? .40 : .42;
-  player.actionTimer = player.actionDuration;
+  let shotType = type;
+  const incomingSpeed = Math.hypot(ballState.vx, ballState.vy, ballState.vz);
+  const ballToPlayer = Math.hypot(ballGroup.position.x - player.x, ballGroup.position.z - player.z);
+  const nearNet = Math.abs(player.z) < 1.55 && Math.abs(ballGroup.position.z) < 1.25;
+  const netBlock = (type === 'receive' || type === 'set') && player.y > .48 && nearNet && ballState.vz < -.2 && ballGroup.position.y > 2.35 && ballToPlayer < 2.85;
+  const perfectParry = type === 'receive' && ballState.vz < -1.2 && incomingSpeed > 9.5 && ballToPlayer < 2.7 && ballGroup.position.y > .7;
+  if (netBlock) {
+    shotType = 'spike';
+    player.action = 'block';
+    player.actionDuration = .34;
+    player.actionTimer = player.actionDuration;
+    ballGroup.position.y = Math.max(ballGroup.position.y, player.y + 1.55);
+    state.hitstop = .08; triggerSlowMo(.24, .24);
+    state.styleMeter = clamp(state.styleMeter + 16, 0, 100);
+  } else {
+    player.action = type;
+    player.actionDuration = type === 'spike' ? .40 : .42;
+    player.actionTimer = player.actionDuration;
+  }
   const basis = getLookBasis(look.yaw, 0);
   const hand = v(
     player.x + basis.flatForward.x * .35,
-    player.y + (type === 'spike' ? 1.92 : type === 'set' ? 1.85 : 1.18),
+    player.y + (shotType === 'spike' ? 1.92 : shotType === 'set' ? 1.85 : 1.18),
     player.z + basis.flatForward.z * .35
   );
   const dist = ballGroup.position.distanceTo(hand);
-  const lowGroundedSpike = type === 'spike' && player.y < .65 && ballGroup.position.y < 2.55;
-  if (dist > (type === 'spike' ? 2.65 : 3.25)) {
-    setMessage(type === 'spike' ? 'jump closer to spike' : 'move under the ball');
+  const lowGroundedSpike = shotType === 'spike' && player.y < .65 && ballGroup.position.y < 2.55;
+  if (dist > (shotType === 'spike' ? 2.65 : 3.25)) {
+    setMessage(shotType === 'spike' ? 'jump closer to spike' : 'move under the ball');
     return;
   }
-  if (lowGroundedSpike) {
+  if (lowGroundedSpike && !netBlock) {
     setMessage('jump to spike · get under the ball');
     return;
   }
+  // A grounded set close to the tape is a setter dump. It is deliberately
+  // short and low so the CPU must step in and read the soft contact.
+  if (!netBlock && shotType === 'set' && player.z > -2.45 && ballGroup.position.y < 2.8) shotType = 'setterDump';
   ballGroup.position.x = lerp(ballGroup.position.x, player.x + basis.flatForward.x * .48, .28);
   ballGroup.position.z = lerp(ballGroup.position.z, player.z + basis.flatForward.z * .48, .28);
-  ballGroup.position.y = Math.max(ballGroup.position.y, player.y + (type === 'spike' ? 1.85 : 1.35));
+  ballGroup.position.y = Math.max(ballGroup.position.y, player.y + (shotType === 'spike' ? 1.85 : 1.35));
   // Punchy active-ragdoll secondary spring recoil on hit without freezing player control.
-  player.spring.headVelY += type === 'spike' ? -3.4 : 2.2;
-  player.spring.pitch += type === 'spike' ? .42 : type === 'set' ? -.22 : .24;
-  sendBall('you', type);
+  player.spring.headVelY += shotType === 'spike' ? -3.4 : 2.2;
+  player.spring.pitch += shotType === 'spike' ? .42 : shotType === 'set' ? -.22 : .24;
+  const trickSpike = shotType === 'spike' && (player.trickChargeTimer || 0) > 0;
+  const assistedFinish = shotType === 'spike' && state.lastTouch === 'mate';
+  if (trickSpike) { player.trickChargeTimer = 0; player.trickCharge = 0; }
+  sendBall('you', shotType, { charged: trickSpike, parry: perfectParry || netBlock, curve: netBlock ? clamp((ballGroup.position.x - player.x) * 3.4, -4, 4) : undefined });
+  if (assistedFinish) {
+    state.styleMeter = clamp(state.styleMeter + 14, 0, 100);
+    showCallout('MATE FINISH', 'receive → set → finish', '#fff36a');
+    setMessage('co-op rhythm · finish the set');
+    aeroTone(880, .11, .035, 'triangle');
+  }
+  if (perfectParry) { showCallout('PERFECT PARRY', 'frame the return at contact', '#8efaff'); state.hitstop = .11; triggerSlowMo(.3, .2); }
+  else if (netBlock) showCallout('NET BLOCK', 'read the hitter · close the tape', '#fff36a');
 }
 
 function triggerTrick(kind = 'aero-flip') {
@@ -1013,7 +1112,10 @@ function triggerTrick(kind = 'aero-flip') {
   if (player.y < .48) {
     player.trickName = 'failed-trick';
     ragdollImpulse(player, { x: player.vx * .3, y: 2.8, z: player.vz * .3 }, .62, { spinZ: 4.8 });
+    state.wipeouts++; state.styleMeter = Math.max(0, state.styleMeter - 12);
+    recordReplayEvent('wipeout', { kind, x: player.x, z: player.z });
     showCallout('TRICK WIPEOUT', 'reset your launch timing', '#ff82c5'); flashFrame(180);
+    aeroTone(150, .18, .03, 'sawtooth');
     return;
   }
   if ((player.trickCooldown || 0) > 0) return;
@@ -1022,6 +1124,12 @@ function triggerTrick(kind = 'aero-flip') {
   player.actionDuration = .72;
   player.actionTimer = .72;
   player.trickName = kind;
+  // The next airborne spike stores the trick's momentum and converts it into
+  // a stronger, slightly faster shot. The charge is intentionally brief so
+  // players have to commit to the finish instead of banking it indefinitely.
+  player.trickChargeTimer = .95;
+  player.trickCharge = 1;
+  triggerSlowMo(.34, .25);
   player.spring.twist += 1.25;
   player.spring.pitch -= .55;
   player.vy += 2.2;
@@ -1063,6 +1171,9 @@ function launchMate() {
   showCallout('TWIN BOOST', 'launch your teammate sky-high', '#ffffff');
   setMessage('teammate launch · aim for the spike');
   burst(v(mate.x, .4, mate.z), 0xfff078, 24); state.screenShake = .18; flashFrame(200);
+  state.boosts++; state.styleMeter = clamp(state.styleMeter + 8, 0, 100);
+  recordReplayEvent('boost', { x: mate.x, z: mate.z });
+  aeroTone(520, .12, .03, 'triangle');
 }
 
 function updateMate(dt) {
@@ -1246,6 +1357,8 @@ function updateAvatar(a, dt, input = false) {
     if (a === player && a.action === 'trick' && prevVy < -7.0 && !a.ragdoll?.active) {
       ragdollImpulse(a, { x: a.vx * .22, y: 2.4, z: a.vz * .22 }, .58, { spinZ: (a.spring.twist || 0) * 2.4 });
       a.trickName = 'failed-landing';
+      state.wipeouts++; state.styleMeter = Math.max(0, state.styleMeter - 12);
+      recordReplayEvent('wipeout', { kind: 'failed-landing', x: a.x, z: a.z });
       showCallout('TRICK WIPEOUT', 'stick the landing next time', '#ff82c5');
     }
     if (prevVy < -3.5) {
@@ -1280,6 +1393,7 @@ function estimateBallLanding(position, velocity, floorY = .27) {
 }
 
 function updateCpu(dt) {
+  if (state.hitstop > 0) return;
   if (state.mode === 'local') {
     const ax = (keys.arrowright ? 1 : 0) - (keys.arrowleft ? 1 : 0);
     const az = (keys.arrowdown ? 1 : 0) - (keys.arrowup ? 1 : 0);
@@ -1287,25 +1401,63 @@ function updateCpu(dt) {
     cpu.vz = lerp(cpu.vz, az * 6.2, dt * 10);
     if (just.enter && cpu.y < .03) cpu.vy = 10;
   } else {
+    const tier = cpuTier();
     const incoming = ballGroup.position.z > .45 && ballState.vz > .05;
     const landing = estimateBallLanding(ballGroup.position, ballState);
     const targetX = incoming ? clamp(landing.x, -9.6, 9.6) : clamp(ballGroup.position.x, -10.7, 10.7);
     const targetZ = incoming ? clamp(landing.z, 1.3, 8.0) : 5.0;
-    const desiredVx = clamp((targetX - cpu.x) * 3.6, -6.8, 6.8);
-    const desiredVz = clamp((targetZ - cpu.z) * 3.6, -6.8, 6.8);
-    cpu.vx = approach(cpu.vx, desiredVx, 22 * dt);
-    cpu.vz = approach(cpu.vz, desiredVz, 22 * dt);
+    const maxSpeed = tier.speed + 1.0;
+    const desiredVx = clamp((targetX - cpu.x) * (3.0 + tier.anticipation), -maxSpeed, maxSpeed);
+    const desiredVz = clamp((targetZ - cpu.z) * (3.0 + tier.anticipation), -maxSpeed, maxSpeed);
+    cpu.vx = approach(cpu.vx, desiredVx, (15 + tier.anticipation * 12) * dt);
+    cpu.vz = approach(cpu.vz, desiredVz, (15 + tier.anticipation * 12) * dt);
     const bodyDistance = Math.hypot(ballGroup.position.x - cpu.x, ballGroup.position.z - cpu.z);
-    if (incoming && ballGroup.position.y > 2.7 && bodyDistance < 1.85 && cpu.y < .03) cpu.vy = 9.2;
+    if (incoming && ballGroup.position.y > 2.7 && bodyDistance < tier.reach + .2 && cpu.y < .03) cpu.vy = tier.jump;
+  }
+}
+
+function cpuTier() {
+  const tiers = [
+    { name: 'rookie', speed: 4.2, anticipation: .30, reach: 1.48, jump: 8.0 },
+    { name: 'pro', speed: 5.2, anticipation: .58, reach: 1.72, jump: 9.0 },
+    { name: 'aero', speed: 6.2, anticipation: .82, reach: 1.96, jump: 10.0 }
+  ];
+  return tiers[clamp(Math.round(state.cpuDifficulty) - 1, 0, tiers.length - 1)];
+}
+function updateCpuMate(dt) {
+  if (state.mode === 'local' || cpuMate.ragdoll?.active) return;
+  const tier = cpuTier();
+  const incoming = ballGroup.position.z > .35 && ballState.vz > .05 && state.cpuCooldown <= 0;
+  const landing = estimateBallLanding(ballGroup.position, ballState);
+  // Two readable defensive zones. The primary defender owns the near half while
+  // the mate shades the opposite lane and only commits when the landing is real.
+  const coverX = clamp(-cpu.x * .82, -9.2, 9.2);
+  const targetX = incoming ? clamp(lerp(coverX, landing.x, tier.anticipation), -9.6, 9.6) : coverX;
+  const targetZ = incoming ? clamp(landing.z + .45, 1.1, 8.1) : 6.05;
+  const desiredVx = clamp((targetX - cpuMate.x) * 3.0, -tier.speed, tier.speed);
+  const desiredVz = clamp((targetZ - cpuMate.z) * 3.0, -tier.speed, tier.speed);
+  cpuMate.vx = approach(cpuMate.vx, desiredVx, 18 * dt);
+  cpuMate.vz = approach(cpuMate.vz, desiredVz, 18 * dt);
+  const bodyDistance = Math.hypot(ballGroup.position.x - cpuMate.x, ballGroup.position.z - cpuMate.z);
+  if (incoming && ballGroup.position.y > 2.4 && bodyDistance < tier.reach + .35 && cpuMate.y < .03) {
+    cpuMate.vy = tier.jump;
+    cpuMate.action = 'jump'; cpuMate.actionDuration = .42; cpuMate.actionTimer = .42;
   }
 }
 
 function updateBall(dt) {
   if (state.screen !== 'live') return;
+  if (state.hitstop > 0) return;
   state.roundTime += dt;
   state.grace = Math.max(0, state.grace - dt);
   state.touchCooldown = Math.max(0, state.touchCooldown - dt);
   ballState.netLock = Math.max(0, ballState.netLock - dt);
+  // Curvature is a gentle lateral acceleration, while topspin bleeds vertical
+  // velocity into a readable dive. Both decay so every touch remains finite.
+  ballState.vx += ballState.curveX * dt;
+  ballState.vy -= ballState.topspin * dt;
+  ballState.curveX = approach(ballState.curveX, 0, dt * 2.25);
+  ballState.topspin = approach(ballState.topspin, 0, dt * 2.0);
   ballState.vy -= BALL_GRAVITY * dt;
   ballGroup.position.x += ballState.vx * dt;
   ballGroup.position.y += ballState.vy * dt;
@@ -1320,21 +1472,31 @@ function updateBall(dt) {
     ballState.netLock = .3;
   }
   // CPU contact is resolved at the actual body, with no ball repositioning or net-line teleport.
+  // The second defender shares the back court in a real zone, so CPU returns look
+  // like physical teammates rather than a single character teleporting to the ball.
   if (state.mode === 'cpu' && ballGroup.position.z > .7 && ballState.vz > 0 && state.cpuCooldown <= 0 && ballGroup.position.y < 4.8) {
-    const horizontal = Math.hypot(ballGroup.position.x - cpu.x, ballGroup.position.z - cpu.z);
-    const vertical = Math.abs(ballGroup.position.y - (cpu.y + 1.25));
-    const reach = cpu.y > .25 ? 2.05 : 1.62;
-    const contact = Math.hypot(horizontal, vertical);
-    if (contact < reach) {
-      cpu.action = ballGroup.position.y > 2.75 ? 'set' : 'receive';
-      cpu.actionTimer = .4;
-      sendBall('cpu', cpu.action);
-      setMessage('cpu return · body contact');
-    } else if (horizontal < 2.8 && ballGroup.position.y < 1.8) {
-      cpu.action = 'dive';
-      cpu.actionTimer = .5;
-      ragdollImpulse(cpu, { x: (ballGroup.position.x - cpu.x) * 1.2, y: 2.4, z: -1.8 }, .62, { activeStrength: .1 });
-      setMessage('cpu mistimed the read · punish the gap');
+    const tier = cpuTier();
+    const defenders = [cpu, cpuMate];
+    let defender = null, bestContact = Infinity, bestHorizontal = Infinity;
+    for (const candidate of defenders) {
+      if (candidate.ragdoll?.active) continue;
+      const horizontal = Math.hypot(ballGroup.position.x - candidate.x, ballGroup.position.z - candidate.z);
+      const vertical = Math.abs(ballGroup.position.y - (candidate.y + 1.25));
+      const reach = candidate.y > .25 ? tier.reach + .28 : tier.reach;
+      const contact = Math.hypot(horizontal, vertical);
+      if (contact < bestContact) { bestContact = contact; bestHorizontal = horizontal; defender = candidate; }
+      if (contact < reach) break;
+    }
+    if (defender) {
+      const action = ballGroup.position.y > 2.75 ? 'set' : 'receive';
+      defender.action = action; defender.actionDuration = .4; defender.actionTimer = .4;
+      sendBall(defender === cpuMate ? 'cpuMate' : 'cpu', action);
+      setMessage(defender === cpuMate ? 'cpu mate return · zone covered' : 'cpu return · body contact');
+      aeroTone(action === 'set' ? 430 : 300, .06, .018, 'sine');
+    } else if (bestHorizontal < 2.8 && ballGroup.position.y < 1.8 && defender) {
+      defender.action = 'dive'; defender.actionTimer = .5;
+      ragdollImpulse(defender, { x: (ballGroup.position.x - defender.x) * 1.2, y: 2.4, z: -1.8 }, .62, { activeStrength: .1 });
+      setMessage(defender === cpuMate ? 'cpu mate mistimed the read' : 'cpu mistimed the read · punish the gap');
     }
     state.cpuCooldown = .82;
   }
@@ -1601,28 +1763,36 @@ function updateCamera(dt) {
 
 let physicsAccumulator = 0;
 function update(dt, t) {
+  state.slowMo = Math.max(0, state.slowMo - dt);
+  const simDt = state.slowMo > 0 ? dt * state.slowFactor : dt;
   state.screenShake = Math.max(0, state.screenShake - dt * 1.8);
+  state.hitstop = Math.max(0, state.hitstop - dt);
+  player.trickChargeTimer = Math.max(0, (player.trickChargeTimer || 0) - simDt);
+  frame.classList.toggle('slowmo', state.slowMo > 0);
+  if (player.trickChargeTimer <= 0) player.trickCharge = 0;
   updateBallTrail();
   if (state.screen === 'live' || state.screen === 'practice') {
-    updateAvatar(player, dt, true);
+    updateAvatar(player, simDt, true);
     if (state.screen === 'live') {
-      updateCpu(dt);
-      updateAvatar(cpu, dt);
-      updateAvatar(cpuMate, dt);
-      updateMate(dt);
-      updateBall(dt);
+      updateCpu(simDt);
+      updateCpuMate(simDt);
+      updateAvatar(cpu, simDt);
+      updateAvatar(cpuMate, simDt);
+      updateMate(simDt);
+      updateBall(simDt);
     }
   } else if (state.screen === 'point') {
     state.pointTimer -= dt;
-    updateMate(dt);
+    updateMate(simDt);
     if (state.pointTimer <= 0) {
       if (state.scoreYou >= 5 || state.scoreCpu >= 5) {
         state.screen = 'end';
         ui.end.hidden = false;
         ui.endTitle.textContent = state.scoreYou >= 5 ? 'Gold side wins.' : 'Rally reset.';
+        state.matchGrade = computeMatchGrade();
         ui.endCopy.textContent = state.scoreYou >= 5
-          ? `You closed the set ${state.scoreYou}–${state.scoreCpu}. The final touch landed with ${state.rally} rally beats.`
-          : `CPU takes the set ${state.scoreCpu}–${state.scoreYou}. Launch another run and read the first serve.`;
+          ? `You closed the set ${state.scoreYou}–${state.scoreCpu}. Grade ${state.matchGrade} · best rally ${state.maxRally} · boosts ${state.boosts}.`
+          : `CPU takes the set ${state.scoreCpu}–${state.scoreYou}. Grade ${state.matchGrade} · best rally ${state.maxRally}. Read the next serve.`;
       } else {
         state.set++;
         state.screen = 'live';
@@ -1633,13 +1803,13 @@ function update(dt, t) {
     updateMate(dt);
   }
 
-  if (state.mode === 'cpu' && state.screen === 'live') { state.cpuCooldown = Math.max(0, state.cpuCooldown - dt); }
-  for (const p of particles) { p.userData.life -= dt; p.position.addScaledVector(p.userData.v, dt); p.userData.v.y -= 8 * dt; p.material.opacity = clamp(p.userData.life, 0, 1); }
+  if (state.mode === 'cpu' && state.screen === 'live') { state.cpuCooldown = Math.max(0, state.cpuCooldown - simDt); }
+  for (const p of particles) { p.userData.life -= simDt; p.position.addScaledVector(p.userData.v, simDt); p.userData.v.y -= 8 * simDt; p.material.opacity = clamp(p.userData.life, 0, 1); }
   for (let i = particles.length - 1; i >= 0; i--) if (particles[i].userData.life <= 0) { scene.remove(particles[i]); particles.splice(i, 1); }
-  if (state.callout > 0) { state.callout -= dt; if (state.callout <= 0) frame.classList.remove('callout'); }
+  if (state.callout > 0) { state.callout -= simDt; if (state.callout <= 0) frame.classList.remove('callout'); }
 
   // Fixed-timestep Rapier stepping (120Hz substeps for crisp, stable jointed ragdoll contacts).
-  physicsAccumulator = Math.min(physicsAccumulator + dt, .08);
+  physicsAccumulator = Math.min(physicsAccumulator + simDt, .08);
   const subStep = 1 / 90;
   physics.timestep = subStep;
   while (physicsAccumulator >= subStep) {
@@ -1665,13 +1835,13 @@ function update(dt, t) {
     }
   }
 
-  poseAvatar(player, t, dt);
-  poseAvatar(mate, t, dt);
-  poseAvatar(cpu, t, dt);
-  poseAvatar(cpuMate, t, dt);
+  poseAvatar(player, t, simDt);
+  poseAvatar(mate, t, simDt);
+  poseAvatar(cpu, t, simDt);
+  poseAvatar(cpuMate, t, simDt);
   ballRing.position.set(ballGroup.position.x, .045, ballGroup.position.z);
   ballRing.scale.setScalar(1 + Math.sin(t * 7) * .06);
-  updateCamera(dt);
+  updateCamera(simDt);
   updateHud();
   Object.keys(just).forEach(k => delete just[k]);
 }
@@ -1707,7 +1877,18 @@ window.addEventListener('keydown', e => {
 window.addEventListener('keyup', e => { keys[keyboardKey(e)] = false; });
 window.addEventListener('blur', () => { Object.keys(keys).forEach(k => delete keys[k]); Object.keys(just).forEach(k => delete just[k]); look.dragging = false; });
 
-function updateMouseLook(dx, dy) { if (Math.abs(dx) > 250 || Math.abs(dy) > 250) return; look.yaw = wrapAngle(look.yaw - clamp(dx, -120, 120) * look.sensitivity); look.pitch = clamp(look.pitch - clamp(dy, -120, 120) * look.sensitivity * .85, -.55, .95); }
+function updateMouseLook(dx, dy) {
+  if (Math.abs(dx) > 250 || Math.abs(dy) > 250) return;
+  look.yaw = wrapAngle(look.yaw - clamp(dx, -120, 120) * look.sensitivity);
+  look.pitch = clamp(look.pitch - clamp(dy, -120, 120) * look.sensitivity * .85, -.55, .95);
+  // During the tiny impact freeze, looking across the ball bends its flight
+  // and looking down adds topspin. This makes curve shots an intentional aim
+  // gesture rather than an arbitrary random modifier.
+  if (state.hitstop > 0 && state.screen === 'live' && state.lastTouch === 'you') {
+    ballState.curveX = clamp(ballState.curveX + dx * .11, -7.5, 7.5);
+    ballState.topspin = clamp(ballState.topspin - dy * .055, -4.5, 5.5);
+  }
+}
 function startDrag(e) { look.dragging = true; look.lastX = e.clientX; look.lastY = e.clientY; try { canvas.setPointerCapture?.(e.pointerId); } catch {} }
 canvas.addEventListener('pointerdown', e => { if (e.button !== 0 || (state.screen !== 'live' && state.screen !== 'practice')) return; startDrag(e); if (!look.locked && canvas.requestPointerLock) { try { look.skipNextLockMove = true; const lockRequest = canvas.requestPointerLock(); lockRequest?.catch?.(() => {}); } catch {} } });
 canvas.addEventListener('pointermove', e => { if (look.locked) { if (look.skipNextLockMove) { look.skipNextLockMove = false; return; } updateMouseLook(e.movementX ?? 0, e.movementY ?? 0); } else if (look.dragging) { const dx = e.clientX - look.lastX, dy = e.clientY - look.lastY; look.lastX = e.clientX; look.lastY = e.clientY; updateMouseLook(dx, dy); } });
