@@ -380,7 +380,9 @@ function applyRagdollVisuals(a) {
 
   const toL = wp => wp.clone().sub(origin);
   const tLocal = toL(tWorld);
+  tLocal.y = Math.max(.14, tLocal.y);
   const hLocal = toL(hWorld);
+  hLocal.y = Math.max(.165, hLocal.y);
 
   p.torso.position.copy(tLocal);
   p.torso.quaternion.copy(torsoQ);
@@ -422,6 +424,23 @@ const scoreCanvas = document.createElement('canvas'); scoreCanvas.width = 640; s
 // Hanging plants and vines sell the open-air reference without blocking play.
 const vineMat = mat(0x1dbe66, { roughness: .32, clearcoat: .35 });
 for (const [x, z, len] of [[-13, 13.5, 2.5], [-6, 13.8, 1.7], [0, 13.95, 3.15], [8, 13.7, 2.2], [14, 13.3, 1.3]]) { const g = new THREE.Group(); g.position.set(x, 11.2, z); const stem = new THREE.Mesh(new THREE.CylinderGeometry(.035, .05, len, 8), vineMat); stem.position.y = -len / 2; g.add(stem); for (let i = 0; i < 4; i++) { const leaf = new THREE.Mesh(new THREE.SphereGeometry(.13, 8, 6), vineMat); leaf.scale.set(.65, .22, 1); leaf.position.set(Math.sin(i * 2.1) * .22, -len * (.2 + i * .18), Math.cos(i) * .08); g.add(leaf); } scene.add(g); }
+// AERO trick course accents. Cyan wall rails and floating hoops make the glass hall read as a playable movement space.
+const trickCourse = new THREE.Group(); scene.add(trickCourse);
+const railMat = new THREE.MeshBasicMaterial({ color: 0x65f5ff, transparent: true, opacity: .42, depthWrite: false });
+const railHotMat = new THREE.MeshBasicMaterial({ color: 0xfff06a, transparent: true, opacity: .68, depthWrite: false });
+for (const side of [-1, 1]) {
+  const x = side * 12.15;
+  for (const z of [-9.2, -6.0, -2.8, .8, 4.4, 8.0]) {
+    box([.045, 3.6, .07], [x, 2.0, z], railMat, trickCourse);
+    const marker = box([.10, .045, .55], [x - side * .025, 2.85, z], railHotMat, trickCourse);
+    marker.rotation.y = Math.PI * .5;
+  }
+}
+for (const [x, y, z, color] of [[-7.8, 3.6, -1.8, 0x8efaff], [7.6, 4.3, 2.4, 0xfff06a], [0, 5.2, 6.1, 0xff82c5]]) {
+  const hoop = torus(.58, .045, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .38, depthWrite: false }), trickCourse);
+  hoop.position.set(x, y, z);
+  hoop.rotation.y = Math.PI * .5;
+}
 // Net, top tape, posts.
 box([.12, 3.4, .12], [-13.25, 1.7, 0], whiteMat); box([.12, 3.4, .12], [13.25, 1.7, 0], whiteMat); box([26.5, .11, .12], [0, NET_TOP_Y, 0], whiteMat); box([26.5, .07, .08], [0, .25, 0], cyanMat);
 for (let x = -13; x <= 13; x += 1) line(v(x, .3, 0), v(x, 3.35, 0), new THREE.LineBasicMaterial({ color: 0xd9ffff, transparent: true, opacity: .43 }));
@@ -433,14 +452,14 @@ function burst(pos, color, count = 12) { for (let i = 0; i < count; i++) { const
 function createAeroShellMaterial() {
   return new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
-    roughness: .025,
+    roughness: .02,
     metalness: 0,
     clearcoat: 1,
-    clearcoatRoughness: .02,
+    clearcoatRoughness: .015,
     transparent: true,
-    opacity: .16,
+    opacity: .14,
     depthWrite: false,
-    envMapIntensity: 2.0,
+    envMapIntensity: 2.2,
     side: THREE.FrontSide
   });
 }
@@ -465,7 +484,8 @@ function createPearGeometry() {
 }
 
 function createNoodleLimb(coreMaterial, shellMaterial, radius = .06) {
-  const rings = 16, segments = 12, count = (rings + 1) * (segments + 1) * 3;
+  const capRings = 4, bodyRings = 10;
+  const rings = capRings + bodyRings + capRings, segments = 12, count = (rings + 1) * (segments + 1) * 3;
   const makeMesh = material => {
     const geometry = new THREE.BufferGeometry();
     const positions = new Float32Array(count);
@@ -484,6 +504,8 @@ function createNoodleLimb(coreMaterial, shellMaterial, radius = .06) {
     geometry.computeVertexNormals();
     const mesh = new THREE.Mesh(geometry, material);
     mesh.userData.positions = positions;
+    mesh.userData.capRings = capRings;
+    mesh.userData.bodyRings = bodyRings;
     mesh.userData.rings = rings;
     mesh.userData.segments = segments;
     return mesh;
@@ -492,42 +514,51 @@ function createNoodleLimb(coreMaterial, shellMaterial, radius = .06) {
 }
 
 function updateNoodleLimb(limb, p0, p1, p2, r0, r1) {
+  // Smooth continuous noodle tube with true hemispherical capsule ends matching AEROSET's glossy pill limbs.
+  const tStart = v(p1.x - p0.x, p1.y - p0.y, p1.z - p0.z);
+  if (tStart.lengthSq() < 1e-8) tStart.set(0, -1, 0); else tStart.normalize();
+  const tEnd = v(p2.x - p1.x, p2.y - p1.y, p2.z - p1.z);
+  if (tEnd.lengthSq() < 1e-8) tEnd.copy(tStart); else tEnd.normalize();
+  const c0 = p0.clone().addScaledVector(tStart, r0 * .95);
+  const c2 = p2.clone().addScaledVector(tEnd, -r1 * .95);
   const updateMesh = (mesh, multiplier = 1) => {
-    const { positions, rings, segments } = mesh.userData;
+    const { positions, capRings, bodyRings, rings, segments } = mesh.userData;
     const tangent = v(), normal = v(), binormal = v(), reference = v(0, 1, 0), point = v();
+    const R0 = r0 * multiplier, R1 = r1 * multiplier;
     for (let i = 0; i <= rings; i++) {
-      const u = i / rings;
-      let t, cap;
-      if (u < .125) {
-        const s = 1 - u / .125;
-        t = (1 - s) * .06;
-        cap = Math.sqrt(Math.max(0, 1 - s * s));
-      } else if (u > .875) {
-        const s = (u - .875) / .125;
-        t = .94 + s * .06;
-        cap = Math.sqrt(Math.max(0, 1 - s * s));
+      let radius;
+      if (i < capRings) {
+        const theta = (i / capRings) * (Math.PI * .5);
+        point.copy(c0).addScaledVector(tStart, -Math.cos(theta) * R0);
+        tangent.copy(tStart);
+        radius = Math.sin(theta) * R0;
+      } else if (i > capRings + bodyRings) {
+        const k = i - (capRings + bodyRings);
+        const theta = (k / capRings) * (Math.PI * .5);
+        point.copy(c2).addScaledVector(tEnd, Math.sin(theta) * R1);
+        tangent.copy(tEnd);
+        radius = Math.cos(theta) * R1;
       } else {
-        t = .06 + ((u - .125) / .75) * .88;
-        cap = 1;
+        const t = (i - capRings) / bodyRings;
+        const omt = 1 - t;
+        point.set(
+          omt * omt * c0.x + 2 * omt * t * p1.x + t * t * c2.x,
+          omt * omt * c0.y + 2 * omt * t * p1.y + t * t * c2.y,
+          omt * omt * c0.z + 2 * omt * t * p1.z + t * t * c2.z
+        );
+        tangent.set(
+          2 * omt * (p1.x - c0.x) + 2 * t * (c2.x - p1.x),
+          2 * omt * (p1.y - c0.y) + 2 * t * (c2.y - p1.y),
+          2 * omt * (p1.z - c0.z) + 2 * t * (c2.z - p1.z)
+        );
+        if (tangent.lengthSq() < 1e-8) tangent.copy(tStart);
+        else tangent.normalize();
+        radius = THREE.MathUtils.lerp(R0, R1, t);
       }
-      const omt = 1 - t;
-      point.set(
-        omt * omt * p0.x + 2 * omt * t * p1.x + t * t * p2.x,
-        omt * omt * p0.y + 2 * omt * t * p1.y + t * t * p2.y,
-        omt * omt * p0.z + 2 * omt * t * p1.z + t * t * p2.z
-      );
-      tangent.set(
-        2 * omt * (p1.x - p0.x) + 2 * t * (p2.x - p1.x),
-        2 * omt * (p1.y - p0.y) + 2 * t * (p2.y - p1.y),
-        2 * omt * (p1.z - p0.z) + 2 * t * (p2.z - p1.z)
-      );
-      if (tangent.lengthSq() < 1e-8) tangent.set(0, -1, 0);
-      else tangent.normalize();
       if (Math.abs(tangent.y) > .9) reference.set(1, 0, 0);
       else reference.set(0, 1, 0);
       normal.crossVectors(tangent, reference).normalize();
       binormal.crossVectors(tangent, normal).normalize();
-      const radius = THREE.MathUtils.lerp(r0, r1, t) * cap * multiplier;
       for (let j = 0; j <= segments; j++) {
         const phi = (j / segments) * Math.PI * 2;
         const c = Math.cos(phi), s = Math.sin(phi);
@@ -541,13 +572,13 @@ function updateNoodleLimb(limb, p0, p1, p2, r0, r1) {
     mesh.geometry.computeVertexNormals();
   };
   updateMesh(limb.core, 1.0);
-  // Tight Frutiger Aero liquid-glass rim (1.08x instead of bulky 1.22x).
-  updateMesh(limb.shell, 1.08);
+  // Tight Frutiger Aero liquid-glass rim (1.07x instead of bulky 1.22x).
+  updateMesh(limb.shell, 1.07);
 }
 
 function createAvatar(color, accent, name) {
   // Sleek AEROSET stickman: slender tapered pear torso, compact floating head, thin continuous noodle limbs with crisp air gaps.
-  const body = mat(color, { roughness: .09, metalness: .02, clearcoat: 1, clearcoatRoughness: .035, emissive: color, emissiveIntensity: .03 });
+  const body = mat(color, { roughness: .13, metalness: .02, clearcoat: 1, clearcoatRoughness: .035, emissive: color, emissiveIntensity: .06 });
   const shell = createAeroShellMaterial();
   const root = new THREE.Group();
   const torso = new THREE.Mesh(createPearGeometry(), body); torso.scale.set(1.0, 1.0, .86); root.add(torso);
@@ -579,17 +610,17 @@ function createAvatar(color, accent, name) {
       headVelX: 0, headVelY: 0, headVelZ: 0,
       landDip: 0
     },
-    launchT: 0, launchFrom: v(), launchTarget: v(), launchHit: false, launchCooldown: 0
+    launchT: 0, launchFrom: v(), launchTarget: v(), launchHit: false, launchCooldown: 0, assistCooldown: 0, assistCount: 0, wallRun: false, wallSide: 0, wallTimer: 0, trickName: ''
   };
   root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   scene.add(root);
   return root.userData;
 }
 
-const player = createAvatar(0xffd11c, 0xff7c12, 'you'); player.x = -2.1; player.z = -5.4;
-const mate = createAvatar(0xffa52b, 0xfff27a, 'mate'); mate.x = 2.3; mate.z = -5.8;
-const cpu = createAvatar(0xff3b9b, 0xffe55e, 'cpu'); cpu.x = 1.6; cpu.z = 5.3;
-const cpuMate = createAvatar(0x6d5cf2, 0xff6ff7, 'cpu mate'); cpuMate.x = -2.5; cpuMate.z = 5.8;
+const player = createAvatar(0xffb400, 0xff7c12, 'you'); player.x = -2.1; player.z = -5.4;
+const mate = createAvatar(0xff8418, 0xfff27a, 'mate'); mate.x = 2.3; mate.z = -5.8;
+const cpu = createAvatar(0xff2c8c, 0xffe55e, 'cpu'); cpu.x = 1.6; cpu.z = 5.3;
+const cpuMate = createAvatar(0x6250f5, 0xff6ff7, 'cpu mate'); cpuMate.x = -2.5; cpuMate.z = 5.8;
 for (const avatar of [player, mate, cpu, cpuMate]) avatar.ragdoll = makeRagdollRig(avatar);
 
 const ballGroup = new THREE.Group();
@@ -613,7 +644,7 @@ function updateBallTrail() {
   ballTrail.forEach((m, i) => { const p = ballHistory[i]; m.position.copy(p); m.material.opacity = .48 - i * .055; m.scale.setScalar(1 - i * .08); });
 }
 
-const state = { screen: 'menu', mode: 'cpu', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, message: 'ready on serve', cpuCooldown: .6, touchCooldown: 0, lastTouch: 'cpu', bounces: 0, servePulse: 0 };
+const state = { screen: 'menu', mode: 'cpu', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, message: 'ready on serve', cpuCooldown: .6, touchCooldown: 0, lastTouch: 'cpu', bounces: 0, servePulse: 0 };
 const ballState = { vx: 0, vy: 0, vz: 0, bounces: 0, netLock: 0 };
 const aimState = {
   target: v(0, .27, 4.5),
@@ -758,6 +789,7 @@ function computePlayerShotFromLookRay(type, fromPos) {
 }
 
 function setMessage(text) { state.message = text; ui.message.textContent = text; }
+function flashFrame(duration = 220) { frame.classList.remove('celebrate'); void frame.offsetWidth; frame.classList.add('celebrate'); setTimeout(() => frame.classList.remove('celebrate'), duration); }
 function showCallout(word, sub, color = '#fff') { ui.word.textContent = word; ui.sub.textContent = sub; ui.word.style.color = color; state.callout = 1.0; frame.classList.add('callout'); }
 function updatePracticeHud() {
   if (!ui.practicePanel) return;
@@ -872,8 +904,10 @@ function finishPoint(winner, reason) {
   if (state.screen !== 'live') return;
   if (winner === 'you') { state.scoreYou++; showCallout('POINT', 'gold side keeps the rally', '#fff36e'); setMessage(reason || 'clean finish'); }
   else { state.scoreCpu++; showCallout('POINT', 'rose side takes the floor', '#ff93cb'); setMessage(reason || 'ball down'); }
-  state.screen = 'point'; state.pointTimer = 1.35;
-  burst(ballGroup.position, winner === 'you' ? 0xffe238 : 0xff64b5, 22);
+  state.screen = 'point'; state.pointTimer = 1.35; state.screenShake = .46;
+  burst(ballGroup.position, winner === 'you' ? 0xffe238 : 0xff64b5, 46);
+  burst(v(ballGroup.position.x, ballGroup.position.y + .25, ballGroup.position.z), winner === 'you' ? 0x8efaff : 0xff82c5, 28);
+  showCallout(winner === 'you' ? 'POINT!' : 'RALLY LOST', winner === 'you' ? 'AERO FINISH · CLEAN LINE' : 'RESET · READ THE NEXT ARC', winner === 'you' ? '#fff36e' : '#ff9bd3'); flashFrame(320);
   updateHud();
 }
 
@@ -884,10 +918,14 @@ function sendBall(from, type = 'receive') {
     ballState.vy = shot.vy;
     ballState.vz = shot.vz;
   } else if (from === 'mate') {
-    // Teammate spike aims away from the CPU onto the far court.
-    const openX = clamp(ballGroup.position.x + (cpu.x >= 0 ? -3.2 : 3.2), -8.2, 8.2);
-    const solved = solveBallisticVelocity(ballGroup.position, v(openX, .27, 5.6), .72, 3.65);
+    // The teammate can save a bad ball with a high cooperative set, or finish a launch with a spike.
+    const isAssistSet = type === 'set' || type === 'receive';
+    const target = isAssistSet
+      ? v(clamp(player.x + getLookBasis(look.yaw, 0).flatForward.x * 1.1, -8.2, 8.2), 2.55, clamp(player.z + 1.0, -4.4, -1.1))
+      : v(clamp(ballGroup.position.x + (cpu.x >= 0 ? -3.2 : 3.2), -8.2, 8.2), .27, 5.6);
+    const solved = solveBallisticVelocity(ballGroup.position, target, isAssistSet ? 1.05 : .72, isAssistSet ? 3.7 : 3.65);
     ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
+    mate.assistCount += isAssistSet ? 1 : 0;
   } else {
     // CPU return keeps rallies readable and lively toward the gold side.
     const targetX = clamp(player.x * .65 + (Math.random() - .5) * 3.0, -7.2, 7.2);
@@ -931,6 +969,31 @@ function tryTouch(type) {
   sendBall('you', type);
 }
 
+function triggerTrick(kind = 'aero-flip') {
+  if (player.ragdoll?.active || (state.screen !== 'live' && state.screen !== 'practice')) return;
+  if (player.y < .28) {
+    setMessage('need airtime for an aero trick');
+    return;
+  }
+  if (player.y < .48) {
+    player.trickName = 'failed-trick';
+    ragdollImpulse(player, { x: player.vx * .3, y: 2.8, z: player.vz * .3 }, .62, { spinZ: 4.8 });
+    showCallout('TRICK WIPEOUT', 'reset your launch timing', '#ff82c5'); flashFrame(180);
+    return;
+  }
+  if ((player.trickCooldown || 0) > 0) return;
+  player.trickCooldown = .32;
+  player.action = 'trick';
+  player.actionDuration = .72;
+  player.actionTimer = .72;
+  player.trickName = kind;
+  player.spring.twist += 1.25;
+  player.spring.pitch -= .55;
+  player.vy += 2.2;
+  showCallout('AERO FLIP', 'hold your line through the hoop', '#8efaff');
+  burst(v(player.x, player.y + 1.0, player.z), 0xfff06a, 18); state.screenShake = .16; flashFrame(180);
+}
+
 function triggerDive() {
   if (player.ragdoll?.active || (state.screen !== 'live' && state.screen !== 'practice')) return;
   const basis = getLookBasis(look.yaw, 0);
@@ -950,7 +1013,7 @@ function triggerDive() {
     spinX: dz * 4.8,
     spinZ: -dx * 4.8
   });
-  burst(v(player.x, .35 + player.y, player.z), 0x9cffff, 10);
+  burst(v(player.x, .35 + player.y, player.z), 0x9cffff, 16); state.screenShake = .2; flashFrame(180);
 }
 
 function launchMate() {
@@ -964,7 +1027,7 @@ function launchMate() {
   mate.actionTimer = 1.0;
   showCallout('TWIN BOOST', 'launch your teammate sky-high', '#ffffff');
   setMessage('teammate launch · aim for the spike');
-  burst(v(mate.x, .4, mate.z), 0xfff078, 14);
+  burst(v(mate.x, .4, mate.z), 0xfff078, 24); state.screenShake = .18; flashFrame(200);
 }
 
 function updateMate(dt) {
@@ -997,11 +1060,28 @@ function updateMate(dt) {
       mate.launchT = 0; mate.y = 0; mate.vx = mate.vz = mate.vy = 0; mate.action = 'idle';
     }
   } else {
-    mate.x = lerp(mate.x, clamp(player.x + 2.35, -10.5, 10.5), dt * 3.5);
-    mate.z = lerp(mate.z, -5.55, dt * 3.5);
+    mate.assistCooldown = Math.max(0, mate.assistCooldown - dt);
+    const ballIncoming = state.screen === 'live' && ballGroup.position.z < -.25 && ballState.vz < -.15 && ballGroup.position.y < 5.6;
+    const mateDistance = Math.hypot(ballGroup.position.x - mate.x, ballGroup.position.z - mate.z);
+    const playerDistance = Math.hypot(ballGroup.position.x - player.x, ballGroup.position.z - player.z);
+    const assisting = ballIncoming && mate.assistCooldown <= 0 && state.touchCooldown <= 0 && mateDistance < 3.0 && playerDistance > 2.0;
+    const desiredX = assisting ? clamp(ballGroup.position.x, -9.2, 9.2) : clamp(player.x + 2.35, -10.5, 10.5);
+    const desiredZ = assisting ? clamp(ballGroup.position.z + .42, -7.4, -1.2) : -5.55;
+    mate.x = lerp(mate.x, desiredX, dt * (assisting ? 6.5 : 3.5));
+    mate.z = lerp(mate.z, desiredZ, dt * (assisting ? 6.5 : 3.5));
     mate.y = 0;
-    mate.vx = (clamp(player.x + 2.35, -10.5, 10.5) - mate.x) * 3.5;
-    mate.vz = (-5.55 - mate.z) * 3.5;
+    mate.vx = (desiredX - mate.x) * (assisting ? 6.5 : 3.5);
+    mate.vz = (desiredZ - mate.z) * (assisting ? 6.5 : 3.5);
+    if (assisting) {
+      mate.action = ballGroup.position.y > 3.0 ? 'set' : 'receive';
+      mate.actionDuration = .48;
+      mate.actionTimer = mate.actionDuration;
+      ballGroup.position.set(mate.x, Math.max(ballGroup.position.y, 1.55), mate.z + .28);
+      sendBall('mate', 'set');
+      mate.assistCooldown = 1.45;
+      showCallout('MATE SET', 'teammate kept the rally alive', '#fff36e');
+      setMessage('teammate assist · jump in for the finish');
+    }
     mate.launchCooldown = Math.max(0, mate.launchCooldown - dt);
   }
 }
@@ -1037,6 +1117,24 @@ function updateAvatar(a, dt, input = false) {
       a.spring.pitch += .28;
       burst(v(a.x, .5 + a.y, a.z), 0xffffff, 8);
     }
+    // Side-wall run. The cyan rails mark a forgiving parkour lane on either court wall.
+    a.wallTimer = Math.max(0, (a.wallTimer || 0) - dt);
+    const nearWall = Math.abs(a.x) > 11.25 && a.y > .22 && a.y < 4.2;
+    if (!a.wallRun && nearWall && inputLength > 0) {
+      a.wallRun = true;
+      a.wallSide = a.x >= 0 ? 1 : -1;
+      a.wallTimer = .9;
+      a.action = 'wallrun';
+      a.actionDuration = .9;
+      a.actionTimer = .9;
+      showCallout('WALL RUN', 'kick off the glass rail', '#8efaff');
+      burst(v(a.wallSide * 11.55, a.y, a.z), 0x65f5ff, 8);
+    }
+    if (a.wallRun && (!nearWall || a.wallTimer <= 0)) {
+      a.wallRun = false;
+      a.wallSide = 0;
+      if (a.action === 'wallrun') a.action = 'idle';
+    }
     if (a.dashTimer <= 0) {
       const targetVx = wishX * practice.speed;
       const targetVz = wishZ * practice.speed;
@@ -1050,10 +1148,21 @@ function updateAvatar(a, dt, input = false) {
       if (distance <= maxStep) { a.vx = targetVx; a.vz = targetVz; }
       else { const s = maxStep / distance; a.vx += dvx * s; a.vz += dvz * s; }
     }
-    if ((just[' '] || just.space) && a.y <= .02) {
-      a.vy = 12.2; a.action = 'jump'; a.actionDuration = .45; a.actionTimer = .45;
-      a.spring.headVelY -= 2.4;
-      burst(v(a.x, .15, a.z), 0x9cffff, 7);
+    if (just[' '] || just.space) {
+      if (a.wallRun) {
+        // A wall jump kicks away from the glass and converts the run into a readable trick arc.
+        a.wallRun = false; a.wallTimer = 0;
+        a.vx = -a.wallSide * 8.6;
+        a.vy = 13.2;
+        a.action = 'wallkick'; a.actionDuration = .62; a.actionTimer = .62; a.trickName = 'wall-kick';
+        a.spring.twist += a.wallSide * .95;
+        showCallout('WALL KICK', 'launch back into the rally', '#fff06a');
+        burst(v(a.wallSide * 11.5, a.y, a.z), 0xfff06a, 14);
+      } else if (a.y <= .02) {
+        a.vy = 12.2; a.action = 'jump'; a.actionDuration = .45; a.actionTimer = .45;
+        a.spring.headVelY -= 2.4;
+        burst(v(a.x, .15, a.z), 0x9cffff, 7);
+      }
     }
   } else {
     const response = a === player ? practice.brake : 12;
@@ -1061,9 +1170,19 @@ function updateAvatar(a, dt, input = false) {
     if (speed <= maxStep) { a.vx = 0; a.vz = 0; } else { const s = (speed - maxStep) / speed; a.vx *= s; a.vz *= s; }
   }
   if (a !== mate || a.launchT <= 0) { a.x += .5 * (prevVx + a.vx) * dt; a.z += .5 * (prevVz + a.vz) * dt; }
-  const gravity = a.vy > 0 ? 26 : 32;
+  const gravity = a.wallRun ? 4.5 : (a.vy > 0 ? 26 : 32);
+  if (a.wallRun) {
+    a.x = a.wallSide * 11.58;
+    a.vx = 0;
+    a.vy = Math.max(a.vy, 3.8);
+  }
   const prevVy = a.vy; a.vy -= gravity * dt; a.y += .5 * (prevVy + a.vy) * dt;
   if (a.y < 0) {
+    if (a === player && a.action === 'trick' && prevVy < -7.0 && !a.ragdoll?.active) {
+      ragdollImpulse(a, { x: a.vx * .22, y: 2.4, z: a.vz * .22 }, .58, { spinZ: (a.spring.twist || 0) * 2.4 });
+      a.trickName = 'failed-landing';
+      showCallout('TRICK WIPEOUT', 'stick the landing next time', '#ff82c5');
+    }
     if (prevVy < -3.5) {
       a.spring.landDip = clamp(-prevVy * .022, 0, .24);
       a.spring.headVelY -= clamp(-prevVy * .35, 0, 3.6);
@@ -1078,6 +1197,7 @@ function updateAvatar(a, dt, input = false) {
   if (input) a.facing = look.yaw;
   else if (Math.hypot(a.vx, a.vz) > .15) a.facing = Math.atan2(a.vx, a.vz);
   a.energy = clamp(a.energy + dt * 18, 0, 100);
+  a.trickCooldown = Math.max(0, (a.trickCooldown || 0) - dt);
   a.actionTimer = Math.max(0, a.actionTimer - dt);
   if (a.actionTimer === 0 && a.action !== 'idle' && a.action !== 'launch') a.action = 'idle';
   a.launchCooldown = Math.max(0, a.launchCooldown - dt);
@@ -1120,14 +1240,21 @@ function updateBall(dt) {
   // CPU has a generous readable return window so solo play stays a rally instead of a coin flip.
   if (state.mode === 'cpu' && ballGroup.position.z > .7 && ballState.vz > 0 && state.cpuCooldown <= 0 && ballGroup.position.y < 6.1) {
     const d = Math.hypot(ballGroup.position.x - cpu.x, ballGroup.position.z - cpu.z);
-    if (d < 7.1) {
+    const lowBallPenalty = ballGroup.position.y < 2.0 ? .24 : 0;
+    const reach = clamp(.74 - d * .075 - lowBallPenalty, .16, .74);
+    if (d < 5.25 && Math.random() < reach) {
       cpu.action = ballGroup.position.y > 3.2 ? 'set' : 'receive';
       cpu.actionTimer = .4;
       ballGroup.position.set(clamp(ballGroup.position.x, -8, 8), Math.max(ballGroup.position.y, 1.5), 4.25);
       sendBall('cpu', ballGroup.position.y > 3.2 ? 'set' : 'receive');
       setMessage('cpu return · read the drop');
+    } else if (d < 6.4 && ballGroup.position.y < 2.5) {
+      cpu.action = 'dive';
+      cpu.actionTimer = .5;
+      ragdollImpulse(cpu, { x: (ballGroup.position.x - cpu.x) * .8, y: 2.4, z: -1.8 }, .62, { activeStrength: .1 });
+      setMessage('cpu mistimed the read · punish the gap');
     }
-    state.cpuCooldown = .7;
+    state.cpuCooldown = .82;
   }
   if (ballGroup.position.y < .26) {
     if (state.grace > 0 || state.roundRally === 0) {
@@ -1185,14 +1312,16 @@ function poseAvatar(a, t, dt = .016) {
   const isSet = action === 'set' || action === 'launch';
   const isSpike = action === 'spike';
   const isReceive = action === 'receive';
+  const isTrick = action === 'trick' || action === 'wallkick' || action === 'wallrun';
   const actionProg = a.actionDuration > 0 ? clamp(1 - a.actionTimer / a.actionDuration, 0, 1) : 0;
 
   // Update spring-damper secondary physics (floating head lag, torso dynamic lean, landing squash).
   const sp = a.spring;
   sp.landDip = damp(sp.landDip, 0, 14, dt);
-  const targetPitch = clamp(localFwd * .034 + accelFwd * .005 + (isReceive ? .32 : isSet ? -.08 : isSpike ? lerp(-.28, .38, smoothstep(actionProg)) : 0), -.42, .52);
-  const targetRoll = clamp(-localRight * .032 - accelRight * .004, -.26, .26);
-  const targetTwist = isSpike ? lerp(-.55, .45, smoothstep(actionProg)) : clamp(localRight * .025, -.18, .18);
+  const trickWave = isTrick ? Math.sin(Math.PI * smoothstep(actionProg)) : 0;
+  const targetPitch = clamp(localFwd * .034 + accelFwd * .005 + (isReceive ? .32 : isSet ? -.08 : isSpike ? lerp(-.28, .38, smoothstep(actionProg)) : isTrick ? .42 * trickWave : 0), -.62, .68);
+  const targetRoll = clamp(-localRight * .032 - accelRight * .004 + (a.wallRun ? -a.wallSide * .48 : 0), -.62, .62);
+  const targetTwist = isTrick ? (action === 'wallkick' ? lerp(-.9, .9, smoothstep(actionProg)) : trickWave * 1.2) : isSpike ? lerp(-.55, .45, smoothstep(actionProg)) : clamp(localRight * .025, -.18, .18);
   sp.pitch = damp(sp.pitch, targetPitch, 14, dt);
   sp.roll = damp(sp.roll, targetRoll, 13, dt);
   sp.twist = damp(sp.twist, targetTwist, 16, dt);
@@ -1257,6 +1386,13 @@ function poseAvatar(a, t, dt = .016) {
     handL = elbowL.clone().add(v(-.06, lerp(.12, -.24, whip), lerp(.14, -.12, whip)));
     elbowR = shoulderR.clone().add(v(.08, lerp(.32, .16, whip), lerp(-.12, .26, whip)));
     handR = elbowR.clone().add(v(-.04, lerp(.30, -.12, whip), lerp(-.06, .34, whip)));
+  } else if (isTrick) {
+    // Trick silhouette keeps the long limbs readable while the torso rolls through the arc.
+    const trick = Math.sin(Math.PI * smoothstep(actionProg));
+    elbowL = shoulderL.clone().add(v(-.22 - trick * .14, .08 + trick * .26, .08));
+    elbowR = shoulderR.clone().add(v(.22 + trick * .14, .08 + trick * .26, -.10));
+    handL = elbowL.clone().add(v(-.20 - trick * .12, -.02 + trick * .22, .18));
+    handR = elbowR.clone().add(v(.20 + trick * .12, -.02 + trick * .22, -.18));
   } else if (airborne) {
     // Dynamic mid-air balance: rising sweeps arms up, falling lifts arms gently outward.
     const rise = clamp(a.vy / 10, -1, 1);
@@ -1278,7 +1414,7 @@ function poseAvatar(a, t, dt = .016) {
   let kneeL, footL, kneeR, footR;
   if (airborne) {
     const tuck = clamp(a.vy / 11, -.6, 1);
-    const pike = isSpike ? .24 : 0;
+    const pike = isSpike ? .24 : isTrick ? .42 : 0;
     kneeL = hipL.clone().add(v(-.02, -.28 + Math.max(0, tuck) * .10, .16 + pike));
     kneeR = hipR.clone().add(v(.02, -.30 + Math.max(0, tuck) * .06, -.08 + pike));
     footL = kneeL.clone().add(v(-.01, -.32, -.22 - pike));
@@ -1338,7 +1474,7 @@ function poseAvatar(a, t, dt = .016) {
   p.handL.position.copy(aL[2]); p.handR.position.copy(aR[2]);
   p.footL.position.copy(lL[2]); p.footR.position.copy(lR[2]);
 
-  root.rotation.z = damp(root.rotation.z, clamp(localRight * .014, -.09, .09), 12, dt);
+  root.rotation.z = damp(root.rotation.z, clamp(localRight * .014 + (a.wallRun ? -a.wallSide * .48 : 0), -.58, .58), 12, dt);
   a.ring.position.set(a.x, .035, a.z);
   a.ring.scale.setScalar(1 + (action === 'launch' ? .2 : 0) + Math.sin(t * 7) * .025);
   a.ring.material.opacity = a === player ? .8 : .32;
@@ -1372,6 +1508,7 @@ function updateCamera(dt) {
   const targetDistance = clipCameraDistance(pivot, back, 4.2);
   cameraDistance = targetDistance < cameraDistance ? targetDistance : damp(cameraDistance, targetDistance, 10, dt);
   camera.position.copy(pivot).addScaledVector(back, cameraDistance);
+  if (state.screenShake > 0) { const s = state.screenShake; camera.position.x += (Math.random() - .5) * s; camera.position.y += (Math.random() - .5) * s * .55; camera.position.z += (Math.random() - .5) * s; }
   camera.lookAt(pivot.clone().addScaledVector(v(basis.forward3D.x, basis.forward3D.y, basis.forward3D.z), 16));
   const fov = practice.active ? 59 : 61 + clamp(ballGroup.position.y * .22, 0, 4) + (player.action === 'spike' ? 2.2 : 0);
   camera.fov = damp(camera.fov, fov, 8, dt);
@@ -1381,6 +1518,7 @@ function updateCamera(dt) {
 
 let physicsAccumulator = 0;
 function update(dt, t) {
+  state.screenShake = Math.max(0, state.screenShake - dt * 1.8);
   updateBallTrail();
   if (state.screen === 'live' || state.screen === 'practice') {
     updateAvatar(player, dt, true);
@@ -1477,6 +1615,7 @@ window.addEventListener('keydown', e => {
     }, 1.15);
   }
   if (!e.repeat && k === 'f') triggerDive();
+  if (!e.repeat && k === 'q') triggerTrick('aero-flip');
   if (!e.repeat && k === 'z') tryTouch('receive');
   if (!e.repeat && k === 'x') tryTouch('set');
   if (!e.repeat && k === 'c') tryTouch('spike');
