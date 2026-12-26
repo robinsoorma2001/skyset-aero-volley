@@ -439,7 +439,14 @@ const aeroBubbles = [];
 const bubbleMat = new THREE.MeshPhysicalMaterial({ color: 0x9cfaff, transparent: true, opacity: .24, roughness: .05, metalness: .05, clearcoat: 1, depthWrite: false });
 for (let i = 0; i < 20; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(.08 + (i % 4) * .035, 12, 8), bubbleMat.clone()); b.position.set((Math.random() - .5) * 30, 1.2 + Math.random() * 8, -12 + Math.random() * 26); b.userData.phase = Math.random() * 6.28; b.userData.speed = .08 + Math.random() * .12; scene.add(b); aeroBubbles.push(b); }
 const scoreCanvas = document.createElement('canvas'); scoreCanvas.width = 640; scoreCanvas.height = 170; const scoreCtx = scoreCanvas.getContext('2d'); scoreCtx.fillStyle = '#052367'; scoreCtx.fillRect(0, 0, 640, 170); scoreCtx.strokeStyle = '#7cf7ff'; scoreCtx.lineWidth = 8; scoreCtx.strokeRect(6, 6, 628, 158); scoreCtx.fillStyle = '#bbffff'; scoreCtx.font = '900 82px ui-monospace, monospace'; scoreCtx.textAlign = 'center'; scoreCtx.fillText('00  00', 320, 112); const scoreTexture = new THREE.CanvasTexture(scoreCanvas); const scorePanel = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 1.28), new THREE.MeshBasicMaterial({ map: scoreTexture, transparent: true, side: THREE.DoubleSide })); scorePanel.position.set(0, 8.2, 14.32); scene.add(scorePanel);
-function updateWorldScore() { if (!scoreCtx || !scoreTexture) return; scoreCtx.clearRect(0, 0, 640, 170); scoreCtx.fillStyle = '#052367'; scoreCtx.fillRect(0, 0, 640, 170); scoreCtx.strokeStyle = '#7cf7ff'; scoreCtx.strokeRect(6, 6, 628, 158); scoreCtx.fillStyle = '#bbffff'; scoreCtx.font = '900 82px ui-monospace, monospace'; scoreCtx.textAlign = 'center'; scoreCtx.fillText(`${String(state.scoreYou).padStart(2, '0')}  ${String(state.scoreCpu).padStart(2, '0')}`, 320, 112); scoreTexture.needsUpdate = true; }
+let worldScoreKey = '';
+function updateWorldScore() {
+  if (!scoreCtx || !scoreTexture) return;
+  const nextKey = `${state.scoreYou}:${state.scoreCpu}`;
+  if (nextKey === worldScoreKey) return;
+  worldScoreKey = nextKey;
+  scoreCtx.clearRect(0, 0, 640, 170); scoreCtx.fillStyle = '#052367'; scoreCtx.fillRect(0, 0, 640, 170); scoreCtx.strokeStyle = '#7cf7ff'; scoreCtx.strokeRect(6, 6, 628, 158); scoreCtx.fillStyle = '#bbffff'; scoreCtx.font = '900 82px ui-monospace, monospace'; scoreCtx.textAlign = 'center'; scoreCtx.fillText(`${String(state.scoreYou).padStart(2, '0')}  ${String(state.scoreCpu).padStart(2, '0')}`, 320, 112); scoreTexture.needsUpdate = true;
+}
 // Hanging plants and vines sell the open-air reference without blocking play.
 const vineMat = mat(0x1dbe66, { roughness: .32, clearcoat: .35 });
 for (const [x, z, len] of [[-13, 13.5, 2.5], [-6, 13.8, 1.7], [0, 13.95, 3.15], [8, 13.7, 2.2], [14, 13.3, 1.3]]) { const g = new THREE.Group(); g.position.set(x, 11.2, z); const stem = new THREE.Mesh(new THREE.CylinderGeometry(.035, .05, len, 8), vineMat); stem.position.y = -len / 2; g.add(stem); for (let i = 0; i < 4; i++) { const leaf = new THREE.Mesh(new THREE.SphereGeometry(.13, 8, 6), vineMat); leaf.scale.set(.65, .22, 1); leaf.position.set(Math.sin(i * 2.1) * .22, -len * (.2 + i * .18), Math.cos(i) * .08); g.add(leaf); } scene.add(g); }
@@ -1095,7 +1102,11 @@ function sendBall(from, type = 'receive', opts = {}) {
   // dipping into the court instead of floating through the back line.
   ballState.curveX = from === 'you' ? (opts.curve ?? ((type === 'spike' || type === 'setterDump') ? clamp(aimState.dir.x * 3.2, -3.8, 3.8) : 0)) : 0;
   ballState.topspin = from === 'you' ? (opts.topspin ?? (type === 'spike' ? 2.7 : type === 'setterDump' ? 1.6 : 0)) : 0;
-  ballState.bounces = 0; ballState.netLock = .22; state.lastTouch = from; state.rally++; state.roundRally++; state.cpuCooldown = .45; state.touchCooldown = .22;
+  ballState.bounces = 0; ballState.netLock = .22; state.lastTouch = from; state.rally++; state.roundRally++;
+  // A CPU mate set is a real two-touch sequence. Give the primary hitter a
+  // short reaction window instead of applying the normal defender lockout.
+  state.cpuCooldown = from === 'cpuMate' ? .05 : .45;
+  state.touchCooldown = .22;
   const label = type === 'setterDump' ? 'DUMP' : type === 'spike' ? 'SPIKE' : type === 'set' ? 'SET' : 'RECEIVE';
   const sub = type === 'setterDump' ? 'soft hands · hard read' : type === 'spike' ? (opts.charged ? 'trick charge · break the block' : 'drive along your aim') : type === 'set' ? 'set it high' : 'every touch is a skill';
   setMessage(type === 'spike' ? 'spike line · aimed on look ray' : type === 'setterDump' ? 'setter dump · over the tape' : type === 'set' ? 'high set · aimed on look ray' : 'perfect receive · aimed on look ray');
@@ -1399,10 +1410,13 @@ function updateAvatar(a, dt, input = false) {
         // Rapier blends the body back into the airborne wall-kick pose after the tumble.
         a.spring.pitch -= .65; a.spring.twist += a.wallSide * 1.8;
         a.wallSide = 0;
+        a.jumpBuffer = 0;
+        delete inputBuffer.space;
       } else if (a.y <= .02 || (a.coyoteTimer || 0) > 0) {
         a.vy = 12.2; a.action = 'jump'; a.actionDuration = .45; a.actionTimer = .45;
         a.spring.headVelY -= 2.4;
         a.coyoteTimer = 0; a.jumpBuffer = 0;
+        delete inputBuffer.space;
         burst(v(a.x, .15, a.z), 0x9cffff, 7);
       }
     }
@@ -1468,10 +1482,10 @@ function updateCpu(dt) {
     if (just.enter && cpu.y < .03) cpu.vy = 10;
   } else {
     const tier = cpuTier();
-    const incoming = ballGroup.position.z > .45 && ballState.vz > .05;
+    const incoming = ballGroup.position.z > .45 && (ballState.vz > .05 || state.cpuSetUp > 0);
     const landing = estimateBallLanding(ballGroup.position, ballState);
     const targetX = incoming ? clamp(landing.x, -9.6, 9.6) : clamp(ballGroup.position.x, -10.7, 10.7);
-    const targetZ = incoming ? clamp(landing.z, 1.3, 8.0) : 5.0;
+    const targetZ = incoming ? clamp(landing.z, state.cpuSetUp > 0 ? 1.35 : 1.3, 8.0) : 5.0;
     const maxSpeed = tier.speed + 1.0;
     const desiredVx = clamp((targetX - cpu.x) * (3.0 + tier.anticipation), -maxSpeed, maxSpeed);
     const desiredVz = clamp((targetZ - cpu.z) * (3.0 + tier.anticipation), -maxSpeed, maxSpeed);
@@ -1571,12 +1585,13 @@ function updateBall(dt) {
       sendBall(defender === cpuMate ? 'cpuMate' : 'cpu', action);
       setMessage(defender === cpuMate ? 'cpu mate return · zone covered' : 'cpu return · body contact');
       aeroTone(action === 'set' ? 430 : 300, .06, .018, 'sine');
+      state.cpuCooldown = .42;
     } else if (bestHorizontal < 2.8 && ballGroup.position.y < 1.8 && defender) {
       defender.action = 'dive'; defender.actionTimer = .5;
       ragdollImpulse(defender, { x: (ballGroup.position.x - defender.x) * 1.2, y: 2.4, z: -1.8 }, .62, { activeStrength: .1 });
       setMessage(defender === cpuMate ? 'cpu mate mistimed the read' : 'cpu mistimed the read · punish the gap');
+      state.cpuCooldown = .42;
     }
-    state.cpuCooldown = .82;
   }
   if (ballGroup.position.y < .26) {
     if (ballGroup.position.z > .2 && state.roundRally > 0) { finishPoint('you', 'ball down on rose side'); return; }
@@ -1862,6 +1877,7 @@ function update(dt, t) {
   state.screenShake = Math.max(0, state.screenShake - dt * 1.8);
   state.hitstop = Math.max(0, state.hitstop - dt);
   state.mateComboReady = Math.max(0, state.mateComboReady - simDt);
+  state.cpuSetUp = Math.max(0, state.cpuSetUp - simDt);
   player.trickChargeTimer = Math.max(0, (player.trickChargeTimer || 0) - simDt);
   frame.classList.toggle('slowmo', state.slowMo > 0);
   if (player.trickChargeTimer <= 0) player.trickCharge = 0;
@@ -1869,10 +1885,10 @@ function update(dt, t) {
     if (!(key in inputBuffer)) continue;
     inputBuffer[key] -= dt;
     const before = state.rally;
-    if (state.screen === 'live') tryTouch(action);
+    if (state.screen === 'live' && state.hitstop <= 0 && player.actionTimer <= 0) tryTouch(action);
     if (state.rally !== before || inputBuffer[key] <= 0) delete inputBuffer[key];
   }
-  if (inputBuffer.space !== undefined) { inputBuffer.space -= dt; player.jumpBuffer = Math.max(0, inputBuffer.space); if (inputBuffer.space <= 0) delete inputBuffer.space; }
+  if (inputBuffer.space !== undefined) { inputBuffer.space -= dt; player.jumpBuffer = Math.max(0, inputBuffer.space); if (inputBuffer.space <= 0) { player.jumpBuffer = 0; delete inputBuffer.space; } }
   updateBallTrail();
   aeroBubbles.forEach((b, i) => { b.position.y += b.userData.speed * dt; b.position.x += Math.sin(t * .45 + b.userData.phase) * .0015; if (b.position.y > 10.8) b.position.y = 1.0 + (i % 7) * 1.1; b.material.opacity = .16 + .08 * Math.sin(t * 1.2 + b.userData.phase); });
   if (mateLabelLife > 0) { mateLabelLife -= dt; mateLabel.position.set(mate.x, mate.y + 2.45, mate.z); mateLabel.material.opacity = clamp(mateLabelLife / .22, 0, 1); if (mateLabelLife <= 0) mateLabel.visible = false; }
