@@ -131,12 +131,12 @@ const RIG = {
   pelvisY: .84,
   shoulderLocal: { x: .235, y: .27, z: 0 },
   hipLocal: { x: .135, y: -.06, z: 0 },
-  armUpperLen: .31,
-  armLowerLen: .30,
+  armUpperLen: .36,
+  armLowerLen: .34,
   legUpperLen: .39,
   legLowerLen: .38,
-  armR0: .060, armR1: .084,
-  legR0: .078, legR1: .110
+  armR0: .070, armR1: .067,
+  legR0: .092, legR1: .086
 };
 
 const ragdollKeys = ['torso', 'pelvis', 'head', 'upperL', 'lowerL', 'upperR', 'lowerR', 'thighL', 'shinL', 'thighR', 'shinR'];
@@ -176,7 +176,7 @@ function makeRagdollRig(a) {
 
   makeBody('torso',  RAPIER.ColliderDesc.capsule(.18, .135), 1.35, .24, .55);
   makeBody('pelvis', RAPIER.ColliderDesc.ball(.12),          1.15, .24, .65);
-  makeBody('head',   RAPIER.ColliderDesc.ball(.165),         0.75, .22, .6);
+  makeBody('head',   RAPIER.ColliderDesc.ball(.20),          0.75, .22, .6);
   makeBody('upperL', RAPIER.ColliderDesc.ball(.068),         0.55, .3,  .75);
   makeBody('lowerL', RAPIER.ColliderDesc.ball(.06),          0.48, .3,  .75);
   makeBody('upperR', RAPIER.ColliderDesc.ball(.068),         0.55, .3,  .75);
@@ -636,18 +636,18 @@ function createAeroShellMaterial() {
   });
 }
 
-// Slender AEROSET inverted-teardrop torso: narrow rounded shoulders, tall smooth taper, rounded base.
+// AEROSET capsule torso: a soft gel pill with only a hint of shoulder taper.
 function createPearGeometry() {
   const profile = [
     new THREE.Vector2(0, -.36),
-    new THREE.Vector2(.082, -.35),
-    new THREE.Vector2(.155, -.30),
-    new THREE.Vector2(.182, -.21),
-    new THREE.Vector2(.186, -.10),
-    new THREE.Vector2(.166, .04),
-    new THREE.Vector2(.138, .17),
-    new THREE.Vector2(.102, .28),
-    new THREE.Vector2(.060, .34),
+    new THREE.Vector2(.105, -.35),
+    new THREE.Vector2(.150, -.30),
+    new THREE.Vector2(.170, -.21),
+    new THREE.Vector2(.176, -.10),
+    new THREE.Vector2(.170, .04),
+    new THREE.Vector2(.158, .17),
+    new THREE.Vector2(.138, .28),
+    new THREE.Vector2(.105, .34),
     new THREE.Vector2(0, .36)
   ];
   const geometry = new THREE.LatheGeometry(profile, 24);
@@ -773,8 +773,8 @@ function createAvatar(color, accent, name) {
   const root = new THREE.Group();
   const torso = new THREE.Mesh(createPearGeometry(), body); torso.scale.set(1.0, 1.0, .86); root.add(torso);
   const torsoShell = new THREE.Mesh(createPearGeometry(), shell); torsoShell.scale.set(1.06, 1.05, .92); root.add(torsoShell);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(.150, 22, 16), body); root.add(head);
-  const headShell = new THREE.Mesh(new THREE.SphereGeometry(.180, 22, 16), shell); root.add(headShell);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(.190, 22, 16), body); root.add(head);
+  const headShell = new THREE.Mesh(new THREE.SphereGeometry(.220, 22, 16), shell); root.add(headShell);
   const armL = createNoodleLimb(body, shell, RIG.armR0), armR = createNoodleLimb(body, shell, RIG.armR0);
   const legL = createNoodleLimb(body, shell, RIG.legR0), legR = createNoodleLimb(body, shell, RIG.legR0);
   for (const limb of [armL, armR, legL, legR]) { root.add(limb.core, limb.shell); limb.core.castShadow = true; }
@@ -1250,7 +1250,6 @@ function resetGame() {
 
 function finishPoint(winner, reason) {
   if (state.screen !== 'live') return;
-  if (document.pointerLockElement === canvas) document.exitPointerLock?.();
   if (winner === 'you') { state.scoreYou++; state.styleMeter = clamp(state.styleMeter + activeMap().styleBonus, 0, 100); setMessage(reason || 'clean finish'); }
   else { state.scoreCpu++; setMessage(reason || 'ball down'); }
   const winnerAvatar = winner === 'you' ? player : cpu;
@@ -2311,6 +2310,7 @@ function update(dt, t) {
     updateMate(simDt);
     if (state.pointTimer <= 0) {
       if (state.scoreYou >= 5 || state.scoreCpu >= 5) {
+        if (document.pointerLockElement === canvas) document.exitPointerLock?.();
         state.screen = 'end';
         ui.end.hidden = false;
         ui.endTitle.textContent = state.scoreYou >= 5 ? 'Gold side wins.' : 'Rally reset.';
