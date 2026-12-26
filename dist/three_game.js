@@ -857,6 +857,12 @@ window.__aeroDebug = () => {
       ragdollMode: player.ragdoll?.mode ?? 'none',
       ragdollTimer: player.ragdoll?.timer ?? 0,
       ragdollJointCount: player.ragdoll?.joints?.length ?? 0,
+      action: player.action ?? 'idle',
+      actionTimer: player.actionTimer ?? 0,
+      wallRun: !!player.wallRun,
+      wallSide: player.wallSide ?? 0,
+      wallTimer: player.wallTimer ?? 0,
+      trickName: player.trickName ?? null,
       torsoY: t ? t.y : null,
       torsoQuat: q ? { x: q.x, y: q.y, z: q.z, w: q.w } : null,
       headY: h ? h.y : null

@@ -196,7 +196,9 @@ function makeRagdollRig(a) {
     recoverTimer: 0,
     recoverDuration: .34,
     recoverSnap: null,
-    activeStrength: 0
+    activeStrength: 0,
+    recoverToAir: false,
+    recoverAction: null
   };
 }
 
@@ -265,6 +267,8 @@ function ragdollImpulse(a, impulse, duration = 1.05, opts = {}) {
   r.recoverTimer = 0;
   r.recoverSnap = null;
   r.activeStrength = opts.activeStrength ?? 0;
+  r.recoverToAir = !!opts.recoverToAir;
+  r.recoverAction = opts.recoverAction ?? null;
   a.action = 'ragdoll';
   a.actionTimer = duration;
 
@@ -303,17 +307,25 @@ function endRagdollToRecover(a) {
   if (!r || !r.active) return;
   const bounds = a === cpu || a === cpuMate ? [0.75, 8.25] : [-8.25, -.75];
   const tPos = r.bodies.torso.translation();
+  const tVel = r.bodies.torso.linvel();
   a.x = clamp(tPos.x, -12.1, 12.1);
   a.z = clamp(tPos.z, bounds[0], bounds[1]);
-  a.y = 0;
-  a.vx = a.vy = a.vz = 0;
+  if (r.recoverToAir) {
+    a.y = clamp(tPos.y - RIG.torsoY, .06, 8.0);
+    a.vx = tVel.x; a.vy = tVel.y; a.vz = tVel.z;
+  } else {
+    a.y = 0;
+    a.vx = a.vy = a.vz = 0;
+  }
   r.recoverSnap = captureRagdollSnapshot(a);
   r.active = false;
   r.mode = 'recover';
   r.timer = 0;
   r.recoverTimer = r.recoverDuration;
-  a.action = 'idle';
-  a.actionTimer = 0;
+  a.action = r.recoverAction ?? 'idle';
+  a.actionTimer = r.recoverAction ? .62 : 0;
+  r.recoverToAir = false;
+  r.recoverAction = null;
   for (const body of Object.values(r.bodies)) {
     body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true);
   }
@@ -857,6 +869,12 @@ window.__aeroDebug = () => {
       ragdollMode: player.ragdoll?.mode ?? 'none',
       ragdollTimer: player.ragdoll?.timer ?? 0,
       ragdollJointCount: player.ragdoll?.joints?.length ?? 0,
+      action: player.action ?? 'idle',
+      actionTimer: player.actionTimer ?? 0,
+      wallRun: !!player.wallRun,
+      wallSide: player.wallSide ?? 0,
+      wallTimer: player.wallTimer ?? 0,
+      trickName: player.trickName ?? null,
       torsoY: t ? t.y : null,
       torsoQuat: q ? { x: q.x, y: q.y, z: q.z, w: q.w } : null,
       headY: h ? h.y : null
