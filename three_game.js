@@ -1322,7 +1322,7 @@ window.__aeroDebug = () => {
 
 function resetRound() {
   state.roundTime = 0; state.roundRally = 0; state.grace = 7.0; state.cpuCooldown = .8; state.touchCooldown = .4; state.lastTouch = 'cpu'; state.playerTouched = false; state.userActed = false; state.engaged = false; state.cpuSaveAttemptRally = -1;
-  player.swingLock = 0; player.airSwing = false;
+  player.swingLock = 0; player.airSwing = false; player.missedSpike = false;
   trailReady = false;
   state.callout = 0; frame.classList.remove('callout');
   state.hitstop = 0; state.slowMo = 0; state.cpuSetUp = 0; state.setUpSpike = false; state.mateComboReady = 0; state.mateSetSpot = null; frame.classList.remove('slowmo'); ballState.bounces = 0; ballState.netLock = 0; ballState.curveX = 0; ballState.topspin = 0; ballState.wind = activeMap().wind * (Math.random() < .5 ? -1 : 1);
@@ -1447,7 +1447,7 @@ function tryTouch(type) {
   const nearNet = Math.abs(player.z) < 1.55 && Math.abs(ballGroup.position.z) < 1.25;
   const lowGroundedSpike = type === 'spike' && player.y < .65;
   const netBlock = (type === 'receive' || type === 'set') && player.y > .48 && nearNet && ballState.vz < -.2 && ballGroup.position.y > 2.35 && ballToPlayer < 2.85;
-  if (lowGroundedSpike && !netBlock) { player.swingLock = Math.max(player.swingLock || 0, .35); setMessage('jump to spike · get under the ball'); return; }
+  if (lowGroundedSpike && !netBlock) { player.swingLock = Math.max(player.swingLock || 0, .35); player.missedSpike = true; setMessage('jump to spike · get under the ball'); return; }
   const idealContactY = player.y + 1.62;
   const contactTimingError = Math.abs(ballGroup.position.y - idealContactY);
   const perfectParry = type === 'receive' && ballState.vz < -1.2 && incomingSpeed > 9.5 && ballToPlayer < 1.25 && contactTimingError < .30 && ballGroup.position.y > 1.1 && ballGroup.position.y < 3.2;
@@ -1475,6 +1475,7 @@ function tryTouch(type) {
     const missLock = player.y > .05 ? 1.1 : .35;
     player.swingLock = Math.max(player.swingLock || 0, missLock);
     player.airSwing = player.y > .05;
+    player.missedSpike = shotType === 'spike';
     setMessage(shotType === 'spike' ? 'jump closer to spike' : 'move under the ball');
     return;
   }
@@ -2444,7 +2445,14 @@ function update(dt, t) {
   if (player.trickChargeTimer <= 0) player.trickCharge = 0;
   for (const [key, action] of [['z', 'receive'], ['x', 'set'], ['c', 'spike']]) {
     if (!(key in inputBuffer)) continue;
-    if (player.swingLock > 0) { if (state.message !== 'recovering · wait for the next touch') setMessage('recovering · wait for the next touch'); delete inputBuffer[key]; continue; }
+    if (player.swingLock > 0) {
+      // A missed spike can still be rescued by a buffered receive. Keep that Z
+      // until the lock expires, while other inputs remain committed.
+      if (key === 'z' && player.missedSpike) continue;
+      if (state.screen === 'live' && state.roundRally > 0 && ballGroup.position.y > .3 && state.message !== 'recovering · wait for the next touch') setMessage('recovering · wait for the next touch');
+      delete inputBuffer[key]; continue;
+    }
+    player.missedSpike = false;
     // A spike is swung in the air: C pressed on the ground, or together with
     // Space, only explains itself.
     inputBuffer[key] -= dt;
@@ -2456,7 +2464,12 @@ function update(dt, t) {
       delete inputBuffer[key];
       // A swing that meets nothing is a commitment: without this, holding a
       // rhythm on the keys beats reading the ball. Landing ends an air swing.
-      if (couldTouch && state.mode === 'cpu' && !practice.active) { player.swingLock = player.y > .05 ? 1.1 : .7; player.airSwing = player.y > .05; setMessage('swung early · wait for the ball'); }
+      if (couldTouch && state.mode === 'cpu' && !practice.active) {
+        player.swingLock = player.y > .05 ? 1.1 : .7;
+        player.airSwing = player.y > .05;
+        player.missedSpike = key === 'c';
+        setMessage(ballGroup.position.y < player.y + (key === 'c' ? 1.4 : .7) ? 'swung late · meet it higher' : 'swung early · wait for the ball');
+      }
     }
   }
   if (state.mode === 'local' && state.screen === 'live') {
