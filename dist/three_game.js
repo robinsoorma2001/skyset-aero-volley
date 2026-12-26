@@ -1530,7 +1530,7 @@ function sendBall(from, type = 'receive', opts = {}) {
   burst(ballGroup.position, type === 'spike' ? 0xffef52 : 0x9cffff, type === 'spike' ? 18 : 9);
   if (opts.charged || opts.parry || type === 'setterDump') impactRing(ballGroup.position, opts.charged ? 0xffef52 : 0x8efaff);
   state.maxRally = Math.max(state.maxRally, state.roundRally);
-  recordReplayEvent('touch', { from, type, rally: state.roundRally, x: ballGroup.position.x, y: ballGroup.position.y, z: ballGroup.position.z });
+  recordReplayEvent('touch', { from, type, shotType: type, rally: state.roundRally, x: ballGroup.position.x, y: ballGroup.position.y, z: ballGroup.position.z });
   aeroTone(type === 'spike' ? 620 : type === 'set' ? 480 : 340, type === 'spike' ? .13 : .07, type === 'spike' ? .042 : .022, type === 'spike' ? 'sawtooth' : 'sine');
 }
 
@@ -1660,7 +1660,8 @@ function triggerDive() {
   // Hold a readable flat dive for a tenth of a second before releasing the
   // articulated rig. The source game sells the launch silhouette first, then
   // lets the limbs tumble on impact.
-  player.divePending = { timer: .12, impulse: { x: dx * 5.6, y: 3.6, z: dz * 5.6 }, opts: { spinX: dz * 1.8, spinZ: -dx * 1.8 } };
+  const diveLift = player.y > .25 ? .9 : 3.6;
+  player.divePending = { timer: .12, impulse: { x: dx * 5.6, y: diveLift, z: dz * 5.6 }, opts: { spinX: dz * 1.8, spinZ: -dx * 1.8 } };
   player.diveCooldown = .78;
   player.action = 'dive'; player.actionDuration = .12; player.actionTimer = .12;
   burst(v(player.x, .35 + player.y, player.z), 0x9cffff, 16); state.screenShake = .2; flashFrame(180);
@@ -2194,7 +2195,9 @@ function updateBall(dt) {
     const heat = state.setUpSpike ? clamp((Math.hypot(ballState.vx, ballState.vy, ballState.vz) - 12) / 8, 0, 1) * .55 : 0;
     const saveChance = defender ? clamp(tier.save - heat + clamp(1 - bestContact / Math.max(bestReach, .01), 0, 1) * .24, .12, .97) : 0;
     if (defender && bestContact < bestReach && canAttempt && (state.cpuSaveAttemptRally = state.roundRally, Math.random() < saveChance)) {
-      const action = ballGroup.position.y > 2.75 ? 'set' : 'receive';
+      // The pair's rhythm is stateful. Touch count wins over ball height so a
+      // high first dig still reads as RECEIVE before the setter callout.
+      const action = cpuPlay.touches === 0 ? 'receive' : 'set';
       defender.action = action; defender.actionDuration = .4; defender.actionTimer = .4;
       sendBall(defender === cpuMate ? 'cpuMate' : 'cpu', action);
       setMessage(action === 'set' ? 'cpu set · close the hitter' : defender === cpuMate ? 'cpu mate return · zone covered' : 'cpu return · body contact');
