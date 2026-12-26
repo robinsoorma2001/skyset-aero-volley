@@ -14,6 +14,7 @@ const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const lerp = (a, b, t) => a + (b - a) * t;
 const v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const keys = Object.create(null), just = Object.create(null);
+const moveForward = new THREE.Vector3(), moveRight = new THREE.Vector3();
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0879ce);
 scene.fog = new THREE.Fog(0x0a6fc2, 28, 75);
@@ -120,7 +121,26 @@ function sendBall(from, type = 'receive') { const towardCpu = from === 'you' || 
 function tryTouch(type) { if (state.screen !== 'live' || state.touchCooldown > 0) return; player.action = type; player.actionTimer = .45; const hand = v(player.x, player.y + (type === 'spike' ? 2.6 : 2.2), player.z + .2); const dist = ballGroup.position.distanceTo(hand); const canSpike = type === 'spike' && player.y < .85 && ballGroup.position.y < 2.8; if (dist > (type === 'spike' ? 2.55 : 3.15)) { setMessage(type === 'spike' ? 'jump closer to spike' : 'move under the ball'); return; } if (canSpike) { setMessage('jump to spike · get under the ball'); return; } const lift = type === 'spike' ? 1.0 : 0; ballGroup.position.x += clamp((player.x - ballGroup.position.x) * .28, -0.35, .35); ballGroup.position.z = player.z + .55; ballGroup.position.y = Math.max(ballGroup.position.y, player.y + (type === 'spike' ? 2.25 : 1.75)); if (type === 'spike') ragdollImpulse(player, { x: player.vx * .15, y: 1.4, z: 2.2 }, .42); sendBall('you', type); }
 function launchMate() { if (state.screen !== 'live' || mate.launchCooldown > 0 || mate.launchT > 0) return; mate.launchT = .001; mate.launchFrom.set(mate.x, mate.y, mate.z); mate.launchTarget.set(clamp(ballGroup.position.x, -8, 8), 0, -1.0); mate.launchHit = false; mate.launchCooldown = 2.6; mate.action = 'launch'; mate.actionTimer = 1.1; ragdollImpulse(mate, { x: mate.vx * .12, y: 7.5, z: -1.2 }, .8); showCallout('TWIN BOOST', 'launch your teammate sky-high', '#ffffff'); setMessage('teammate launch · aim for the spike'); }
 function updateMate(dt) { if (mate.launchT > 0) { mate.launchT += dt / 1.15; const p = clamp(mate.launchT, 0, 1); mate.x = lerp(mate.launchFrom.x, mate.launchTarget.x, p); mate.z = lerp(mate.launchFrom.z, mate.launchTarget.z, p); mate.y = Math.sin(p * Math.PI) * 5.1; mate.vx = (mate.x - mate.launchFrom.x) / 1.15; mate.vz = (mate.z - mate.launchFrom.z) / 1.15; if (!mate.launchHit && p > .48) { mate.launchHit = true; ballGroup.position.set(mate.x, Math.max(ballGroup.position.y, mate.y + .25), mate.z + .18); sendBall('mate', 'spike'); } if (p >= 1) { mate.launchT = 0; mate.y = 0; mate.vx = mate.vz = 0; mate.action = 'idle'; } } else { mate.x = lerp(mate.x, player.x + 2.35, dt * 3.5); mate.z = lerp(mate.z, -5.55, dt * 3.5); mate.y = 0; mate.vx = (player.x + 2.35 - mate.x) * 3.5; mate.vz = (-5.55 - mate.z) * 3.5; mate.launchCooldown = Math.max(0, mate.launchCooldown - dt); } }
-function updateAvatar(a, dt, input = false) { const ax = input ? ((keys.d ? 1 : 0) - (keys.a ? 1 : 0)) : 0; const az = input ? ((keys.w ? 1 : 0) - (keys.s ? 1 : 0)) : 0; if (input) { const dash = just.shift && a.energy > 22; const speed = dash ? 12.5 : 6.8; a.vx = lerp(a.vx, ax * speed, Math.min(1, dt * 12)); a.vz = lerp(a.vz, az * speed, Math.min(1, dt * 12)); if (dash && (ax || az)) { a.energy -= 22; burst(v(a.x, .7 + a.y, a.z), 0xffffff, 8); } if ((just[' '] || just.space) && a.y <= .02) { a.vy = 13.1; ragdollImpulse(a, { x: a.vx * .08, y: 1.8, z: a.vz * .08 }, .34); a.action = 'jump'; a.actionTimer = .55; burst(v(a.x, .15, a.z), 0x9cffff, 7); } } else { a.vx = lerp(a.vx, 0, Math.min(1, dt * 5)); a.vz = lerp(a.vz, 0, Math.min(1, dt * 5)); }
+function updateAvatar(a, dt, input = false) {
+  const ax = input ? ((keys.d ? 1 : 0) - (keys.a ? 1 : 0)) : 0;
+  const az = input ? ((keys.w ? 1 : 0) - (keys.s ? 1 : 0)) : 0;
+  if (input) {
+    // Convert keyboard input from the camera's view instead of raw world axes.
+    // This keeps W forward and D right even while the camera tracks the ball.
+    camera.getWorldDirection(moveForward);
+    moveForward.y = 0;
+    if (moveForward.lengthSq() < .001) moveForward.set(0, 0, 1);
+    else moveForward.normalize();
+    moveRight.set(moveForward.z, 0, -moveForward.x).normalize();
+    const moveX = moveRight.x * ax + moveForward.x * az;
+    const moveZ = moveRight.z * ax + moveForward.z * az;
+    const dash = just.shift && a.energy > 22;
+    const speed = dash ? 12.5 : 6.8;
+    a.vx = lerp(a.vx, moveX * speed, Math.min(1, dt * 12));
+    a.vz = lerp(a.vz, moveZ * speed, Math.min(1, dt * 12));
+    if (dash && (ax || az)) { a.energy -= 22; burst(v(a.x, .7 + a.y, a.z), 0xffffff, 8); }
+    if ((just[' '] || just.space) && a.y <= .02) { a.vy = 13.1; ragdollImpulse(a, { x: a.vx * .08, y: 1.8, z: a.vz * .08 }, .34); a.action = 'jump'; a.actionTimer = .55; burst(v(a.x, .15, a.z), 0x9cffff, 7); }
+  } else { a.vx = lerp(a.vx, 0, Math.min(1, dt * 5)); a.vz = lerp(a.vz, 0, Math.min(1, dt * 5)); }
   if (a !== mate || a.launchT <= 0) { a.x += a.vx * dt; a.z += a.vz * dt; }
   a.vy -= 20 * dt; a.y += a.vy * dt; if (a.y < 0) { a.y = 0; a.vy = 0; }
   const bounds = a === cpu || a === cpuMate ? [0.75, 8.25] : [-8.25, -.75]; a.x = clamp(a.x, -12.1, 12.1); a.z = clamp(a.z, bounds[0], bounds[1]); a.energy = clamp(a.energy + dt * 18, 0, 100); a.actionTimer = Math.max(0, a.actionTimer - dt); if (a.actionTimer === 0 && a.action !== 'idle' && a.action !== 'launch') a.action = 'idle'; a.launchCooldown = Math.max(0, a.launchCooldown - dt); }
