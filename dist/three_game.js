@@ -2025,11 +2025,12 @@ function keepCpuLanes() {
   if (distance >= 1.6) return;
   const nx = distance > .001 ? dx / distance : 1;
   const nz = distance > .001 ? dz / distance : 0;
-  const push = (1.6 - distance) * .52;
-  cpu.x = clamp(cpu.x - nx * push, -12.1, 12.1);
-  cpu.z = clamp(cpu.z - nz * push, .75, 8.25);
-  cpuMate.x = clamp(cpuMate.x + nx * push, -12.1, 12.1);
-  cpuMate.z = clamp(cpuMate.z + nz * push, .75, 8.25);
+  // Separate with a short impulse instead of moving transforms directly. The
+  // pair still respects its lanes, while their bodies remain continuous to the
+  // camera and to Rapier-driven ragdolls.
+  const push = clamp((1.6 - distance) * 4.2, 0, 5.5);
+  cpu.vx -= nx * push; cpu.vz -= nz * push;
+  cpuMate.vx += nx * push; cpuMate.vz += nz * push;
 }
 
 function faceAvatarToBall(a) {
