@@ -75,7 +75,9 @@ const goldLight = new THREE.PointLight(0xffbb31, 2, 22, 2); goldLight.position.s
 
 function mat(color, opts = {}) { return new THREE.MeshPhysicalMaterial({ color, roughness: opts.roughness ?? .16, metalness: opts.metalness ?? .05, clearcoat: opts.clearcoat ?? .92, clearcoatRoughness: opts.clearcoatRoughness ?? .06, emissive: opts.emissive ?? 0, emissiveIntensity: opts.emissiveIntensity ?? 0, transparent: opts.transparent ?? false, opacity: opts.opacity ?? 1, side: opts.side ?? THREE.FrontSide }); }
 const floorMat = mat(0x075ac4, { roughness: .44, metalness: .01, clearcoat: .24 });
-floorMat.envMapIntensity = .02; floorMat.specularIntensity = .24; floorMat.roughness = .52; floorMat.clearcoat = .10;
+// Keep the court lightweight while giving it the wet, polished gel-glass read
+// from the source clips.
+floorMat.envMapIntensity = .16; floorMat.specularIntensity = .42; floorMat.roughness = .34; floorMat.clearcoat = .22;
 const frameMat = mat(0x052e87, { roughness: .18, metalness: .45, clearcoat: .86 });
 const glassMat = mat(0x28c6f1, { roughness: .05, transparent: true, opacity: .07, side: THREE.DoubleSide });
 const whiteMat = mat(0xe9ffff, { roughness: .16, clearcoat: 1 });
@@ -451,7 +453,12 @@ for (const side of [-1, 1]) { box([.045, 9.2, 21.5], [side * 12.65, 4.6, 0], gla
 for (const x of [-16, -12, -8, -4, 0, 4, 8, 12, 16]) { box([.12, 12, .14], [x, 6, 14.35], frameMat); box([.12, 12, .14], [x, 6, -14.35], frameMat); }
 for (const z of [-12, -8, -4, 0, 4, 8, 12]) { box([.14, 12, .12], [-17.35, 6, z], frameMat); box([.14, 12, .12], [17.35, 6, z], frameMat); }
 box([36, .12, .12], [0, 11.7, 14.35], frameMat); box([36, .12, .12], [0, 11.7, -14.35], frameMat);
-for (const x of [-10, -5, 0, 5, 10]) { box([.12, .08, 18], [x, 11.4, 0], frameMat); const strip = box([1.4, .07, 5.2], [x + 1.6, 11.28, 0], new THREE.MeshBasicMaterial({ color: 0xeaffff })); strip.rotation.z = Math.PI / 2; }
+for (const x of [-10, -5, 0, 5, 10]) {
+  box([.12, .08, 18], [x, 11.4, 0], frameMat);
+  // Horizontal fluorescent bars match the source roof rhythm. The old
+  // rotated block read as vertical blades in the camera.
+  box([3.8, .055, .18], [x + 1.2, 11.28, 0], new THREE.MeshBasicMaterial({ color: 0xeaffff }));
+}
 for (const x of [-9, -3, 3, 9]) for (const z of [-5.2, 1.2, 7.0]) box([2.8, .045, 1.05], [x, 11.74, z], new THREE.MeshBasicMaterial({ color: 0xf4ffff, transparent: true, opacity: .9 }));
 // Outside horizon, visible through the far glass.
 const skyCanvas = document.createElement('canvas'); skyCanvas.width = 768; skyCanvas.height = 320;
@@ -493,14 +500,19 @@ function redrawFloor(mapId) {
   const hex = n => `#${n.toString(16).padStart(6, '0')}`;
   ctx.fillStyle = hex(MAPS[mapId]?.floor ?? MAPS.atrium.floor); ctx.fillRect(0, 0, 512, 512);
   if (mapId === 'pool') {
-    ctx.strokeStyle = 'rgba(149,255,255,.36)'; ctx.lineWidth = 4;
+    ctx.fillStyle = 'rgba(124,255,191,.22)'; ctx.fillRect(0, 0, 512, 512);
+    ctx.strokeStyle = 'rgba(164,255,231,.42)'; ctx.lineWidth = 4;
     for (let r = 18; r < 260; r += 34) { ctx.beginPath(); ctx.arc(100 + (r % 3) * 110, 260, r, 0, Math.PI * 2); ctx.stroke(); }
+    ctx.strokeStyle = 'rgba(225,255,235,.24)'; ctx.lineWidth = 2;
+    for (let i = -40; i < 560; i += 48) { ctx.beginPath(); ctx.moveTo(i, 512); ctx.quadraticCurveTo(i + 24, 350, i + 72, 0); ctx.stroke(); }
   } else if (mapId === 'skyrail') {
     ctx.strokeStyle = 'rgba(137,213,255,.30)'; ctx.lineWidth = 3;
     for (let i = 0; i <= 512; i += 32) { ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 512); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(512, i); ctx.stroke(); }
   } else if (mapId === 'arcade') {
-    const tile = 64; for (let y = 0; y < 512; y += tile) for (let x = 0; x < 512; x += tile) if (((x / tile) + (y / tile)) % 2 === 0) { ctx.fillStyle = 'rgba(255,247,220,.34)'; ctx.fillRect(x, y, tile, tile); }
-    ctx.strokeStyle = 'rgba(255,255,255,.48)'; ctx.lineWidth = 3; for (let i = 0; i <= 512; i += tile) { ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 512); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(512, i); ctx.stroke(); }
+    // Solar Matrix keeps the source's luminous pale floor under the amber sky.
+    ctx.fillStyle = 'rgba(226,248,255,.48)'; ctx.fillRect(0, 0, 512, 512);
+    const tile = 64; for (let y = 0; y < 512; y += tile) for (let x = 0; x < 512; x += tile) if (((x / tile) + (y / tile)) % 2 === 0) { ctx.fillStyle = 'rgba(255,223,152,.25)'; ctx.fillRect(x, y, tile, tile); }
+    ctx.strokeStyle = 'rgba(255,255,255,.62)'; ctx.lineWidth = 3; for (let i = 0; i <= 512; i += tile) { ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 512); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(512, i); ctx.stroke(); }
   } else {
     ctx.strokeStyle = 'rgba(175,255,255,.22)'; ctx.lineWidth = 5;
     for (let i = -120; i < 620; i += 72) { ctx.beginPath(); ctx.moveTo(i, 512); ctx.quadraticCurveTo(i + 80, 360, i + 160, 0); ctx.stroke(); }
@@ -896,7 +908,7 @@ const MAPS = {
   atrium: { title: 'SUN DECK', detail: 'open sky · balanced flight', gravity: 17.5, wind: 0, jumpMult: 1, accelMult: 1, brakeMult: 1, wallTimer: .9, netUpdraft: 0, styleBonus: 0, floor: 0x075ac4, frame: 0x052e87, glass: 0x28c6f1, bg: 0x0879ce, accent: 0xffe238 },
   pool: { title: 'BLISS MEADOW', detail: 'emerald waterlight · slow loft · ripple lanes', gravity: 15.8, wind: .16, jumpMult: 1, accelMult: .86, brakeMult: .78, wallTimer: .9, netUpdraft: 2.4, styleBonus: 2, floor: 0x056fba, frame: 0x06438d, glass: 0x3be7f0, bg: 0x13b7d3, accent: 0x8efaff },
   skyrail: { title: 'AURORA HEX', detail: 'midnight glass · wall-kick routes · crosswind', gravity: 14.8, wind: 1.25, jumpMult: 1.08, accelMult: 1, brakeMult: 1, wallTimer: 1.35, netUpdraft: 0, styleBonus: 5, floor: 0x1555c7, frame: 0x24359a, glass: 0x55c9ff, bg: 0x394fd1, accent: 0xfff06a },
-  arcade: { title: 'SOLAR MATRIX', detail: 'amber grid · tight angles · style bonus', gravity: 18.4, wind: -.18, jumpMult: 1, accelMult: 1.08, brakeMult: 1.04, wallTimer: .9, netUpdraft: 0, styleBonus: 8, floor: 0x1642a8, frame: 0x171d72, glass: 0x3e9ce5, bg: 0x151f82, accent: 0xff70c2 }
+  arcade: { title: 'SOLAR MATRIX', detail: 'amber grid · tight angles · style bonus', gravity: 18.4, wind: -.18, jumpMult: 1, accelMult: 1.08, brakeMult: 1.04, wallTimer: .9, netUpdraft: 0, styleBonus: 8, floor: 0x76b4df, frame: 0x171d72, glass: 0x3e9ce5, bg: 0x151f82, accent: 0xff70c2 }
 };
 const activeMap = () => MAPS[state.map] || MAPS.atrium;
 const mapGravity = () => activeMap().gravity;
