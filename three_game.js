@@ -912,7 +912,7 @@ function updateAimReticle() {
       const hx = origin.x + dir.x * t;
       const hz = origin.z + dir.z * t;
       if (Math.abs(hx) <= 13.5 && Math.abs(hz) <= 9.5) {
-        aimState.target.set(clamp(hx, -10.8, 10.8), .27, clamp(hz, -8.0, 8.0));
+        aimState.target.set(clamp(hx, -9.4, 9.4), .27, clamp(hz, -6.8, 6.8));
         hit = true;
       }
     }
@@ -923,9 +923,9 @@ function updateAimReticle() {
     const pitch = Math.asin(clamp(dir.y, -.92, .92));
     const dist = clamp(10.5 - pitch * 4.5, 4.5, 13.5);
     aimState.target.set(
-      clamp(player.x + fx * dist, -10.8, 10.8),
+      clamp(player.x + fx * dist, -9.4, 9.4),
       .27,
-      clamp(player.z + fz * dist, -8.0, 8.0)
+      clamp(player.z + fz * dist, -6.8, 6.8)
     );
   }
   aimState.floorHit = hit;
@@ -978,7 +978,7 @@ function computePlayerShotFromLookRay(type, fromPos, pace = 1) {
       const pz = origin.z + dir.z * t;
       // Ensure the hit lies ahead of the ball along horizontal look direction.
       if ((px - fromPos.x) * fx + (pz - fromPos.z) * fz > .6) {
-        floorPoint = v(clamp(px, -10.8, 10.8), .27, clamp(pz, -7.8, 8.0));
+        floorPoint = v(clamp(px, -9.4, 9.4), .27, clamp(pz, -6.8, 6.8));
       }
     }
   }
@@ -1006,7 +1006,7 @@ function computePlayerShotFromLookRay(type, fromPos, pace = 1) {
     if (floorPoint) target = v(floorPoint.x, .27, floorPoint.z);
     else {
       const dist = clamp(4.6 - pitch * 2.0, 3.2, 6.6);
-      target = v(clamp(fromPos.x + fx * dist, -10.6, 10.6), .27, clamp(fromPos.z + fz * dist, -7.6, 7.6));
+      target = v(clamp(fromPos.x + fx * dist, -9.4, 9.4), .27, clamp(fromPos.z + fz * dist, -6.8, 6.8));
     }
     const horizDist = Math.hypot(target.x - fromPos.x, target.z - fromPos.z);
     flightTime = clamp(.42 + horizDist * .035, .42, .72);
@@ -1016,7 +1016,7 @@ function computePlayerShotFromLookRay(type, fromPos, pace = 1) {
       target = v(floorPoint.x, 2.05, floorPoint.z);
     } else {
       const dist = clamp(6.4 - pitch * 4.8, 2.2, 10.5);
-      target = v(clamp(fromPos.x + fx * dist, -10.6, 10.6), 2.05, clamp(fromPos.z + fz * dist, -7.6, 7.6));
+      target = v(clamp(fromPos.x + fx * dist, -9.4, 9.4), 2.05, clamp(fromPos.z + fz * dist, -6.8, 6.8));
     }
     const horizDist = Math.hypot(target.x - fromPos.x, target.z - fromPos.z);
     flightTime = clamp(.90 + pitch * .38 + horizDist * .038, .85, 1.42);
@@ -1250,6 +1250,7 @@ function resetGame() {
 
 function finishPoint(winner, reason) {
   if (state.screen !== 'live') return;
+  if (document.pointerLockElement === canvas) document.exitPointerLock?.();
   if (winner === 'you') { state.scoreYou++; state.styleMeter = clamp(state.styleMeter + activeMap().styleBonus, 0, 100); setMessage(reason || 'clean finish'); }
   else { state.scoreCpu++; setMessage(reason || 'ball down'); }
   const winnerAvatar = winner === 'you' ? player : cpu;
@@ -1297,8 +1298,8 @@ function sendBall(from, type = 'receive', opts = {}) {
   } else if (from === 'cpuMate') {
     // The second CPU defender sends a visible high set to the primary hitter
     // instead of teleporting the ball straight back across the net.
-    const target = v(clamp(cpu.x, -8.2, 8.2), 2.9, 1.55);
-    const solved = solveBallisticVelocity(ballGroup.position, target, .82, 0);
+    const target = v(clamp(lerp(cpuMate.x, cpu.x, .72), -7.4, 7.4), 2.9, clamp(cpu.z - 1.6, 1.4, 4.8));
+    const solved = solveBallisticVelocity(ballGroup.position, target, 1.05, 0);
     ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
     state.cpuSetUp = .95;
   } else {
@@ -1312,8 +1313,8 @@ function sendBall(from, type = 'receive', opts = {}) {
       ? clamp(cpu.x + (Math.random() - .5) * .7, -7.2, 7.2)
       : isCpuSpike ? clamp(openCourtX + (Math.random() - .5) * 1.6, -7.2, 7.2)
       : clamp(player.x * .65 + (Math.random() - .5) * 3.0, -7.2, 7.2);
-    const targetZ = cpuSet ? 1.55 : isCpuSpike ? -5.85 : clamp(player.z * .85 + (Math.random() - .5) * 1.4, -6.8, -3.2);
-    const flight = type === 'spike' ? .58 : cpuSet ? .82 : 1.15;
+    const targetZ = cpuSet ? clamp(cpu.z - 1.6, 1.4, 4.8) : isCpuSpike ? -5.85 : clamp(player.z * .85 + (Math.random() - .5) * 1.4, -6.8, -3.2);
+    const flight = type === 'spike' ? .58 : cpuSet ? 1.05 : 1.15;
     const targetY = type === 'spike' ? .34 : cpuSet ? 2.85 : 1.35;
     const solved = solveBallisticVelocity(ballGroup.position, v(targetX, targetY, targetZ), flight, cpuSet ? 0 : 3.85);
     ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
@@ -1478,6 +1479,7 @@ function launchMate() {
     player.vy = 16.2; player.action = 'launch'; player.actionDuration = .72; player.actionTimer = .72;
     player.spring.headVelY -= 4.8; player.spring.pitch -= .42;
     mate.action = 'launch'; mate.actionDuration = .58; mate.actionTimer = .58;
+    mate.launchCooldown = 2.8;
     triggerSlowMo(.38, .30); showCallout('BOOSTED', 'mate launch · finish from above', '#fff36e'); showMateLabel('BOOST ME', '#fff36e');
     burst(v(player.x, .42, player.z), 0xfff078, 28); state.screenShake = .22; flashFrame(220);
     state.userActed = true; state.boosts++; state.styleMeter = clamp(state.styleMeter + 12, 0, 100);
@@ -1550,7 +1552,10 @@ function updateMate(dt) {
     const mateDistance = Math.hypot(landing.x - mate.x, landing.z - mate.z);
     const playerDistance = Math.hypot(ballGroup.position.x - player.x, ballGroup.position.z - player.z);
     const playerCalledSet = state.mateComboReady > 0 && state.lastTouch === 'you' && state.touchCooldown <= 0;
-    const assisting = (ballIncoming || playerCalledSet) && mate.assistCooldown <= 0 && state.touchCooldown <= 0 && mateDistance < 8.5 && playerDistance > 2.2;
+    // The teammate is cooperative after the player has made a readable play.
+    // It must never steal the opening serve and turn an untouched fresh run
+    // into an unavoidable CPU loss.
+    const assisting = state.userActed && (ballIncoming || playerCalledSet) && mate.assistCooldown <= 0 && state.touchCooldown <= 0 && mateDistance < 8.5 && playerDistance > 2.2;
     const setterCall = playerCalledSet && state.lastTouch === 'you' && state.mateSetSpot;
     const desiredX = setterCall ? clamp(state.mateSetSpot.x, -8.6, 8.6) : assisting ? clamp(landing.x, -9.2, 9.2) : clamp(player.x + 2.35, -10.5, 10.5);
     const desiredZ = setterCall ? clamp(state.mateSetSpot.z, -6.9, -1.2) : assisting ? clamp(landing.z, -7.4, -1.2) : -5.55;
@@ -1926,10 +1931,25 @@ function updateBall(dt) {
     // can happen during it, but that first accidental drop cannot award a
     // point before the player has had time to read the serve and move.
     if (state.roundRally > 0 && (state.grace <= 0 || state.userActed)) {
+      // Decide in/out on the first landing. A ball that already bounced on
+      // the gold side is dead there, so a later bounce cannot reverse the call.
+      if (ballState.bounces > 0) { finishPoint('cpu', 'ball down on gold side'); return; }
       const inCourt = Math.abs(ballGroup.position.x) <= 10.05 && Math.abs(ballGroup.position.z) <= 7.25;
       const lastWasPlayer = state.lastTouch === 'you' || state.lastTouch === 'mate';
       if (!inCourt) { finishPoint(lastWasPlayer ? 'cpu' : 'you', 'out of bounds · read the line'); return; }
       if (ballGroup.position.z > .2) { finishPoint('you', 'ball down on rose side'); return; }
+    }
+    // An untouched opening serve is a read window, never a scored rally.
+    // Respawn it cleanly instead of letting the teammate or a second bounce
+    // turn an idle launch into an unavoidable match loss.
+    if (!state.userActed) {
+      ballState.bounces = 0; ballState.netLock = 0;
+      ballGroup.position.set(clamp(player.x * .2, -2.5, 2.5), 3.25, -1.15);
+      ballState.vx = (Math.random() - .5) * .9; ballState.vy = -1.6; ballState.vz = -3.45;
+      state.roundRally = 0; state.lastTouch = 'cpu'; state.playerTouched = false; state.mateComboReady = 0; state.mateSetSpot = null;
+      state.cpuCooldown = .8; state.touchCooldown = 0;
+      setMessage('serve incoming · move under it');
+      return;
     }
     if ((state.grace > 0 && !state.userActed) || state.roundRally === 0) {
       ballState.bounces = 0; ballState.netLock = 0;
