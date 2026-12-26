@@ -59,11 +59,11 @@ scene.add(new THREE.HemisphereLight(0xd8fbff, 0x0a1d6e, 2.4));
 const sun = new THREE.DirectionalLight(0xffffff, 3.5); sun.position.set(-10, 18, -8); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.camera.left = -20; sun.shadow.camera.right = 20; sun.shadow.camera.top = 18; sun.shadow.camera.bottom = -18; sun.shadow.camera.near = .5; sun.shadow.camera.far = 48; sun.shadow.bias = -.00035; scene.add(sun);
 const cyanLight = new THREE.PointLight(0x26dbff, 23, 32, 2); cyanLight.position.set(-8, 6, -1); scene.add(cyanLight);
 const pinkLight = new THREE.PointLight(0xff4fa7, 8, 28, 2); pinkLight.position.set(10, 5, 6); scene.add(pinkLight);
-const goldLight = new THREE.PointLight(0xffbb31, 12, 22, 2); goldLight.position.set(-5, 4, -6); scene.add(goldLight);
+const goldLight = new THREE.PointLight(0xffbb31, 4, 22, 2); goldLight.position.set(-5, 4, -6); scene.add(goldLight);
 
 function mat(color, opts = {}) { return new THREE.MeshPhysicalMaterial({ color, roughness: opts.roughness ?? .16, metalness: opts.metalness ?? .05, clearcoat: opts.clearcoat ?? .92, clearcoatRoughness: opts.clearcoatRoughness ?? .06, emissive: opts.emissive ?? 0, emissiveIntensity: opts.emissiveIntensity ?? 0, transparent: opts.transparent ?? false, opacity: opts.opacity ?? 1, side: opts.side ?? THREE.FrontSide }); }
 const floorMat = mat(0x0838d8, { roughness: .44, metalness: .01, clearcoat: .24 });
-floorMat.envMapIntensity = .04;
+floorMat.envMapIntensity = .02; floorMat.specularIntensity = .24; floorMat.roughness = .52; floorMat.clearcoat = .10;
 const frameMat = mat(0x052e87, { roughness: .18, metalness: .45, clearcoat: .86 });
 const glassMat = mat(0x28c6f1, { roughness: .05, transparent: true, opacity: .16, side: THREE.DoubleSide });
 const whiteMat = mat(0xe9ffff, { roughness: .16, clearcoat: 1 });
@@ -682,7 +682,7 @@ const cpu = createAvatar(0xff2c8c, 0xffe55e, 'cpu'); cpu.x = 1.6; cpu.z = 5.3;
 const cpuMate = createAvatar(0x6250f5, 0xff6ff7, 'cpu mate'); cpuMate.x = -2.5; cpuMate.z = 5.8;
 const mateLabelCanvas = document.createElement('canvas'); mateLabelCanvas.width = 320; mateLabelCanvas.height = 64;
 const mateLabelCtx = mateLabelCanvas.getContext('2d'); const mateLabelTexture = new THREE.CanvasTexture(mateLabelCanvas);
-const mateLabel = new THREE.Sprite(new THREE.SpriteMaterial({ map: mateLabelTexture, transparent: true, depthWrite: false })); mateLabel.scale.set(1.5, .30, 1); mateLabel.visible = false; scene.add(mateLabel); let mateLabelLife = 0;
+const mateLabel = new THREE.Sprite(new THREE.SpriteMaterial({ map: mateLabelTexture, transparent: true, depthWrite: false })); mateLabel.scale.set(.95, .21, 1); mateLabel.visible = false; scene.add(mateLabel); let mateLabelLife = 0;
 function showMateLabel(text, color = '#bfffff') { mateLabelCtx.clearRect(0, 0, 320, 64); mateLabelCtx.fillStyle = 'rgba(3,35,100,.78)'; mateLabelCtx.fillRect(3, 3, 314, 58); mateLabelCtx.strokeStyle = color; mateLabelCtx.lineWidth = 3; mateLabelCtx.strokeRect(3, 3, 314, 58); mateLabelCtx.fillStyle = color; mateLabelCtx.font = '900 25px Arial'; mateLabelCtx.textAlign = 'center'; mateLabelCtx.fillText(text, 160, 40); mateLabelTexture.needsUpdate = true; mateLabelLife = .72; mateLabel.visible = true; }
 for (const avatar of [player, mate, cpu, cpuMate]) avatar.ragdoll = makeRagdollRig(avatar);
 
@@ -1340,7 +1340,7 @@ function updateMate(dt) {
       mate.actionTimer = mate.actionDuration;
       sendBall('mate', 'set');
       mate.assistCooldown = 1.45;
-      showCallout('MATE SET', 'contact made · jump in for the finish', '#fff36e'); showMateLabel('QUICK SET', '#fff36e');
+      showMateLabel('QUICK SET', '#fff36e');
       setMessage('teammate assist · jump in for the finish');
       burst(v(mate.x, mate.y + 1.15, mate.z), 0xfff078, 12);
     }
@@ -1921,7 +1921,7 @@ function update(dt, t) {
   if (inputBuffer.space !== undefined) { inputBuffer.space -= dt; player.jumpBuffer = Math.max(0, inputBuffer.space); if (inputBuffer.space <= 0) { player.jumpBuffer = 0; delete inputBuffer.space; } }
   updateBallTrail();
   aeroBubbles.forEach((b, i) => { b.position.y += b.userData.speed * dt; b.position.x += Math.sin(t * .45 + b.userData.phase) * .0015; if (b.position.y > 10.8) b.position.y = 1.0 + (i % 7) * 1.1; b.material.opacity = .16 + .08 * Math.sin(t * 1.2 + b.userData.phase); });
-  if (mateLabelLife > 0) { mateLabelLife -= dt; mateLabel.position.set(mate.x, mate.y + 2.45, mate.z); mateLabel.material.opacity = clamp(mateLabelLife / .22, 0, 1); if (mateLabelLife <= 0) mateLabel.visible = false; }
+  if (mateLabelLife > 0) { mateLabelLife -= dt; mateLabel.position.set(mate.x, mate.y + 2.08, mate.z); mateLabel.material.opacity = clamp(mateLabelLife / .22, 0, 1); if (mateLabelLife <= 0) mateLabel.visible = false; }
   trickHoops.forEach((hoop, i) => {
     hoop.rotation.z += dt * (0.6 + i * .18);
     const d = Math.hypot(player.x - hoop.position.x, player.y + 1.0 - hoop.position.y, player.z - hoop.position.z);
