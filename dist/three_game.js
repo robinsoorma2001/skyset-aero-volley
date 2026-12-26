@@ -131,7 +131,9 @@ function updateAvatar(a, dt, input = false) {
     moveForward.y = 0;
     if (moveForward.lengthSq() < .001) moveForward.set(0, 0, 1);
     else moveForward.normalize();
-    moveRight.set(moveForward.z, 0, -moveForward.x).normalize();
+    // Three.js camera-forward uses the opposite horizontal handedness for
+    // screen-right, so negate this basis to keep D on the right and A left.
+    moveRight.set(-moveForward.z, 0, moveForward.x).normalize();
     const moveX = moveRight.x * ax + moveForward.x * az;
     const moveZ = moveRight.z * ax + moveForward.z * az;
     const dash = just.shift && a.energy > 22;
