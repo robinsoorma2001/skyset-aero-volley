@@ -2379,6 +2379,8 @@ function updateCamera(dt) {
   const fov = (practice.active ? 59 : 59 + clamp(ballGroup.position.y * .22, 0, 4) + (player.action === 'spike' ? 6 : 0)) - (state.hitstop > 0 ? 5 : state.slowMo > 0 ? 2 : 0);
   camera.fov = damp(camera.fov, fov, 8, dt);
   camera.updateProjectionMatrix();
+  // Keep the crosshair on the aim ray while the picture is tilted.
+  if (ui.practiceCrosshair) ui.practiceCrosshair.style.top = `${(50 + 50 * Math.tan(cameraLift) / Math.tan(camera.fov * Math.PI / 360)).toFixed(2)}%`;
 }
 
 let physicsAccumulator = 0;
