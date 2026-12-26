@@ -138,8 +138,8 @@ const RIG = {
   armLowerLen: .32,
   legUpperLen: .39,
   legLowerLen: .38,
-  armR0: .062, armR1: .059,
-  legR0: .082, legR1: .078
+  armR0: .054, armR1: .050,
+  legR0: .070, legR1: .065
 };
 
 const ragdollKeys = ['torso', 'pelvis', 'head', 'upperL', 'lowerL', 'upperR', 'lowerR', 'thighL', 'shinL', 'thighR', 'shinR'];
@@ -878,8 +878,8 @@ function createAvatar(color, accent, name) {
   const body = mat(color, { roughness: .13, metalness: .02, clearcoat: 1, clearcoatRoughness: .035, emissive: color, emissiveIntensity: .06 });
   const shell = createAeroShellMaterial();
   const root = new THREE.Group();
-  const torso = new THREE.Mesh(createPearGeometry(), body); torso.scale.set(.88, 1.0, .76); root.add(torso);
-  const torsoShell = new THREE.Mesh(createPearGeometry(), shell); torsoShell.scale.set(.94, 1.05, .82); root.add(torsoShell);
+  const torso = new THREE.Mesh(createPearGeometry(), body); torso.scale.set(.78, 1.0, .68); root.add(torso);
+  const torsoShell = new THREE.Mesh(createPearGeometry(), shell); torsoShell.scale.set(.84, 1.05, .74); root.add(torsoShell);
   const head = new THREE.Mesh(new THREE.SphereGeometry(.165, 22, 16), body); root.add(head);
   const headShell = new THREE.Mesh(new THREE.SphereGeometry(.195, 22, 16), shell); root.add(headShell);
   const armL = createNoodleLimb(body, shell, RIG.armR0), armR = createNoodleLimb(body, shell, RIG.armR0);
@@ -1421,13 +1421,20 @@ function sendBall(from, type = 'receive', opts = {}) {
   if (from === 'you' || from === 'mate') {
     cpuPlay.touches = 0; cpuPlay.next = null; cpuPlay.gap = Infinity;
   } else if (from === 'cpu' || from === 'cpuMate') {
-    cpuPlay.touches += 1;
-    // Every non-spike contact reserves the partner's next touch, including a
-    // low receive. Clearing this on receive was the subtle reason the pair
-    // sometimes abandoned a perfectly good dig in the back court.
-    cpuPlay.next = state.mode === 'cpu' && type !== 'spike' && cpuPlay.touches < 3
-      ? (from === 'cpu' ? cpuMate : cpu)
-      : null;
+    // A roof block is a dead-ball stuff, so it starts a fresh possession on
+    // the player's side instead of entering the receive -> set -> spike plan.
+    if (type === 'block') {
+      cpuPlay.touches = 0;
+      cpuPlay.next = null;
+    } else {
+      cpuPlay.touches += 1;
+      // Every non-spike contact reserves the partner's next touch, including a
+      // low receive. Clearing this on receive was the subtle reason the pair
+      // sometimes abandoned a perfectly good dig in the back court.
+      cpuPlay.next = state.mode === 'cpu' && type !== 'spike' && cpuPlay.touches < 3
+        ? (from === 'cpu' ? cpuMate : cpu)
+        : null;
+    }
   }
   if (from === 'you') {
     state.playerTouched = true; state.userActed = true;
@@ -1469,6 +1476,12 @@ function sendBall(from, type = 'receive', opts = {}) {
       const flight = isCpuSpike ? .58 : 1.15;
       const solved = solveBallisticVelocity(ballGroup.position, v(targetX, isCpuSpike ? .34 : 1.35, targetZ), flight, isCpuSpike ? 3.85 : 3.85);
       ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
+    } else if (type === 'block') {
+      // A clean roof block is a short, downward stuff into the open gold lane.
+      const target = v(clamp(player.x + (Math.random() - .5) * 1.0, -7.2, 7.2), .24, clamp(player.z + 1.7, -4.8, -1.8));
+      const solved = solveBallisticVelocity(ballGroup.position, target, .42, 0);
+      ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
+      state.cpuSetUp = 0;
     } else {
       // Touch one lifts to the partner's setting lane. Touch two lifts to the
       // original receiver's hitting lane. Touch three is the actual spike.
@@ -2089,16 +2102,18 @@ function updateBall(dt) {
   // A committed spike can be challenged at the tape. This is deliberately one
   // bounded read per rally, so the CPU creates a block threat without turning
   // every attack into a magnet save.
-  if (state.mode === 'cpu' && state.lastTouch === 'you' && state.setUpSpike && state.cpuBlockAttemptRally !== state.roundRally && ballGroup.position.z > -.55 && ballGroup.position.z < .85 && ballGroup.position.y > 2.75 && ballState.vz > .5 && state.cpuCooldown <= 0) {
+  if (state.mode === 'cpu' && (state.lastTouch === 'you' || state.lastTouch === 'mate') && state.setUpSpike && state.cpuBlockAttemptRally !== state.roundRally && ballGroup.position.z > -.55 && ballGroup.position.z < .85 && ballGroup.position.y > 2.75 && ballState.vz > .5 && state.cpuCooldown <= 0) {
     const tier = cpuTier();
-    const blockContact = Math.hypot(ballGroup.position.x - cpu.x, ballGroup.position.z - (cpu.z - .32), ballGroup.position.y - (cpu.y + 2.05));
-    if (cpu.y > .22 && blockContact < 1.9) {
+    const blockers = [cpu, cpuMate].filter(a => !a.ragdoll?.active);
+    const blocker = blockers.sort((a, b) => Math.hypot(ballGroup.position.x - a.x, ballGroup.position.z - (a.z - .32)) - Math.hypot(ballGroup.position.x - b.x, ballGroup.position.z - (b.z - .32)))[0];
+    const blockContact = blocker ? Math.hypot(ballGroup.position.x - blocker.x, ballGroup.position.z - (blocker.z - .32), ballGroup.position.y - (blocker.y + 2.05)) : Infinity;
+    if (blocker && blocker.y > .22 && blockContact < 1.9) {
       state.cpuBlockAttemptRally = state.roundRally;
       const blockChance = clamp(.18 + tier.save * .42 + (1 - blockContact / 1.9) * .28, .18, .78);
       if (Math.random() < blockChance) {
-        cpu.action = 'block'; cpu.actionDuration = .4; cpu.actionTimer = .4;
-        ballGroup.position.y = Math.max(ballGroup.position.y, cpu.y + 1.78);
-        sendBall('cpu', 'receive');
+        blocker.action = 'block'; blocker.actionDuration = .4; blocker.actionTimer = .4;
+        ballGroup.position.y = Math.max(ballGroup.position.y, blocker.y + 1.78);
+        sendBall(blocker === cpuMate ? 'cpuMate' : 'cpu', 'block');
         state.setUpSpike = false; state.cpuCooldown = .72;
         setMessage('roof block · change the angle');
         showCallout('ROOF BLOCK', 'read the hands · find the seam', '#ff82c5');
@@ -2138,7 +2153,7 @@ function updateBall(dt) {
     }
   }
   const cpuPartnerBall = (state.lastTouch === 'cpu' || state.lastTouch === 'cpuMate') && !!cpuPlay.next;
-  if (state.mode === 'cpu' && ballGroup.position.z > .7 && (ballState.vz > 0 || cpuPartnerBall) && state.cpuCooldown <= 0 && ballGroup.position.y < 4.8) {
+  if (state.mode === 'cpu' && state.cpuSetUp <= 0 && ballGroup.position.z > .7 && (ballState.vz > 0 || cpuPartnerBall) && state.cpuCooldown <= 0 && ballGroup.position.y < 4.8) {
     const tier = cpuTier();
     const planned = cpuPlay.next && !cpuPlay.next.ragdoll?.active ? cpuPlay.next : null;
     const defenders = planned ? [planned, planned === cpu ? cpuMate : cpu] : [cpu, cpuMate];
@@ -2156,7 +2171,8 @@ function updateBall(dt) {
       if (contact < bestContact) { bestContact = contact; bestHorizontal = horizontal; bestReach = reach; defender = candidate; }
       if (contact < reach) break;
     }
-    const canAttempt = state.cpuSaveAttemptRally !== state.roundRally;
+    const naturalRead = cpuPlay.touches > 0 || ballState.vy < 0 || ballGroup.position.y < 2.35;
+    const canAttempt = state.cpuSaveAttemptRally !== state.roundRally && naturalRead;
     // Fast balls are harder to dig, so a set-up spike beats a floated receive.
     // A spike straight off the serve or a CPU return is read early, so it keeps the normal dig chance.
     const heat = state.setUpSpike ? clamp((Math.hypot(ballState.vx, ballState.vy, ballState.vz) - 12) / 8, 0, 1) * .55 : 0;
