@@ -62,8 +62,8 @@ const pinkLight = new THREE.PointLight(0xff4fa7, 8, 28, 2); pinkLight.position.s
 const goldLight = new THREE.PointLight(0xffbb31, 12, 22, 2); goldLight.position.set(-5, 4, -6); scene.add(goldLight);
 
 function mat(color, opts = {}) { return new THREE.MeshPhysicalMaterial({ color, roughness: opts.roughness ?? .16, metalness: opts.metalness ?? .05, clearcoat: opts.clearcoat ?? .92, clearcoatRoughness: opts.clearcoatRoughness ?? .06, emissive: opts.emissive ?? 0, emissiveIntensity: opts.emissiveIntensity ?? 0, transparent: opts.transparent ?? false, opacity: opts.opacity ?? 1, side: opts.side ?? THREE.FrontSide }); }
-const floorMat = mat(0x0838d8, { roughness: .30, metalness: .04, clearcoat: .58 });
-floorMat.envMapIntensity = .28;
+const floorMat = mat(0x0838d8, { roughness: .44, metalness: .01, clearcoat: .24 });
+floorMat.envMapIntensity = .04;
 const frameMat = mat(0x052e87, { roughness: .18, metalness: .45, clearcoat: .86 });
 const glassMat = mat(0x28c6f1, { roughness: .05, transparent: true, opacity: .16, side: THREE.DoubleSide });
 const whiteMat = mat(0xe9ffff, { roughness: .16, clearcoat: 1 });
@@ -496,9 +496,9 @@ function createAeroShellMaterial() {
     clearcoat: 1,
     clearcoatRoughness: .015,
     transparent: true,
-    opacity: .14,
+    opacity: .21,
     depthWrite: false,
-    envMapIntensity: 2.2,
+    envMapIntensity: 2.6,
     side: THREE.FrontSide
   });
 }
@@ -1685,7 +1685,8 @@ function poseAvatar(a, t, dt = .016) {
   const sp = a.spring;
   sp.landDip = damp(sp.landDip, 0, 14, dt);
   const trickWave = isTrick ? Math.sin(Math.PI * smoothstep(actionProg)) : 0;
-  const targetPitch = clamp(localFwd * .034 + accelFwd * .005 + (isReceive ? .32 : isSet ? -.08 : isSpike ? lerp(-.28, .38, smoothstep(actionProg)) : isTrick ? .42 * trickWave : 0), -.62, .68);
+  const readyLean = !airborne && !isReceive && !isSet && !isSpike && !isTrick ? .08 : 0;
+  const targetPitch = clamp(localFwd * .034 + accelFwd * .005 + readyLean + (isReceive ? .32 : isSet ? -.08 : isSpike ? lerp(-.28, .38, smoothstep(actionProg)) : isTrick ? .42 * trickWave : 0), -.62, .68);
   const targetRoll = clamp(-localRight * .032 - accelRight * .004 + (a.wallRun ? -a.wallSide * .48 : 0), -.62, .62);
   const targetTwist = isTrick ? (action === 'wallkick' ? lerp(-.9, .9, smoothstep(actionProg)) : trickWave * 1.2) : isSpike ? lerp(-.55, .45, smoothstep(actionProg)) : clamp(localRight * .025, -.18, .18);
   sp.pitch = damp(sp.pitch, targetPitch, 14, dt);
@@ -1778,10 +1779,10 @@ function poseAvatar(a, t, dt = .016) {
     // Sleek athletic hang & energetic bent-arm running pump.
     const pump = stride * .28;
     const bend = clamp(speedNorm, 0, 1) * .16;
-    elbowL = shoulderL.clone().add(v(-.05, -.24 + Math.abs(pump) * .08, -.04 - pump * .65));
-    elbowR = shoulderR.clone().add(v(.05, -.24 + Math.abs(pump) * .08, -.04 + pump * .65));
-    handL = elbowL.clone().add(v(-.01, -.26 + bend, .07 - pump * .9 + bend * .9));
-    handR = elbowR.clone().add(v(.01, -.26 + bend, .07 + pump * .9 + bend * .9));
+    elbowL = shoulderL.clone().add(v(-.05, -.22 + Math.abs(pump) * .08, .06 - pump * .65));
+    elbowR = shoulderR.clone().add(v(.05, -.22 + Math.abs(pump) * .08, .06 + pump * .65));
+    handL = elbowL.clone().add(v(-.01, -.24 + bend, .16 - pump * .9 + bend * .9));
+    handR = elbowR.clone().add(v(.01, -.24 + bend, .16 + pump * .9 + bend * .9));
   }
 
   // Sleek long AEROSET legs with genuine knee bend when running, crouching, or jumping.
@@ -1798,10 +1799,10 @@ function poseAvatar(a, t, dt = .016) {
     const stepZL = stepZ;
     const stepZR = -stepZ;
     const bendCrouch = isReceive ? .14 : 0;
-    footL = v(-.13, .06 + strideLiftL * .24, stepZL);
-    footR = v(.13, .06 + strideLiftR * .24, stepZR);
-    kneeL = hipL.clone().lerp(footL, .50).add(v(-.01, .03 + strideLiftL * .08, .08 + bendCrouch + Math.max(0, stepZL) * .35));
-    kneeR = hipR.clone().lerp(footR, .50).add(v(.01, .03 + strideLiftR * .08, .08 + bendCrouch + Math.max(0, stepZR) * .35));
+    footL = v(-.16, .06 + strideLiftL * .24, .08 + stepZL);
+    footR = v(.16, .06 + strideLiftR * .24, .08 + stepZR);
+    kneeL = hipL.clone().lerp(footL, .50).add(v(-.01, -.015 + strideLiftL * .08, .12 + bendCrouch + Math.max(0, stepZL) * .35));
+    kneeR = hipR.clone().lerp(footR, .50).add(v(.01, -.015 + strideLiftR * .08, .12 + bendCrouch + Math.max(0, stepZR) * .35));
   }
 
   // Smooth stand-up blend from settled Rapier ragdoll pose!
