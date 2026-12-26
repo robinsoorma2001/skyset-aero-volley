@@ -503,7 +503,7 @@ function redrawFloor(mapId) {
   const hex = n => `#${n.toString(16).padStart(6, '0')}`;
   ctx.fillStyle = hex(MAPS[mapId]?.floor ?? MAPS.atrium.floor); ctx.fillRect(0, 0, 512, 512);
   if (mapId === 'pool') {
-    ctx.fillStyle = 'rgba(124,255,191,.22)'; ctx.fillRect(0, 0, 512, 512);
+    ctx.fillStyle = 'rgba(145,255,191,.34)'; ctx.fillRect(0, 0, 512, 512);
     ctx.strokeStyle = 'rgba(164,255,231,.42)'; ctx.lineWidth = 4;
     for (let r = 18; r < 260; r += 34) { ctx.beginPath(); ctx.arc(100 + (r % 3) * 110, 260, r, 0, Math.PI * 2); ctx.stroke(); }
     ctx.strokeStyle = 'rgba(225,255,235,.24)'; ctx.lineWidth = 2;
@@ -924,7 +924,7 @@ function updateBallTrail() {
 const state = { screen: 'menu', mode: 'cpu', map: 'atrium', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', cpuCooldown: .6, cpuSetUp: 0, setUpSpike: false, mateComboReady: 0, mateSetSpot: null, touchCooldown: 0, lastTouch: 'cpu', playerTouched: false, userActed: false, cpuSaveAttemptRally: -1, bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 2 };
 const MAPS = {
   atrium: { title: 'SUN DECK', detail: 'open sky · balanced flight', gravity: 17.5, wind: 0, jumpMult: 1, accelMult: 1, brakeMult: 1, wallTimer: .9, netUpdraft: 0, styleBonus: 0, floor: 0x075ac4, frame: 0x052e87, glass: 0x28c6f1, bg: 0x0879ce, accent: 0xffe238 },
-  pool: { title: 'BLISS MEADOW', detail: 'emerald waterlight · slow loft · ripple lanes', gravity: 15.8, wind: .16, jumpMult: 1, accelMult: .86, brakeMult: .78, wallTimer: .9, netUpdraft: 2.4, styleBonus: 2, floor: 0x056fba, frame: 0x06438d, glass: 0x3be7f0, bg: 0x13b7d3, accent: 0x8efaff },
+  pool: { title: 'BLISS MEADOW', detail: 'emerald waterlight · slow loft · ripple lanes', gravity: 15.8, wind: .16, jumpMult: 1, accelMult: .86, brakeMult: .78, wallTimer: .9, netUpdraft: 2.4, styleBonus: 2, floor: 0x0a9b9a, frame: 0x06438d, glass: 0x3be7f0, bg: 0x13b7d3, accent: 0x8efaff },
   skyrail: { title: 'AURORA HEX', detail: 'midnight glass · wall-kick routes · crosswind', gravity: 14.8, wind: 1.25, jumpMult: 1.08, accelMult: 1, brakeMult: 1, wallTimer: 1.35, netUpdraft: 0, styleBonus: 5, floor: 0x1555c7, frame: 0x24359a, glass: 0x55c9ff, bg: 0x394fd1, accent: 0xfff06a },
   arcade: { title: 'SOLAR MATRIX', detail: 'amber grid · tight angles · style bonus', gravity: 18.4, wind: -.18, jumpMult: 1, accelMult: 1.08, brakeMult: 1.04, wallTimer: .9, netUpdraft: 0, styleBonus: 8, floor: 0x76b4df, frame: 0x171d72, glass: 0x3e9ce5, bg: 0x151f82, accent: 0xff70c2 }
 };
@@ -1960,7 +1960,8 @@ function updateBall(dt) {
     const contact = Math.hypot(ballGroup.position.x - contactX, ballGroup.position.z - contactZ, ballGroup.position.y - contactY);
     const tier = cpuTier();
     // One arm length plus the ball: the hand has to be at the ball.
-    const reach = ballState.vy < 0 ? 1.05 : 0;
+    const verticalGap = Math.abs(ballGroup.position.y - contactY);
+    const reach = ballState.vy < 0 && verticalGap < 1.15 ? 1.05 : 0;
     const saveChance = clamp(tier.save + clamp(1 - contact / Math.max(reach, .01), 0, 1) * .22, .35, .96);
     if (contact < reach && Math.random() < saveChance) {
       cpu.action = 'spike'; cpu.actionDuration = .46; cpu.actionTimer = .46;
@@ -1984,6 +1985,7 @@ function updateBall(dt) {
       if (candidate.ragdoll?.active) continue;
       const horizontal = Math.hypot(ballGroup.position.x - candidate.x, ballGroup.position.z - candidate.z);
       const vertical = Math.abs(ballGroup.position.y - (candidate.y + 1.25));
+      if (vertical > 1.25) continue;
       const reach = candidate.y > .25 ? tier.reach + .28 : tier.reach;
       const contact = Math.hypot(horizontal, vertical);
       if (contact < bestContact) { bestContact = contact; bestHorizontal = horizontal; bestReach = reach; defender = candidate; }
@@ -2366,6 +2368,9 @@ function updateCamera(dt) {
   const targetDistance = clipCameraDistance(pivot, back, desiredDistance - cinematicPull + highBall * 1.8);
   cameraDistance = targetDistance < cameraDistance ? targetDistance : damp(cameraDistance, targetDistance, 10, dt);
   camera.position.copy(pivot).addScaledVector(back, cameraDistance);
+  // Never let the over-shoulder camera pass through the floor when the player
+  // looks sharply upward. Preserve the distance and raise the eye line instead.
+  camera.position.y = Math.max(.95, camera.position.y);
   const lookTarget = pivot.clone().addScaledVector(v(basis.forward3D.x, basis.forward3D.y, basis.forward3D.z), 16);
   camera.lookAt(lookTarget);
   // Tilt only the picture so a high set stays in frame. Aim reads look.pitch,
