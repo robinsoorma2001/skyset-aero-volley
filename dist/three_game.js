@@ -619,8 +619,9 @@ function createAvatar(color, accent, name) {
   const legL = createNoodleLimb(body, shell, RIG.legR0), legR = createNoodleLimb(body, shell, RIG.legR0);
   for (const limb of [armL, armR, legL, legR]) { root.add(limb.core, limb.shell); limb.core.castShadow = true; }
   const proxy = key => { const m = new THREE.Object3D(); m.name = `proxy-${key}`; m.visible = false; root.add(m); return m; };
+  const receiveArc = new THREE.Mesh(new THREE.TorusGeometry(.34, .025, 7, 24, Math.PI * 1.2), new THREE.MeshBasicMaterial({ color: 0xbfffff, transparent: true, opacity: .72, depthWrite: false })); receiveArc.visible = false; root.add(receiveArc);
   const parts = {
-    torso, torsoShell, head, headShell, armL, armR, legL, legR,
+    torso, torsoShell, head, headShell, armL, armR, legL, legR, receiveArc,
     pelvis: proxy('pelvis'), neck: proxy('neck'),
     upperL: proxy('upperL'), lowerL: proxy('lowerL'), upperR: proxy('upperR'), lowerR: proxy('lowerR'),
     thighL: proxy('thighL'), shinL: proxy('shinL'), thighR: proxy('thighR'), shinR: proxy('shinR'),
@@ -856,6 +857,23 @@ function aeroTone(freq = 440, duration = .08, gain = .026, type = 'sine') {
     envelope.gain.exponentialRampToValueAtTime(.0001, now + duration);
     oscillator.connect(envelope).connect(aeroAudioContext.destination);
     oscillator.start(now); oscillator.stop(now + duration + .02);
+    // Detuned glass harmonics give contacts a glossy major-9th shimmer instead
+    // of a single debug beep, while the low oscillator adds a soft sub-thump.
+    const harmony = aeroAudioContext.createOscillator();
+    const harmonyGain = aeroAudioContext.createGain();
+    harmony.type = 'triangle'; harmony.frequency.setValueAtTime(freq * 1.5, now);
+    harmonyGain.gain.setValueAtTime(.0001, now);
+    harmonyGain.gain.exponentialRampToValueAtTime(gain * .34, now + .012);
+    harmonyGain.gain.exponentialRampToValueAtTime(.0001, now + duration * 1.15);
+    harmony.connect(harmonyGain).connect(aeroAudioContext.destination);
+    harmony.start(now); harmony.stop(now + duration * 1.15 + .02);
+    if (gain > .03) {
+      const sub = aeroAudioContext.createOscillator();
+      const subGain = aeroAudioContext.createGain();
+      sub.type = 'sine'; sub.frequency.setValueAtTime(110, now); sub.frequency.exponentialRampToValueAtTime(55, now + duration);
+      subGain.gain.setValueAtTime(.0001, now); subGain.gain.exponentialRampToValueAtTime(gain * .18, now + .006); subGain.gain.exponentialRampToValueAtTime(.0001, now + duration);
+      sub.connect(subGain).connect(aeroAudioContext.destination); sub.start(now); sub.stop(now + duration + .02);
+    }
   } catch (_) { /* AudioContext is optional on locked-down browsers. */ }
 }
 const replayBuffer = { events: [], max: 80 };
@@ -1774,6 +1792,8 @@ function poseAvatar(a, t, dt = .016) {
   p.thighR.position.copy(lR[0]).lerp(lR[1], .55); p.shinR.position.copy(lR[1]).lerp(lR[2], .6);
   p.handL.position.copy(aL[2]); p.handR.position.copy(aR[2]);
   p.footL.position.copy(lL[2]); p.footR.position.copy(lR[2]);
+  p.receiveArc.visible = isReceive;
+  if (isReceive) { p.receiveArc.position.set(0, 1.02 + crouch, .48); p.receiveArc.rotation.set(clamp((a === player ? look.pitch : 0) * .42, -.26, .24), 0, 0); p.receiveArc.material.opacity = .48 + .18 * Math.sin(t * 12); }
 
   root.rotation.z = damp(root.rotation.z, clamp(localRight * .014 + (a.wallRun ? -a.wallSide * .48 : 0), -.58, .58), 12, dt);
   a.ring.position.set(a.x, .035, a.z);
