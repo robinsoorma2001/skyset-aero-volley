@@ -929,7 +929,8 @@ function updateAimReticle() {
   }
 }
 
-function solveBallisticVelocity(fromPos, targetPos, baseTime, minNetClearY = 0, compensateWind = true) {
+function solveBallisticVelocity(fromPos, targetPos, baseTime, minNetClearY = 0, compensateWind = true, spin = 0) {
+  const G = mapGravity() + spin * .85;
   // Keep the visual arc family consistent while letting each map's gravity
   // change the actual hang time instead of merely flattening the trajectory.
   let T = Math.max(.26, baseTime * Math.sqrt(BALL_GRAVITY / mapGravity()));
@@ -939,19 +940,19 @@ function solveBallisticVelocity(fromPos, targetPos, baseTime, minNetClearY = 0, 
     const linearYAtNet = lerp(fromPos.y, targetPos.y, f);
     const neededLift = minNetClearY - linearYAtNet;
     if (neededLift > 0) {
-      const tMin = Math.sqrt(neededLift / (.5 * mapGravity() * f * (1 - f)));
+      const tMin = Math.sqrt(neededLift / (.5 * G * f * (1 - f)));
       if (tMin > T) T = Math.min(tMin, 1.85);
     }
   }
   return {
     vx: (targetPos.x - fromPos.x) / T - (compensateWind ? .5 * (ballState.wind || 0) * T : 0),
-    vy: (targetPos.y - fromPos.y + .5 * mapGravity() * T * T) / T,
+    vy: (targetPos.y - fromPos.y + .5 * G * T * T) / T + .5 * G / 60,
     vz: (targetPos.z - fromPos.z) / T,
     flightTime: T
   };
 }
 
-function computePlayerShotFromLookRay(type, fromPos) {
+function computePlayerShotFromLookRay(type, fromPos, pace = 1) {
   const { origin, dir } = computeLookRay(v(), v());
   const flatLen = Math.hypot(dir.x, dir.z);
   const basis = getLookBasis(look.yaw, look.pitch);
@@ -982,13 +983,13 @@ function computePlayerShotFromLookRay(type, fromPos) {
       target = floorPoint.clone();
     } else {
       const dist = clamp(12.2 + pitch * 6.0, 8.0, 15.5);
-      target = v(clamp(fromPos.x + fx * dist, -10.8, 10.8), .27, clamp(fromPos.z + fz * dist, -7.8, 8.0));
+      target = v(clamp(fromPos.x + fx * dist, -9.4, 9.4), .27, clamp(fromPos.z + fz * dist, -6.4, 6.4));
     }
     const horizDist = Math.hypot(target.x - fromPos.x, target.z - fromPos.z);
     // Steep downward spikes from high above the net drive hard straight along the look ray.
     const speed = fromPos.y > 3.1 ? 18.2 : 15.4;
     flightTime = clamp(horizDist / speed, .30, .92);
-    minNetClearY = (fromPos.y > 3.25 && pitch < -.18) ? 3.50 : 3.66;
+    minNetClearY = 3.86;
   } else if (type === 'setterDump') {
     // A setter dump is a fast, short touch over the tape. It keeps the user's
     // look ray as the target while forcing a low trajectory that the defender
@@ -1017,7 +1018,7 @@ function computePlayerShotFromLookRay(type, fromPos) {
       target = v(floorPoint.x, 1.45, floorPoint.z);
     } else {
       const dist = clamp(10.2 - pitch * 4.2, 4.8, 13.5);
-      target = v(clamp(fromPos.x + fx * dist, -10.6, 10.6), 1.45, clamp(fromPos.z + fz * dist, -7.6, 7.6));
+      target = v(clamp(fromPos.x + fx * dist, -9.0, 9.0), 1.45, clamp(fromPos.z + fz * dist, -5.6, 5.6));
     }
     const horizDist = Math.hypot(target.x - fromPos.x, target.z - fromPos.z);
     flightTime = clamp(.76 + horizDist * .052, .80, 1.42);
@@ -1038,7 +1039,7 @@ function computePlayerShotFromLookRay(type, fromPos) {
   // Human shots keep the map wind. CPU and teammate assists pass the default
   // compensation flag so their support arcs remain readable and consistent.
   const compensateForWind = type === 'receive' && target.z < -.35;
-  const solved = solveBallisticVelocity(fromPos, target, flightTime, minNetClearY, compensateForWind);
+  const solved = solveBallisticVelocity(fromPos, target, flightTime / pace, minNetClearY, compensateForWind, type === 'spike' ? 2.7 : type === 'setterDump' ? 1.6 : 0);
   aimState.lastTouchType = type;
   aimState.lastTarget.copy(target);
   return { ...solved, target };
@@ -1253,7 +1254,7 @@ function finishPoint(winner, reason) {
 function sendBall(from, type = 'receive', opts = {}) {
   if (from === 'you') {
     state.playerTouched = true; state.userActed = true;
-    const shot = computePlayerShotFromLookRay(type, ballGroup.position);
+    const shot = computePlayerShotFromLookRay(type, ballGroup.position, opts.charged ? 1.3 : opts.parry ? 1.25 : 1);
     ballState.vx = shot.vx;
     ballState.vy = shot.vy;
     ballState.vz = shot.vz;
@@ -1263,12 +1264,10 @@ function sendBall(from, type = 'receive', opts = {}) {
       mate.assistCooldown = 0;
     }
     if (opts.charged) {
-      ballState.vx *= 1.22; ballState.vy *= 1.14; ballState.vz *= 1.22;
       state.trickSpikes++; state.styleMeter = clamp(state.styleMeter + 24, 0, 100);
       state.hitstop = .14; state.screenShake = Math.max(state.screenShake, .24); triggerSlowMo(.24, .30);
     }
     if (opts.parry) {
-      ballState.vx *= 1.18; ballState.vy += 1.15; ballState.vz *= 1.18;
       state.hitstop = .18; state.styleMeter = clamp(state.styleMeter + 18, 0, 100); triggerSlowMo(.30, .22);
     } else if (type === 'spike') {
       state.hitstop = .10; triggerSlowMo(.18, .34);
@@ -1277,7 +1276,7 @@ function sendBall(from, type = 'receive', opts = {}) {
     // The teammate can save a bad ball with a high cooperative set, or finish a launch with a spike.
     const isAssistSet = type === 'set' || type === 'receive';
     const target = isAssistSet
-      ? v(clamp(player.x + getLookBasis(look.yaw, 0).flatForward.x * 1.1, -8.2, 8.2), 2.55, clamp(player.z + 1.0, -4.4, -1.1))
+      ? v(clamp(lerp(mate.x, player.x, .5), -8.2, 8.2), 2.55, -1.6)
       : v(clamp(ballGroup.position.x + (cpu.x >= 0 ? -3.2 : 3.2), -8.2, 8.2), .27, 5.6);
     const solved = solveBallisticVelocity(ballGroup.position, target, isAssistSet ? 1.05 : .72, isAssistSet ? 3.7 : 3.65);
     ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
