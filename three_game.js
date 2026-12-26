@@ -617,6 +617,13 @@ function applyMap(mapId = 'atrium') {
       ripple.rotation.x = -Math.PI / 2; ripple.position.set(0, .055, z); mapSetGroup.add(ripple);
     }
     for (const x of [-13.35, 13.35]) box([.08, 2.8, .08], [x, 1.4, 0], glow(0x8efaff), mapSetGroup);
+    // Bliss Meadow dressing stays outside the playable apron. It reads as a soft
+    // living horizon without adding colliders or stealing the ball silhouette.
+    const flowerMat = glow(0xfff6b8), petalMat = glow(0xff9bd3);
+    for (const [x, z] of [[-14.6, -10],[-14.8,-5],[-14.5,2],[-14.7,8],[14.6,-8],[14.8,-2],[14.5,5],[14.7,10]]) {
+      const flower = new THREE.Group(); flower.position.set(x, .12, z); const stem = new THREE.Mesh(new THREE.CylinderGeometry(.018,.025,.32,6), flowerMat); stem.position.y=.16; flower.add(stem);
+      for (let i=0;i<5;i++){const petal=new THREE.Mesh(new THREE.SphereGeometry(.07,8,6),petalMat); petal.scale.set(.7,.28,1); petal.position.set(Math.cos(i*1.256)*.09,.34,Math.sin(i*1.256)*.09); flower.add(petal);} mapSetGroup.add(flower);
+    }
   } else if (state.map === 'skyrail') {
     const hexMat = glow(0x9d8cff);
     for (const side of [-1, 1]) for (const y of [1.55, 3.35, 5.15]) for (const z of [-7.5, -3.75, 0, 3.75, 7.5]) {
@@ -639,6 +646,13 @@ function applyMap(mapId = 'atrium') {
       const pylon = box([.18, 6.8, .18], [x, 3.4, z], glow(0x8efaff), mapSetGroup);
       pylon.rotation.z = x < 0 ? -.08 : .08;
     }
+    // Aurora wrap bands sit beyond the far glass, giving the night map a
+    // moving-ribbon silhouette while leaving the court and camera unobstructed.
+    const auroraMat = glow(0x71fff0);
+    for (let band=0; band<3; band++) {
+      const pts=[]; for(let i=0;i<=18;i++){const x=-16+i*1.8; pts.push(new THREE.Vector3(x,6.1+band*.62+Math.sin(i*.65+band)*.34,14.0));}
+      const curve=new THREE.CatmullRomCurve3(pts); const ribbon=new THREE.Line(curve, new THREE.LineBasicMaterial({color:band===1?0xb29bff:0x71fff0,transparent:true,opacity:.32,depthWrite:false})); mapSetGroup.add(ribbon);
+    }
   } else if (state.map === 'arcade') {
     const towerMat = glow(0xffffff);
     for (const [x, z, s] of [[-14, -8, 1.2], [14, -2, .9], [-14, 5, .8], [14, 8, 1.1]]) {
@@ -654,6 +668,10 @@ function applyMap(mapId = 'atrium') {
       const arch = box([.06, 5.4, .06], [x, 2.7, 13.9], glow(0xff70c2), mapSetGroup);
       arch.rotation.z = Math.PI * .03;
     }
+    // Solar Matrix gets a contained sunburst and pixel motes behind the court.
+    const sun = new THREE.Mesh(new THREE.CircleGeometry(1.35, 32), glow(0xfff3b0)); sun.position.set(8.2,7.15,14.08); mapSetGroup.add(sun);
+    for(let i=0;i<10;i++){const ray=box([.035,1.9,.02],[8.2+Math.cos(i*Math.PI/5)*2.0,7.15+Math.sin(i*Math.PI/5)*2.0,14.0],glow(0xffd77a),mapSetGroup); ray.rotation.z=i*Math.PI/5;}
+    for(let i=0;i<18;i++){const mote=new THREE.Mesh(new THREE.BoxGeometry(.035,.035,.02),glow(i%2?0xff70c2:0x8efaff)); mote.position.set(-15+(i*1.73)%30,3.2+(i*1.11)%6,13.98); mapSetGroup.add(mote);}
   }
   if (ui.mapDetail) ui.mapDetail.textContent = `${cfg.title} · ${cfg.detail}`;
   document.querySelectorAll('.map-choice').forEach(button => button.classList.toggle('active', button.dataset.map === state.map));
