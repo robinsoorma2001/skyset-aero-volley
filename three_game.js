@@ -1388,6 +1388,17 @@ window.__aeroDebugLaunch = (from = 'you', type = 'spike') => {
   sendBall(from, type);
   return window.__aeroDebug();
 };
+// QA-only contact probe for the physical dive path. It is hidden from the HUD
+// and lets the browser harness verify a real receive event at full extension.
+window.__aeroDebugDive = () => {
+  state.screen = 'live'; state.userActed = true; state.engaged = true; state.grace = 99;
+  state.roundRally = 1; state.lastTouch = 'cpu'; state.touchCooldown = 0;
+  resetAvatarRagdoll(player);
+  player.x = -2.1; player.y = 0; player.z = -1.7; player.vx = player.vy = player.vz = 0; player.facing = 0;
+  ballGroup.position.set(-2.0, 1.05, -1.05); ballState.vx = 0; ballState.vy = -1; ballState.vz = -3; ballState.curveX = 0; ballState.topspin = 0;
+  keys.w = true; triggerDive(); delete keys.w;
+  return window.__aeroDebug();
+};
 
 function resetRound() {
   state.roundTime = 0; state.roundRally = 0; state.grace = 7.0; state.cpuCooldown = .8; state.touchCooldown = .4; state.lastTouch = 'cpu'; state.playerTouched = false; state.userActed = false; state.serveTossed = false; state.engaged = false; state.cpuSaveAttemptRally = -1; state.cpuBlockAttemptRally = -1;
@@ -1648,6 +1659,22 @@ function triggerTrick(kind = 'aero-flip') {
   burst(v(player.x, player.y + 1.0, player.z), 0xfff06a, 18); state.screenShake = .16; flashFrame(180);
 }
 
+// The save resolves while the mannequin is stretched across the floor. This
+// keeps a dive physical and gives the player a readable contact window instead
+// of converting every press straight into a ragdoll tumble.
+function diveSave(a) {
+  const dive = a.divePending, ball = ballGroup.position;
+  if (!dive || dive.saved || state.screen !== 'live' || state.touchCooldown > 0 || ball.z > .2) return;
+  const along = clamp((ball.x - a.x) * dive.dx + (ball.z - a.z) * dive.dz, -.3, 1.05);
+  const lateral = Math.hypot(ball.x - a.x - dive.dx * along, ball.z - a.z - dive.dz * along);
+  const vertical = Math.abs(ball.y - a.y - .8);
+  if (Math.hypot(lateral, vertical) > .95) return;
+  dive.saved = true;
+  ball.y = Math.max(ball.y, .85);
+  sendBall('you', 'receive');
+  showCallout('DIVE SAVE', 'full-extension recovery', '#9cffff');
+}
+
 function triggerDive() {
   if (player.ragdoll?.active || player.divePending || (player.ragdoll?.mode === 'recover') || (player.diveCooldown || 0) > 0 || (state.screen !== 'live' && state.screen !== 'practice')) return;
   const basis = getLookBasis(look.yaw, 0);
@@ -1659,13 +1686,13 @@ function triggerDive() {
   const inputDz = rawLength > 0 ? (basis.right.z * rawX + basis.flatForward.z * rawZ) / rawLength : 0;
   const dx = rawLength > 0 ? inputDx : moveSpeed > .8 ? player.vx / moveSpeed : basis.flatForward.x;
   const dz = rawLength > 0 ? inputDz : moveSpeed > .8 ? player.vz / moveSpeed : basis.flatForward.z;
-  // Hold a readable flat dive for a tenth of a second before releasing the
+  // Hold a readable flat dive before releasing the
   // articulated rig. The source game sells the launch silhouette first, then
   // lets the limbs tumble on impact.
-  const diveLift = player.y > .25 ? .9 : 3.6;
-  player.divePending = { timer: .12, impulse: { x: dx * 5.6, y: diveLift, z: dz * 5.6 }, opts: { spinX: dz * 1.8, spinZ: -dx * 1.8 } };
+  player.divePending = { dx, dz, saved: false, timer: .30, impulse: { x: dx * 1.4, y: 0, z: dz * 1.4 }, opts: { spinX: dz * .5, spinY: 0, spinZ: -dx * .5 } };
+  player.vx = dx * 8.6; player.vz = dz * 8.6; player.vy = Math.max(player.vy, 2.6); player.facing = Math.atan2(dx, dz);
   player.diveCooldown = .78;
-  player.action = 'dive'; player.actionDuration = .12; player.actionTimer = .12;
+  player.action = 'dive'; player.actionDuration = .30; player.actionTimer = .30;
   burst(v(player.x, .35 + player.y, player.z), 0x9cffff, 16); state.screenShake = .2; flashFrame(180);
 }
 
@@ -1798,7 +1825,16 @@ function updateAvatar(a, dt, input = false) {
     if (a.divePending.timer <= 0) {
       const pending = a.divePending;
       a.divePending = null;
-      ragdollImpulse(a, pending.impulse, .92, pending.opts);
+      ragdollImpulse(a, pending.impulse, .55, pending.opts);
+    } else {
+      // Travel continuously while the stretched pose is visible. Steering is
+      // deliberately paused until recovery so the launch never snaps.
+      a.vy -= 17.5 * dt;
+      a.x = clamp(a.x + a.vx * dt, -12.1, 12.1);
+      a.z = clamp(a.z + a.vz * dt, -8.25, Math.max(a.z, -.75 - .9 * Math.max(0, a.divePending.dz)));
+      a.y = Math.max(0, a.y + a.vy * dt);
+      diveSave(a);
+      return;
     }
   }
   if (a.ragdoll?.active) {
@@ -2349,7 +2385,7 @@ function poseAvatar(a, t, dt = .016) {
   sp.landDip = damp(sp.landDip, 0, 14, dt);
   const trickWave = isTrick ? Math.sin(Math.PI * smoothstep(actionProg)) : 0;
   const readyLean = !airborne && !isReceive && !isSet && !isSpike && !isDive && !isTrick ? .08 : 0;
-  const targetPitch = clamp(localFwd * .034 + accelFwd * .005 + readyLean + (isReceive ? .32 : isSet ? -.08 : isSpike ? lerp(-.28, .38, smoothstep(actionProg)) : isDive ? .78 : isTrick ? .42 * trickWave : 0), -.70, .86);
+  const targetPitch = clamp(localFwd * .034 + accelFwd * .005 + readyLean + (isReceive ? .32 : isSet ? -.08 : isSpike ? lerp(-.28, .38, smoothstep(actionProg)) : isDive ? 1.18 : isTrick ? .42 * trickWave : 0), -.70, isDive ? 1.18 : .86);
   const targetRoll = clamp(-localRight * .032 - accelRight * .004 + (a.wallRun ? -a.wallSide * .48 : 0), -.62, .62);
   const targetTwist = isTrick ? (action === 'wallkick' ? lerp(-.9, .9, smoothstep(actionProg)) : trickWave * 1.2) : isSpike ? lerp(-.55, .45, smoothstep(actionProg)) : clamp(localRight * .025, -.18, .18);
   sp.pitch = damp(sp.pitch, targetPitch, 14, dt);
@@ -2378,7 +2414,7 @@ function poseAvatar(a, t, dt = .016) {
   const idleBreath = Math.sin(t * 2.8) * .014;
   const crouch = (isReceive ? -.15 : 0) - sp.landDip + runBounce + idleBreath;
 
-  const torsoPos = v(0, RIG.torsoY + crouch, 0);
+  const torsoPos = v(0, RIG.torsoY + crouch - (isDive ? .38 * clamp(sp.pitch / 1.18, 0, 1) : 0), 0);
   const torsoQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(sp.pitch, sp.twist, sp.roll, 'YXZ'));
   if (action === 'trick') torsoQ.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI * 2 * smoothstep(actionProg)));
 
@@ -2400,10 +2436,10 @@ function poseAvatar(a, t, dt = .016) {
   if (isDive) {
     // Pre-release dive pose. Arms lead the save and the legs trail as one
     // readable capsule silhouette before Rapier takes over.
-    elbowL = shoulderL.clone().add(v(-.16, -.04, .30));
-    elbowR = shoulderR.clone().add(v(.16, -.04, .30));
-    handL = elbowL.clone().add(v(-.08, -.04, .34));
-    handR = elbowR.clone().add(v(.08, -.04, .34));
+    elbowL = shoulderL.clone().add(v(-.05, .05, .32));
+    elbowR = shoulderR.clone().add(v(.05, .05, .32));
+    handL = elbowL.clone().add(v(.03, .04, .32));
+    handR = elbowR.clone().add(v(-.03, .04, .32));
   } else if (isReceive) {
     // Classic volleyball receive: both forearms brought together cleanly in front of chest/belly!
     const tiltY = a === player ? clamp(look.pitch * .45, -.16, .22) : 0;
@@ -2462,10 +2498,10 @@ function poseAvatar(a, t, dt = .016) {
   // Sleek long AEROSET legs with genuine knee bend when running, crouching, or jumping.
   let kneeL, footL, kneeR, footR;
   if (isDive) {
-    kneeL = hipL.clone().add(v(-.04, -.18, -.22));
-    kneeR = hipR.clone().add(v(.04, -.20, -.20));
-    footL = kneeL.clone().add(v(-.02, -.20, -.30));
-    footR = kneeR.clone().add(v(.02, -.21, -.28));
+    kneeL = hipL.clone().add(v(-.04, .02, -.38));
+    kneeR = hipR.clone().add(v(.04, -.05, -.38));
+    footL = kneeL.clone().add(v(-.03, .10, -.36));
+    footR = kneeR.clone().add(v(.03, -.02, -.38));
   } else if (airborne) {
     const tuck = clamp(a.vy / 11, -.6, 1);
     const pike = isSpike ? .24 : isBlock ? .28 : isTrick ? .42 : 0;
