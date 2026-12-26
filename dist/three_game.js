@@ -678,11 +678,10 @@ const aimState = {
 // Camera / look-ray aim resolution: zero randomness, deterministic from active camera ray.
 function computeLookRay(outOrigin = v(), outDir = v()) {
   outOrigin.copy(camera.position);
-  camera.getWorldDirection(outDir);
-  if (outDir.lengthSq() < 1e-6) {
-    const b = getLookBasis(look.yaw, look.pitch);
-    outDir.set(b.forward3D.x, b.forward3D.y, b.forward3D.z).normalize();
-  }
+  // The gameplay look state is authoritative. Deriving the ray from it avoids a
+  // one-frame camera-matrix lag when pointer look changes between render ticks.
+  const b = getLookBasis(look.yaw, look.pitch);
+  outDir.set(b.forward3D.x, b.forward3D.y, b.forward3D.z).normalize();
   return { origin: outOrigin, dir: outDir };
 }
 
@@ -1593,6 +1592,7 @@ function updateCamera(dt) {
   camera.position.copy(pivot).addScaledVector(back, cameraDistance);
   if (state.screenShake > 0) { const s = state.screenShake; camera.position.x += (Math.random() - .5) * s; camera.position.y += (Math.random() - .5) * s * .55; camera.position.z += (Math.random() - .5) * s; }
   camera.lookAt(pivot.clone().addScaledVector(v(basis.forward3D.x, basis.forward3D.y, basis.forward3D.z), 16));
+  camera.updateMatrixWorld();
   const fov = practice.active ? 59 : 61 + clamp(ballGroup.position.y * .22, 0, 4) + (player.action === 'spike' ? 2.2 : 0);
   camera.fov = damp(camera.fov, fov, 8, dt);
   camera.updateProjectionMatrix();
