@@ -1419,7 +1419,7 @@ function update(dt, t) {
 
   // Fixed-timestep Rapier stepping (120Hz substeps for crisp, stable jointed ragdoll contacts).
   physicsAccumulator = Math.min(physicsAccumulator + dt, .08);
-  const subStep = 1 / 120;
+  const subStep = 1 / 90;
   physics.timestep = subStep;
   while (physicsAccumulator >= subStep) {
     physics.step();
