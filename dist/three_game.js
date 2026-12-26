@@ -1033,6 +1033,8 @@ function finishPoint(winner, reason) {
   if (state.screen !== 'live') return;
   if (winner === 'you') { state.scoreYou++; setMessage(reason || 'clean finish'); }
   else { state.scoreCpu++; setMessage(reason || 'ball down'); }
+  const winnerAvatar = winner === 'you' ? player : cpu;
+  winnerAvatar.vy = 6.4; winnerAvatar.action = 'celebrate'; winnerAvatar.actionDuration = .62; winnerAvatar.actionTimer = .62;
   state.screen = 'point'; state.pointTimer = 1.35; state.screenShake = .46; triggerSlowMo(.45, .30);
   burst(ballGroup.position, winner === 'you' ? 0xffe238 : 0xff64b5, 46);
   burst(v(ballGroup.position.x, ballGroup.position.y + .25, ballGroup.position.z), winner === 'you' ? 0x8efaff : 0xff82c5, 28);
@@ -1628,6 +1630,7 @@ function poseAvatar(a, t, dt = .016) {
   const isSpike = action === 'spike';
   const isReceive = action === 'receive';
   const isBlock = action === 'block';
+  const isCelebrate = action === 'celebrate';
   const isTrick = action === 'trick' || action === 'wallkick' || action === 'wallrun';
   const actionProg = a.actionDuration > 0 ? clamp(1 - a.actionTimer / a.actionDuration, 0, 1) : 0;
 
@@ -1690,13 +1693,13 @@ function poseAvatar(a, t, dt = .016) {
     elbowR = shoulderR.clone().add(v(-.07, -.21, .21));
     handL = v(-.045, 1.18 + crouch + tiltY, .47);
     handR = v(.045, 1.18 + crouch + tiltY, .47);
-  } else if (isBlock) {
-    // Two-handed tape block silhouette. The long arms read above the head while
+  } else if (isBlock || isCelebrate) {
+    // Two-handed tape block silhouette or a celebratory jump with arms raised. The long arms read above the head while
     // the legs pike inward, matching the source game's readable stick geometry.
     elbowL = shoulderL.clone().add(v(-.13, .34, .10));
     elbowR = shoulderR.clone().add(v(.13, .34, .10));
-    handL = v(-.14, 2.40 + crouch, .25);
-    handR = v(.14, 2.40 + crouch, .25);
+    handL = v(-.14, (isCelebrate ? 2.55 : 2.40) + crouch, .25);
+    handR = v(.14, (isCelebrate ? 2.55 : 2.40) + crouch, .25);
   } else if (isSet) {
     // High overhead setting cup just above the forehead.
     elbowL = shoulderL.clone().add(v(-.14, .22, .14));
