@@ -1958,7 +1958,12 @@ function updateMate(dt) {
       // Resolve the touch at the teammate's actual hand envelope so the set
       // reads as a body contact instead of a ball that changes direction a
       // metre away from the mannequin.
-      glideBallToContact(v(mate.x, mate.y + (assistType === 'set' ? 2.32 : 1.02), mate.z + .58), assistType === 'set' ? .042 : .062);
+      if (assistType === 'set') glideBallToContact(v(mate.x, mate.y + 2.32, mate.z + .34), .042);
+      else {
+        const digX = ballGroup.position.x - mate.x, digZ = ballGroup.position.z - mate.z, digLen = Math.max(.001, Math.hypot(digX, digZ));
+        mate.facing = Math.atan2(digX, digZ);
+        glideBallToContact(v(mate.x + digX / digLen * .76, mate.y + .92, mate.z + digZ / digLen * .76), .062);
+      }
       sendBall('mate', assistType);
       mate.actionTimer = mate.actionDuration * .46;
       mate.assistCooldown = 1.45;
