@@ -1958,7 +1958,16 @@ function updateMate(dt) {
       // Resolve the touch at the teammate's actual hand envelope so the set
       // reads as a body contact instead of a ball that changes direction a
       // metre away from the mannequin.
-      if (assistType === 'set') glideBallToContact(v(mate.x, mate.y + 2.32, mate.z + .34), .042);
+      // Commit the teammate's torso toward the actual contact before the
+      // overhead pose is evaluated.  The old global face-all-avatars pass
+      // happened to hide this missing set-facing commit, but made every
+      // mannequin swivel toward one ball.  Keeping it local preserves the
+      // source-like team silhouettes while making the set read as physical.
+      if (assistType === 'set') {
+        const setDx = ballGroup.position.x - mate.x, setDz = ballGroup.position.z - mate.z;
+        if (setDx * setDx + setDz * setDz > .04) mate.facing = Math.atan2(setDx, setDz);
+        glideBallToContact(v(mate.x, mate.y + 2.32, mate.z + .34), .042);
+      }
       else {
         const digX = ballGroup.position.x - mate.x, digZ = ballGroup.position.z - mate.z, digLen = Math.max(.001, Math.hypot(digX, digZ));
         mate.facing = Math.atan2(digX, digZ);
