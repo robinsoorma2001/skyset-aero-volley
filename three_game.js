@@ -82,7 +82,7 @@ function mat(color, opts = {}) { return new THREE.MeshPhysicalMaterial({ color, 
 const floorMat = mat(0x075ac4, { roughness: .44, metalness: .01, clearcoat: .24 });
 // Keep the court lightweight while giving it the wet, polished gel-glass read
 // from the source clips.
-floorMat.envMapIntensity = .18; floorMat.specularIntensity = .34; floorMat.roughness = .31; floorMat.clearcoat = .20; floorMat.clearcoatRoughness = .08;
+floorMat.envMapIntensity = .18; floorMat.specularIntensity = .34; floorMat.roughness = .62; floorMat.clearcoat = 0; floorMat.clearcoatRoughness = .08;
 const frameMat = mat(0x052e87, { roughness: .18, metalness: .45, clearcoat: .86 });
 const glassMat = mat(0x28c6f1, { roughness: .05, transparent: true, opacity: .07, side: THREE.DoubleSide });
 const whiteMat = mat(0xe9ffff, { roughness: .16, clearcoat: 1 });
@@ -1612,7 +1612,7 @@ function sendBall(from, type = 'receive', opts = {}) {
   const sub = type === 'setterDump' ? 'soft hands · hard read' : type === 'spike' ? (opts.charged ? 'trick charge · break the block' : 'drive along your aim') : type === 'set' ? 'set it high' : 'every touch is a skill';
   setMessage(type === 'spike' ? 'spike line · aimed on look ray' : type === 'setterDump' ? 'setter dump · over the tape' : type === 'set' ? 'high set · aimed on look ray' : 'perfect receive · aimed on look ray');
   if (type === 'setterDump' || opts.charged) showCallout(label, sub, type === 'setterDump' ? '#8efaff' : '#ff98c8');
-  burst(ballGroup.position, type === 'spike' ? 0xffef52 : 0x9cffff, type === 'spike' ? 18 : 9);
+  burst(launchFrom, type === 'spike' ? 0xffef52 : 0x9cffff, type === 'spike' ? 18 : 9);
   if (opts.charged || opts.parry || type === 'setterDump') impactRing(ballGroup.position, opts.charged ? 0xffef52 : 0x8efaff);
   state.maxRally = Math.max(state.maxRally, state.roundRally);
   recordReplayEvent('touch', { from, type, shotType: type, rally: state.roundRally, x: ballGroup.position.x, y: ballGroup.position.y, z: ballGroup.position.z });
@@ -1626,9 +1626,10 @@ function sendBall(from, type = 'receive', opts = {}) {
     impactRing(impactPos, from === 'mate' ? 0xfff078 : 0xff82c5);
     if (ballState.contactTarget) { ballState.beat = [state.hitstop, type === 'block' ? .22 : state.slowMo]; state.hitstop = state.slowMo = 0; }
   } else if (from === 'you' && type !== 'spike' && !opts.parry) {
-    state.hitstop = Math.max(state.hitstop, .028);
+    if (ballState.contactTarget) ballState.beat = [Math.max(state.hitstop, .05), state.slowMo];
+    else state.hitstop = Math.max(state.hitstop, .028);
     impactRing(launchFrom, 0x8efaff);
-  }
+  } else if (from === 'you' && type === 'spike') impactRing(launchFrom, 0xffef52);
 }
 
 function tryTouch(type) {
