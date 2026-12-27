@@ -2176,8 +2176,10 @@ function triggerDive() {
 }
 
 function launchMate() {
-  if (state.screen !== 'live' || mate.launchCooldown > 0 || mate.launchT > 0 || mate.ragdoll?.active) return;
-  const playerBoost = Math.hypot(player.x - mate.x, player.z - mate.z) < 3.5 && ballGroup.position.y > 2.45 && !player.ragdoll?.active && player.y < .8;
+  if (state.screen !== 'live' || mate.launchCooldown > 0 || mate.launchT > 0
+    || mate.ragdoll?.active || mate.ragdoll?.mode === 'recover'
+    || player.divePending || player.ragdoll?.active || player.ragdoll?.mode === 'recover') return;
+  const playerBoost = Math.hypot(player.x - mate.x, player.z - mate.z) < 3.5 && ballGroup.position.y > 2.45 && player.y < .8;
   if (playerBoost) {
     player.vy = 16.2; player.action = 'launch'; player.actionDuration = .72; player.actionTimer = .72;
     player.spring.headVelY -= 4.8; player.spring.pitch -= .42;
