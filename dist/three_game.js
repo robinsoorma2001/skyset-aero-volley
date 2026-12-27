@@ -3707,13 +3707,18 @@ function update(dt, t) {
     }
   } else if (state.screen === 'point') {
     state.pointTimer -= dt;
+    const stageCpuServe = state.mode === 'cpu' && state.serveOwner === 'cpu';
+    // Keep the staging walk as the only horizontal integrator for the server.
+    // Without this reset, the previous rally velocity is integrated once by
+    // updateAvatar and once again by the grounded staging step.
+    if (stageCpuServe) { cpu.vx = 0; cpu.vz = 0; }
     updateAvatar(player, simDt, false);
     updateAvatar(cpu, simDt, false);
     updateAvatar(cpuMate, simDt, false);
-    // Stage the next CPU server during the point pause. Move the avatar with a
-    // bounded ground velocity after its normal physics step, so the legs and
-    // body travel to the baseline instead of snapping or sliding in place.
-    if (state.mode === 'cpu' && state.serveOwner === 'cpu') {
+    // Stage the next CPU server during the point pause. Wait for the winner's
+    // celebration hop to land, then move with bounded ground velocity so the
+    // retreat reads as a run rather than an airborne drift.
+    if (stageCpuServe && cpu.y <= .02) {
       const serveStepX = clamp((clamp(cpu.x, -4.5, 4.5) - cpu.x) * 6.0, -7.0, 7.0);
       const serveStepZ = clamp((7.4 - cpu.z) * 6.0, -7.0, 7.0);
       cpu.prevVx = cpu.vx; cpu.prevVz = cpu.vz;
