@@ -315,6 +315,7 @@ function ragdollImpulse(a, impulse, duration = 1.05, opts = {}) {
   r.timer = duration;
   r.duration = duration;
   r.elapsed = 0;
+  r.floorTime = 0;
   r.recoverTimer = 0;
   r.recoverSnap = null;
   r.activeStrength = opts.activeStrength ?? 0;
@@ -1815,7 +1816,7 @@ function sendBall(from, type = 'receive', opts = {}) {
     ballState.vx = shot.vx;
     ballState.vy = shot.vy;
     ballState.vz = shot.vz;
-    if ((type === 'receive' || type === 'set') && shot.target.z < -.35) {
+    if (type !== 'spike' && shot.target.z < -.35 && state.lastTouch !== 'mate' && state.lastTouch !== 'mateWing') {
       state.mateComboReady = shot.flightTime + .8;
       state.mateSetSpot = { x: shot.target.x, z: shot.target.z };
       mate.assistCooldown = 0;
@@ -2131,6 +2132,7 @@ function diveSave(a) {
   if (a !== player) return;
   const dive = a.divePending, ball = ballGroup.position;
   if (!dive || dive.saved || state.screen !== 'live' || state.touchCooldown > 0 || ball.z > .2) return;
+  if (state.lastTouch === 'you' && state.roundRally > 0) { setMessage('one touch each · leave the next one'); return; }
   const along = clamp((ball.x - a.x) * dive.dx + (ball.z - a.z) * dive.dz, -.3, .45 + .6 * clamp((.30 - dive.timer) / .12, 0, 1));
   const lateral = Math.hypot(ball.x - a.x - dive.dx * along, ball.z - a.z - dive.dz * along);
   const vertical = Math.abs(ball.y - a.y - .8);
@@ -2255,8 +2257,9 @@ function updateMate(dt) {
     const mateSetFinish = false;
     const assisting = state.userActed && (ballIncoming || playerCalledSet || mateSetFinish) && mate.assistCooldown <= 0 && state.touchCooldown <= 0 && mateDistance < 8.5 && (playerDistance > 2.2 || playerCalledSet || mateSetFinish);
     const setterCall = playerCalledSet && state.lastTouch === 'you' && state.mateSetSpot;
-    const desiredX = setterCall ? clamp(state.mateSetSpot.x, -8.6, 8.6) : assisting ? clamp(landing.x, -9.2, 9.2) : clamp(player.x + 1.85, -10.5, 10.5);
-    const desiredZ = setterCall ? clamp(state.mateSetSpot.z, -6.9, -1.2) : assisting ? clamp(landing.z, -7.4, -1.2) : -3.85;
+    const meet = setterCall ? estimateBallLanding(ballGroup.position, ballState, Math.min(2.2, ballGroup.position.y - .05)) : null;
+    const desiredX = setterCall ? clamp(meet.x, -8.6, 8.6) : assisting ? clamp(landing.x, -9.2, 9.2) : clamp(player.x + 1.85, -10.5, 10.5);
+    const desiredZ = setterCall ? clamp(meet.z, -6.9, -1.2) : assisting ? clamp(landing.z, -7.4, -1.2) : -3.85;
     const moveRate = setterCall ? 9.0 : assisting ? 7.4 : 3.5;
     const maxMove = moveRate * dt;
     const moveX = clamp(desiredX - mate.x, -maxMove, maxMove);
@@ -3633,7 +3636,6 @@ function updateCamera(dt) {
   if (ui.practiceCrosshair) ui.practiceCrosshair.style.top = `${(50 + 50 * Math.tan(cameraLift) / Math.tan(camera.fov * Math.PI / 360)).toFixed(2)}%`;
 }
 
-let physicsAccumulator = 0;
 function update(dt, t) {
   limbNormalFrame = (limbNormalFrame + 1) & 1;
   state.slowMo = Math.max(0, state.slowMo - dt);
@@ -3795,11 +3797,12 @@ function update(dt, t) {
   for (let i = particles.length - 1; i >= 0; i--) if (particles[i].userData.life <= 0) { const fx = particles[i]; scene.remove(fx); if (!fx.userData.sharedGeometry) fx.geometry?.dispose?.(); if (!fx.userData.sharedMaterial) fx.material?.dispose?.(); particles.splice(i, 1); }
   if (state.callout > 0) { state.callout -= dt; if (state.callout <= 0) frame.classList.remove('callout'); }
 
-  // Fixed-timestep Rapier stepping (120Hz substeps for crisp, stable jointed ragdoll contacts).
-  physicsAccumulator = Math.min(physicsAccumulator + simDt, .08);
-  const subStep = 1 / 90;
-  physics.timestep = subStep;
-  while (physicsAccumulator >= subStep) {
+  // Split every drawn frame into equal Rapier steps of at most 1/90 s, so a falling
+  // body moves evenly at any refresh rate and in slow motion.
+  const frameDt = Math.min(simDt, .08), subSteps = Math.ceil(frameDt * 90 - .001);
+  const subStep = frameDt / Math.max(1, subSteps), slideKeep = Math.pow(.965, subStep * 90);
+  if (subSteps) physics.timestep = subStep;
+  for (let step = 0; step < subSteps; step++) {
     // Floor friction makes a dive read as a short athletic slide instead of a
     // six-metre ice skid. Damping is applied to the live rigid bodies before
     // each Rapier step, so the motion remains physical and frame-rate stable.
@@ -3813,12 +3816,11 @@ function update(dt, t) {
         body.setAngularDamping?.(grounded ? 2.8 : 1.8);
         if (grounded) {
           const vel = body.linvel();
-          body.setLinvel({ x: vel.x * .965, y: vel.y, z: vel.z * .965 }, true);
+          body.setLinvel({ x: vel.x * slideKeep, y: vel.y, z: vel.z * slideKeep }, true);
         }
       }
     }
     physics.step();
-    physicsAccumulator -= subStep;
   }
 
   for (const a of [player, mate, mateWing, cpu, cpuMate, cpuWing]) {
@@ -3840,7 +3842,10 @@ function update(dt, t) {
       // Let a settled dive stand up early, but keep a fast tumble in the air
       // long enough to read as a real physical fall.
       // Stand up from the floor, never from mid-air (with a cap so nobody is stuck).
-      const down = r.recoverToAir || at.y < .7 || r.timer < -.6;
+      // Count the time spent on the floor: a fall that lands late in its timer still
+      // gets to tumble and settle before the mannequin stands up.
+      if (at.y < .45) r.floorTime += simDt;
+      const down = r.recoverToAir || (at.y < .7 && r.floorTime > (a === player ? .2 : .4)) || r.timer < -1.1;
       if (down && (r.timer <= 0 || (r.elapsed > .45 && speed < 1.2))) {
         endRagdollToRecover(a);
       }
