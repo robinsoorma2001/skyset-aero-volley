@@ -712,6 +712,13 @@ function applyMap(mapId = 'atrium') {
     }
     const canopy = new THREE.Mesh(new THREE.SphereGeometry(2.5, 18, 10, 0, Math.PI * 2, 0, Math.PI * .48), glow(0xd9fff2));
     canopy.scale.set(1.8, .32, .7); canopy.position.set(0, 8.5, 10.8); mapSetGroup.add(canopy);
+    // Dense reed tufts give Bliss Meadow a foreground edge and break up the
+    // otherwise flat green apron without entering the playable footprint.
+    const reedMat = glow(0x3bf0a0);
+    for (const [x, z, lean] of [[-13.8,-9,-.18],[-14.1,-3,.12],[-13.7,4,-.1],[-14.0,10,.16],[13.8,-8,.14],[14.1,-1,-.12],[13.7,5,.1],[14.0,10,-.16]]) {
+      const tuft = new THREE.Group(); tuft.position.set(x, .06, z); mapSetGroup.add(tuft);
+      for (let i = 0; i < 4; i++) { const blade = box([.035, .5 + (i % 2) * .18, .045], [(i - 1.5) * .08, .25, 0], reedMat, tuft); blade.rotation.z = lean + (i - 1.5) * .07; }
+    }
   } else if (state.map === 'beach') {
     const sandMat = new THREE.MeshBasicMaterial({ color: 0xffd983, transparent: true, opacity: .7, depthWrite: false });
     for (const side of [-1, 1]) box([3.2, .05, 28], [side * 14.35, .05, 0], sandMat, mapSetGroup);
@@ -726,6 +733,16 @@ function applyMap(mapId = 'atrium') {
     }
     for (const [x, z, s] of [[-10.6, 8.5, 1.2], [10.8, 5.2, .9], [-11.0, -1.8, .8], [11.0, -5.4, 1.05]]) {
       const hoop = torus(1.25 * s, .055, glow(0x9cffff), mapSetGroup); hoop.position.set(clamp(x, -10, 10), 3.2 + s * .28, z); hoop.rotation.set(.08, .12, .22); hoop.material.opacity = .5;
+    }
+    // Low sculpted dunes and shell markers add depth to the sand map while
+    // remaining outside the court lines and collision shell.
+    const duneMat = glow(0xfff0b2);
+    for (const [x, z, sx, sy] of [[-13.8,-8,3.2,.42],[-14.2,1,2.8,.34],[13.8,-5,3.0,.38],[14.0,6,3.4,.45]]) {
+      const dune = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 8), duneMat);
+      dune.scale.set(sx, sy, 1.8); dune.position.set(x, sy * .55, z); dune.material.opacity = .48; mapSetGroup.add(dune);
+    }
+    for (const [x, z, s] of [[-12.6,-10,.36],[-12.9,4,.28],[12.6,-1,.34],[12.8,9,.25]]) {
+      const shell = new THREE.Mesh(new THREE.SphereGeometry(s, 12, 8), glow(0xffb7db)); shell.scale.set(1.4,.3,1); shell.position.set(x,.16,z); mapSetGroup.add(shell);
     }
   } else if (state.map === 'skyrail') {
     const hexMat = glow(0x9d8cff);
