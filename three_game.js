@@ -1460,6 +1460,13 @@ function computePlayerShotFromLookRay(type, fromPos, pace = 1) {
       const dist = clamp(12.2 + pitch * 6.0, 8.0, 15.5);
       target = v(clamp(fromPos.x + fx * dist, -9.4, 9.4), .27, clamp(fromPos.z + fz * dist, -6.4, 6.4));
     }
+    // A spot right behind the tape can only be reached with a lob. Keep the
+    // aim direction but carry the landing at least five metres deep so an
+    // extreme look-down spike stays a playable attack instead of cutting the net.
+    if (target.z > 0 && target.z < 5) {
+      target.x = clamp(fromPos.x + (target.x - fromPos.x) * (5 - fromPos.z) / (target.z - fromPos.z), -9.4, 9.4);
+      target.z = 5;
+    }
     const horizDist = Math.hypot(target.x - fromPos.x, target.z - fromPos.z);
     // Steep downward spikes from high above the net drive hard straight along the look ray.
     const speed = fromPos.y > 3.1 ? 18.2 : 15.4;
@@ -2198,7 +2205,7 @@ function launchMate() {
   if (state.screen !== 'live') return;
   if (mate.launchCooldown > 0 || mate.launchT > 0) { setMessage('boost recharging · wait for the next arc'); return; }
   if (mate.ragdoll?.active || mate.ragdoll?.mode === 'recover' || player.divePending || player.ragdoll?.active || player.ragdoll?.mode === 'recover') {
-    setMessage('recovering · wait for the next touch');
+    setMessage("you're down · recover first");
     return;
   }
   const playerBoost = Math.hypot(player.x - mate.x, player.z - mate.z) < 3.5 && ballGroup.position.y > 2.45 && player.y < .8;
