@@ -2818,7 +2818,7 @@ function updateCamera(dt) {
   // the player through spikes, lobs, and hitstop.
   const highBand = state.screen === 'live' && !practice.active ? clamp((2.5 - ballGroup.position.z) / 3.0, 0, 1) : 0;
   const highBall = highBand * clamp((ballGroup.position.y - 3.0) / 1.8, 0, 1);
-  const portraitPull = camera.aspect < 1 ? lerp(1, 1.16, clamp((1 - camera.aspect) / .5, 0, 1)) : 1;
+  const portraitPull = camera.aspect < 1 ? lerp(1, 1.05, clamp((1 - camera.aspect) / .5, 0, 1)) : 1;
   const targetDistance = clipCameraDistance(pivot, back, desiredDistance * portraitPull - cinematicPull + highBall * 1.8);
   cameraDistance = Math.min(targetDistance, damp(cameraDistance, targetDistance, 10, dt));
   camera.position.copy(pivot).addScaledVector(back, cameraDistance);
@@ -2848,7 +2848,7 @@ function updateCamera(dt) {
   const baseFov = (practice.active ? 59 : 59 + clamp(ballGroup.position.y * .22, 0, 4) + (player.action === 'spike' ? 6 : 0));
   // Portrait reels need a wider vertical field to preserve the court width and
   // keep the incoming ball and supporting player in the same composition.
-  const portraitFov = camera.aspect < 1 ? Math.max(baseFov, 2 * Math.atan(Math.tan(24 * Math.PI / 180) / Math.max(.25, camera.aspect)) * 180 / Math.PI) : baseFov;
+  const portraitFov = camera.aspect < 1 ? Math.max(baseFov, 64) : baseFov;
   const fov = portraitFov - (state.hitstop > 0 ? 5 : state.slowMo > 0 ? 2 : 0);
   camera.fov = damp(camera.fov, fov, 8, dt);
   camera.updateProjectionMatrix();
