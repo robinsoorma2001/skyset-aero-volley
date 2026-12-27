@@ -713,8 +713,9 @@ function applyMap(mapId = 'atrium') {
       hoop.position.set(clamp(x, -10.0, 10.0), 3.25 + s * .3, z); hoop.rotation.set(.08 * (x < 0 ? -1 : 1), .12 * (x < 0 ? -1 : 1), .22);
       hoop.material.opacity = .42;
     }
-    const canopy = new THREE.Mesh(new THREE.SphereGeometry(2.5, 18, 10, 0, Math.PI * 2, 0, Math.PI * .48), glow(0xd9fff2));
-    canopy.scale.set(1.8, .32, .7); canopy.position.set(0, 8.5, 10.8); mapSetGroup.add(canopy);
+    const canopyMat = mat(0x4ed587, { roughness: .42, clearcoat: .22 });
+    const canopy = new THREE.Mesh(new THREE.SphereGeometry(2.5, 18, 10, 0, Math.PI * 2, 0, Math.PI * .48), canopyMat);
+    canopy.scale.set(2.8, .72, 1.15); canopy.position.set(0, 4.2, 16.4); mapSetGroup.add(canopy);
     // Dense reed tufts give Bliss Meadow a foreground edge and break up the
     // otherwise flat green apron without entering the playable footprint.
     const reedMat = glow(0x3bf0a0);
@@ -747,6 +748,14 @@ function applyMap(mapId = 'atrium') {
     for (const [x, z, s] of [[-12.6,-10,.36],[-12.9,4,.28],[12.6,-1,.34],[12.8,9,.25]]) {
       const shell = new THREE.Mesh(new THREE.SphereGeometry(s, 12, 8), glow(0xffb7db)); shell.scale.set(1.4,.3,1); shell.position.set(x,.16,z); mapSetGroup.add(shell);
     }
+    const beachLit = mat(0xe4bd6c, { roughness: .76, clearcoat: .08 });
+    for (const [x, z, sx, sy] of [[-8.8, 17, 4.4, 1.25], [8.8, 18, 3.8, 1.0], [-4.5, 23, 3.0, .85], [5.5, 25, 4.2, 1.15]]) {
+      const berm = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 10), beachLit); berm.scale.set(sx, sy, 1.9); berm.position.set(x, sy * .55, z); mapSetGroup.add(berm);
+    }
+    const oceanMat = mat(0x31d8e6, { roughness: .18, clearcoat: .7, emissive: 0x0a8493, emissiveIntensity: .12 });
+    const ocean = box([28, 2.8, .18], [0, 1.35, 27], oceanMat, mapSetGroup); ocean.material.opacity = .78;
+    const headland = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 10), mat(0x49a96a, { roughness: .7 }));
+    headland.scale.set(5.8, 1.4, 1.4); headland.position.set(-11.5, 1.15, 23.5); mapSetGroup.add(headland);
   } else if (state.map === 'skyrail') {
     const hexMat = glow(0x9d8cff);
     for (const side of [-1, 1]) for (const y of [1.8, 4.4, 7.0]) for (const z of [-7.5, -2.5, 2.5, 7.5, 12.5]) {
