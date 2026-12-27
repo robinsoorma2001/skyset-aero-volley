@@ -1307,7 +1307,7 @@ function updateBallTrail() {
   trailRibbonGeometry.attributes.color.needsUpdate = true;
 }
 
-const state = { screen: 'menu', mode: 'cpu', map: 'atrium', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, still: false, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', messageTimer: 0, messageCooldown: 0, cpuCooldown: .6, cpuSetUp: 0, setUpSpike: false, mateComboReady: 0, mateSetSpot: null, mateSetAssist: false, mateSetAssistRally: -1, mateWingAssistRally: -1, mateWingAssistDelay: 0, cpuWingAssistRally: -1, cpuWingAssistDelay: 0, touchCooldown: 0, lastTouch: 'cpu', playerTouched: false, userActed: false, serveTossed: false, serveOwner: 'you', cpuServe: false, cpuSaveAttemptRally: -1, cpuBlockAttemptRally: -1, bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 1.5 };
+const state = { screen: 'menu', mode: 'cpu', map: 'atrium', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, still: false, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', messageTimer: 0, messageCooldown: 0, vQuiet: 0, cpuCooldown: .6, cpuSetUp: 0, setUpSpike: false, mateComboReady: 0, mateSetSpot: null, mateSetAssist: false, mateSetAssistRally: -1, mateWingAssistRally: -1, mateWingAssistDelay: 0, cpuWingAssistRally: -1, cpuWingAssistDelay: 0, touchCooldown: 0, lastTouch: 'cpu', playerTouched: false, userActed: false, serveTossed: false, serveOwner: 'you', cpuServe: false, cpuSaveAttemptRally: -1, cpuBlockAttemptRally: -1, bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 1.5 };
 const MAPS = {
   atrium: { title: 'SUN DECK', detail: 'open sky · balanced flight', gravity: 17.5, wind: 0, jumpMult: 1, accelMult: 1, brakeMult: 1, wallTimer: .9, netUpdraft: 0, styleBonus: 0, floor: 0x075ac4, frame: 0x052e87, glass: 0x28c6f1, bg: 0x0879ce, accent: 0xffe238 },
   pool: { title: 'BLISS MEADOW', detail: 'emerald waterlight · slow loft · ripple lanes', gravity: 15.8, wind: .16, jumpMult: 1, accelMult: .86, brakeMult: .78, wallTimer: .9, netUpdraft: 2.4, styleBonus: 2, floor: 0x0a9b9a, frame: 0x06438d, glass: 0x3be7f0, bg: 0x13b7d3, accent: 0x8efaff },
@@ -1336,6 +1336,13 @@ function computeLookRay(outOrigin = v(), outDir = v()) {
   return { origin: outOrigin, dir: outDir };
 }
 
+// Share the driven-spike landing rule with the floor ring so the reticle and
+// the ball always agree on the playable destination.
+function spikeSpot(px, pz, dir) {
+  const z = clamp(pz, 5, 6.8);
+  return v(clamp(px + dir.x / dir.z * (z - pz), -9.4, 9.4), .27, z);
+}
+
 function updateAimReticle() {
   const { origin, dir } = computeLookRay(_tmpV, _tmpV2);
   aimState.dir.copy(dir);
@@ -1361,6 +1368,10 @@ function updateAimReticle() {
       .27,
       clamp(player.z + fz * dist, -6.8, 6.8)
     );
+  }
+  if (player.y > .2 && dir.y < -.03 && dir.z > .3) {
+    const t = (.27 - origin.y) / dir.y;
+    if (t > .8 && t < 48) { aimState.target.copy(spikeSpot(origin.x + dir.x * t, origin.z + dir.z * t, dir)); hit = true; }
   }
   aimState.floorHit = hit;
   const showAim = state.screen === 'live';
@@ -1444,7 +1455,7 @@ function computePlayerShotFromLookRay(type, fromPos, pace = 1) {
       const pz = origin.z + dir.z * t;
       // Ensure the hit lies ahead of the ball along horizontal look direction.
       if ((px - fromPos.x) * fx + (pz - fromPos.z) * fz > .6) {
-        floorPoint = v(clamp(px, -9.4, 9.4), .27, clamp(pz, -6.8, 6.8));
+        floorPoint = type === 'spike' && dir.z > .3 ? spikeSpot(px, pz, dir) : v(clamp(px, -9.4, 9.4), .27, clamp(pz, -6.8, 6.8));
       }
     }
   }
@@ -1460,13 +1471,8 @@ function computePlayerShotFromLookRay(type, fromPos, pace = 1) {
       const dist = clamp(12.2 + pitch * 6.0, 8.0, 15.5);
       target = v(clamp(fromPos.x + fx * dist, -9.4, 9.4), .27, clamp(fromPos.z + fz * dist, -6.4, 6.4));
     }
-    // A spot right behind the tape can only be reached with a lob. Keep the
-    // aim direction but carry the landing at least five metres deep so an
-    // extreme look-down spike stays a playable attack instead of cutting the net.
-    if (target.z > 0 && target.z < 5) {
-      target.x = clamp(fromPos.x + (target.x - fromPos.x) * (5 - fromPos.z) / (target.z - fromPos.z), -9.4, 9.4);
-      target.z = 5;
-    }
+    // A spot right behind the tape can only be reached with a lob. The shared
+    // spikeSpot rule already carries the landing at least five metres deep.
     const horizDist = Math.hypot(target.x - fromPos.x, target.z - fromPos.z);
     // Steep downward spikes from high above the net drive hard straight along the look ray.
     const speed = fromPos.y > 3.1 ? 18.2 : 15.4;
@@ -2201,11 +2207,21 @@ function triggerDive() {
   burst(v(player.x, .35 + player.y, player.z), 0x9cffff, 16); state.screenShake = .2; flashFrame(180);
 }
 
+// A blocked V press explains itself immediately, then stays quiet for one
+// recharge window so mashing cannot drown out the actual gameplay cues.
+function explainBlockedBoost(text) {
+  if (state.vQuiet > 0) return;
+  state.messageCooldown = 0;
+  state.message = '';
+  setMessage(text);
+  if (state.messageTimer > 0) state.vQuiet = 2.8;
+}
+
 function launchMate() {
   if (state.screen !== 'live') return;
-  if (mate.launchCooldown > 0 || mate.launchT > 0) { setMessage('boost recharging · wait for the next arc'); return; }
+  if (mate.launchCooldown > 0 || mate.launchT > 0) { explainBlockedBoost('boost recharging'); return; }
   if (mate.ragdoll?.active || mate.ragdoll?.mode === 'recover' || player.divePending || player.ragdoll?.active || player.ragdoll?.mode === 'recover') {
-    setMessage("you're down · recover first");
+    explainBlockedBoost("you're down · recover first");
     return;
   }
   const playerBoost = Math.hypot(player.x - mate.x, player.z - mate.z) < 3.5 && ballGroup.position.y > 2.45 && player.y < .8;
@@ -3733,6 +3749,7 @@ function update(dt, t) {
   state.still = state.hitstop > 0; // this frame is drawn frozen even if the timer runs out in it
   state.hitstop = Math.max(0, state.hitstop - dt);
   state.messageCooldown = Math.max(0, state.messageCooldown - dt);
+  state.vQuiet = Math.max(0, (state.vQuiet || 0) - dt);
   state.mateComboReady = Math.max(0, state.mateComboReady - simDt);
   state.cpuSetUp = Math.max(0, state.cpuSetUp - simDt);
   player.trickChargeTimer = Math.max(0, (player.trickChargeTimer || 0) - simDt);
