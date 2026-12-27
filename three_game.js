@@ -254,6 +254,10 @@ function makeRagdollRig(a) {
 const _tmpQ = new THREE.Quaternion();
 const _tmpV = new THREE.Vector3();
 const _tmpV2 = new THREE.Vector3();
+const _aimRawFloor = new THREE.Vector3();
+const _aimFloor = new THREE.Vector3();
+const _aimRingTarget = new THREE.Vector3();
+const _aimDotTarget = new THREE.Vector3();
 const _rootQuat = new THREE.Quaternion();
 const _limbDown = new THREE.Vector3(0, -1, 0);
 const RAGDOLL_LIMBS = [['upperL', 'lowerL', 'handL'], ['upperR', 'lowerR', 'handR'], ['thighL', 'shinL', 'footL'], ['thighR', 'shinR', 'footR']];
@@ -1367,35 +1371,50 @@ function updateAimReticle() {
   // Resolve one candidate floor point with the same ahead-of-player gate as
   // the shot solver. This prevents the preview from snapping to a point behind
   // the player when the camera crosses the downward pitch threshold.
-  let floorPoint = null;
+  let floorHit = false;
   if (dir.y < -.03) {
     const t = (.27 - origin.y) / dir.y;
     if (t > .8 && t < 48) {
       const px = origin.x + dir.x * t;
       const pz = origin.z + dir.z * t;
       if ((px - player.x) * fx + (pz - player.z) * fz > .6) {
-        floorPoint = v(clamp(px, -9.4, 9.4), .27, clamp(pz, -6.8, 6.8));
+        // Keep both forms. Set/receive previews use the court-clamped point,
+        // while spikeSpot must receive the raw ray hit to preserve diagonal
+        // back-line intersection exactly like the shot solver.
+        _aimRawFloor.set(px, .27, pz);
+        _aimFloor.set(clamp(px, -9.4, 9.4), .27, clamp(pz, -6.8, 6.8));
+        floorHit = true;
       }
     }
   }
 
   // X previews the set solver. C keeps its longer spike reach unless the
   // downward-forward floor ray is actually valid, matching spikeSpot exactly.
-  const ringTarget = v();
-  if (floorPoint && Math.hypot(floorPoint.x - player.x, floorPoint.z - player.z) < 11.5) {
-    ringTarget.copy(floorPoint);
-  } else {
-    const setDist = clamp(6.4 - pitch * 4.8, 2.2, 10.5);
+  const ringTarget = _aimRingTarget;
+  const setDist = clamp(6.4 - pitch * 4.8, 2.2, 10.5);
+  const fallbackX = clamp(player.x + fx * setDist, -9.4, 9.4);
+  const fallbackZ = clamp(player.z + fz * setDist, -6.8, 6.8);
+  if (floorHit) {
+    const floorDist = Math.hypot(_aimFloor.x - player.x, _aimFloor.z - player.z);
+    // Blend over a wide band instead of switching at 11.5 m. The old hard
+    // gate made the ring jump several metres as a shallow look crossed it.
+    const floorBlend = smoothstep((15.5 - floorDist) / 6.0);
     ringTarget.set(
-      clamp(player.x + fx * setDist, -9.4, 9.4),
+      lerp(fallbackX, _aimFloor.x, floorBlend),
       .27,
-      clamp(player.z + fz * setDist, -6.8, 6.8)
+      lerp(fallbackZ, _aimFloor.z, floorBlend)
+    );
+  } else {
+    ringTarget.set(
+      fallbackX,
+      .27,
+      fallbackZ
     );
   }
 
-  const dotTarget = v();
-  if (floorPoint && dir.y < -.03 && dir.z > .3) {
-    dotTarget.copy(spikeSpot(floorPoint.x, floorPoint.z, dir));
+  const dotTarget = _aimDotTarget;
+  if (floorHit && dir.y < -.03 && dir.z > .3) {
+    dotTarget.copy(spikeSpot(_aimRawFloor.x, _aimRawFloor.z, dir));
   } else {
     const spikeDist = clamp(12.2 + pitch * 6.0, 8.0, 15.5);
     dotTarget.set(
@@ -1406,7 +1425,7 @@ function updateAimReticle() {
   }
 
   aimState.target.copy(dotTarget);
-  aimState.floorHit = !!floorPoint;
+  aimState.floorHit = floorHit;
   const showAim = state.screen === 'live';
   aimRingHalo.visible = showAim;
   aimRing.visible = showAim;
@@ -1529,11 +1548,18 @@ function computePlayerShotFromLookRay(type, fromPos, pace = 1) {
     flightTime = clamp(.42 + horizDist * .035, .42, .72);
     minNetClearY = 3.78;
   } else if (type === 'set') {
-    if (floorPoint && Math.hypot(floorPoint.x - fromPos.x, floorPoint.z - fromPos.z) < 11.5) {
-      target = v(floorPoint.x, 2.05, floorPoint.z);
+    const dist = clamp(6.4 - pitch * 4.8, 2.2, 10.5);
+    const fallbackX = clamp(fromPos.x + fx * dist, -9.4, 9.4);
+    const fallbackZ = clamp(fromPos.z + fz * dist, -6.8, 6.8);
+    if (floorPoint) {
+      // Keep the set target continuous as a downward floor ray approaches the
+      // playable court. A hard 11.5 m switch made the ball teleport between the
+      // generic set fallback and the floor intersection.
+      const floorDist = Math.hypot(floorPoint.x - fromPos.x, floorPoint.z - fromPos.z);
+      const floorBlend = smoothstep((15.5 - floorDist) / 6.0);
+      target = v(lerp(fallbackX, floorPoint.x, floorBlend), 2.05, lerp(fallbackZ, floorPoint.z, floorBlend));
     } else {
-      const dist = clamp(6.4 - pitch * 4.8, 2.2, 10.5);
-      target = v(clamp(fromPos.x + fx * dist, -9.4, 9.4), 2.05, clamp(fromPos.z + fz * dist, -6.8, 6.8));
+      target = v(fallbackX, 2.05, fallbackZ);
     }
     const horizDist = Math.hypot(target.x - fromPos.x, target.z - fromPos.z);
     flightTime = clamp(.90 + pitch * .38 + horizDist * .038, .85, 1.42);
