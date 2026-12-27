@@ -3585,7 +3585,9 @@ function updateCamera(dt) {
   const highBall = highBand * clamp((ballGroup.position.y - 3.0) / 1.8, 0, 1);
   const portraitPull = camera.aspect < 1 ? lerp(1, 1.05, clamp((1 - camera.aspect) / .5, 0, 1)) : 1;
   const targetDistance = clipCameraDistance(pivot, back, desiredDistance * portraitPull - cinematicPull + highBall * 2.15);
-  cameraDistance = Math.min(targetDistance, damp(cameraDistance, targetDistance, 10, dt));
+  // Keep spike/high-ball framing cinematic without a one-frame distance pop.
+  // The old min clamp snapped the camera inward when action changed to spike.
+  cameraDistance = damp(cameraDistance, targetDistance, 14, dt);
   camera.position.copy(pivot).addScaledVector(back, cameraDistance);
   // Never let the over-shoulder camera pass through the floor when the player
   // looks sharply upward. Preserve the distance and raise the eye line instead.
