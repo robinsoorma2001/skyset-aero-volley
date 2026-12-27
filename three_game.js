@@ -1395,7 +1395,7 @@ function updateAimReticle() {
   const fallbackX = clamp(player.x + fx * setDist, -9.4, 9.4);
   const fallbackZ = clamp(player.z + fz * setDist, -6.8, 6.8);
   if (floorHit) {
-    const floorDist = Math.hypot(_aimFloor.x - player.x, _aimFloor.z - player.z);
+    const floorDist = Math.hypot(_aimRawFloor.x - player.x, _aimRawFloor.z - player.z);
     // Blend over a wide band instead of switching at 11.5 m. The old hard
     // gate made the ring jump several metres as a shallow look crossed it.
     const floorBlend = smoothstep((15.5 - floorDist) / 6.0);
@@ -1502,6 +1502,8 @@ function computePlayerShotFromLookRay(type, fromPos, pace = 1) {
 
   // Intersect camera look ray with court floor when aiming downward.
   let floorPoint = null;
+  let rawFloorX = 0, rawFloorZ = 0;
+  let hasRawFloor = false;
   if (dir.y < -.03) {
     const t = (.27 - origin.y) / dir.y;
     if (t > .8 && t < 48) {
@@ -1509,6 +1511,9 @@ function computePlayerShotFromLookRay(type, fromPos, pace = 1) {
       const pz = origin.z + dir.z * t;
       // Ensure the hit lies ahead of the ball along horizontal look direction.
       if ((px - fromPos.x) * fx + (pz - fromPos.z) * fz > .6) {
+        rawFloorX = px;
+        rawFloorZ = pz;
+        hasRawFloor = true;
         floorPoint = type === 'spike' && dir.z > .3 ? spikeSpot(px, pz, dir) : v(clamp(px, -9.4, 9.4), .27, clamp(pz, -6.8, 6.8));
       }
     }
@@ -1555,7 +1560,7 @@ function computePlayerShotFromLookRay(type, fromPos, pace = 1) {
       // Keep the set target continuous as a downward floor ray approaches the
       // playable court. A hard 11.5 m switch made the ball teleport between the
       // generic set fallback and the floor intersection.
-      const floorDist = Math.hypot(floorPoint.x - fromPos.x, floorPoint.z - fromPos.z);
+      const floorDist = hasRawFloor ? Math.hypot(rawFloorX - fromPos.x, rawFloorZ - fromPos.z) : Infinity;
       const floorBlend = smoothstep((15.5 - floorDist) / 6.0);
       target = v(lerp(fallbackX, floorPoint.x, floorBlend), 2.05, lerp(fallbackZ, floorPoint.z, floorBlend));
     } else {
