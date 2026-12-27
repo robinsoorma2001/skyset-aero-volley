@@ -620,7 +620,7 @@ function updateWorldScore() {
 }
 // Hanging plants and vines sell the open-air reference without blocking play.
 const vineMat = mat(0x1dbe66, { roughness: .32, clearcoat: .35 });
-for (const [x, z, len] of [[14, 13.3, 1.3]]) { const g = new THREE.Group(); g.position.set(x, 11.2, z); const stem = new THREE.Mesh(new THREE.CylinderGeometry(.045, .07, len, 8), vineMat); stem.position.y = -len / 2; g.add(stem); for (let i = 0; i < 7; i++) { const leaf = new THREE.Mesh(new THREE.SphereGeometry(.17 + (i % 3) * .025, 10, 7), vineMat); leaf.scale.set(.82, .25, 1.18); leaf.position.set(Math.sin(i * 1.75) * (.22 + i * .025), -len * (.12 + i * .13), Math.cos(i * 1.3) * .11); g.add(leaf); } hall.add(g); }
+for (const [x, z, len] of [[-14, 12.7, 1.6], [7, 14.0, 1.1], [14, 13.3, 1.3]]) { const g = new THREE.Group(); g.position.set(x, 11.2, z); const stem = new THREE.Mesh(new THREE.CylinderGeometry(.045, .07, len, 8), vineMat); stem.position.y = -len / 2; g.add(stem); for (let i = 0; i < 7; i++) { const leaf = new THREE.Mesh(new THREE.SphereGeometry(.17 + (i % 3) * .025, 10, 7), vineMat); leaf.scale.set(.82, .25, 1.18); leaf.position.set(Math.sin(i * 1.75) * (.22 + i * .025), -len * (.12 + i * .13), Math.cos(i * 1.3) * .11); g.add(leaf); } hall.add(g); }
 // AERO trick course accents. Cyan wall rails and floating hoops make the glass hall read as a playable movement space.
 const trickCourse = new THREE.Group(); hall.add(trickCourse);
 const railMat = new THREE.MeshBasicMaterial({ color: 0x65f5ff, transparent: true, opacity: .42, depthWrite: false });
@@ -3384,7 +3384,10 @@ function updateCamera(dt) {
   const pivot = v(player.x, cameraPivotY, player.z).add(v(basis.right.x * shoulderOffset, 0, basis.right.z * shoulderOffset));
   const back = v(-basis.forward3D.x, -basis.forward3D.y, -basis.forward3D.z);
   const cinematicPull = state.hitstop > 0 ? .58 : state.slowMo > 0 ? .34 : 0;
-  const desiredDistance = player.ragdoll?.active || player.action === 'dive' ? 3.6 : player.action === 'spike' ? 3.6 : 4.0;
+  // Give the opening tableau a little more breathing room so the teammate is
+  // inside the over-shoulder frame before the first touch. Once the rally is
+  // live, return to the closer reel-like camera distance.
+  const desiredDistance = player.ragdoll?.active || player.action === 'dive' ? 3.6 : player.action === 'spike' ? 3.6 : (state.roundRally === 0 ? 4.35 : 4.0);
   // Step back along the look ray while a high ball hangs on the player's side.
   // Ramp the high-ball pull over the net approach instead of stepping when
   // the ball crosses a single z plane. This keeps the shoulder camera glued to
