@@ -2745,7 +2745,13 @@ function poseAvatar(a, t, dt = .016) {
   const isCelebrate = action === 'celebrate';
   const isDive = action === 'dive';
   const isTrick = action === 'trick' || action === 'wallkick' || action === 'wallrun';
-  const actionProg = a.actionDuration > 0 ? clamp(1 - a.actionTimer / a.actionDuration, 0, 1) : 0;
+  const rawActionProg = a.actionDuration > 0 ? clamp(1 - a.actionTimer / a.actionDuration, 0, 1) : 0;
+  // Hitstop freezes simulation time by design, but the spike silhouette still
+  // needs to finish its counterbalance on screen. Advance only the visual
+  // phase to a small contact beat while the ball is gliding or the impact
+  // freeze is active. The action timer itself remains untouched for gameplay.
+  const contactBeat = isSpike && (ballState.contactTarget || state.hitstop > 0 || state.slowMo > 0) ? .24 : 0;
+  const actionProg = Math.max(rawActionProg, contactBeat);
 
   // Update spring-damper secondary physics (floating head lag, torso dynamic lean, landing squash).
   const sp = a.spring;
