@@ -74,14 +74,14 @@ scene.environmentIntensity = .38;
 
 scene.add(new THREE.HemisphereLight(0xd8fbff, 0x0a1d6e, 1.25));
 const sun = new THREE.DirectionalLight(0xfff0d8, 3.8); sun.position.set(-6, 15, -5); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.camera.left = -20; sun.shadow.camera.right = 20; sun.shadow.camera.top = 18; sun.shadow.camera.bottom = -18; sun.shadow.camera.near = .5; sun.shadow.camera.far = 48; sun.shadow.bias = -.00035; sun.shadow.radius = 4; scene.add(sun);
-const cyanLight = new THREE.PointLight(0x26dbff, 4.8, 32, 2); cyanLight.position.set(-8, 6, -1); scene.add(cyanLight);
-const pinkLight = new THREE.PointLight(0xff4fa7, 2.0, 28, 2); pinkLight.position.set(10, 5, 6); scene.add(pinkLight);
+const cyanLight = new THREE.PointLight(0x26dbff, 3.8, 32, 2); cyanLight.position.set(-8, 6, -1); scene.add(cyanLight);
+const pinkLight = new THREE.PointLight(0xff4fa7, .65, 28, 2); pinkLight.position.set(10, 5, 6); scene.add(pinkLight);
 const goldLight = new THREE.PointLight(0xffbb31, 2, 22, 2); goldLight.position.set(-5, 4, -6); scene.add(goldLight);
 
 function mat(color, opts = {}) { return new THREE.MeshPhysicalMaterial({ color, roughness: opts.roughness ?? .16, metalness: opts.metalness ?? .05, clearcoat: opts.clearcoat ?? .92, clearcoatRoughness: opts.clearcoatRoughness ?? .06, emissive: opts.emissive ?? 0, emissiveIntensity: opts.emissiveIntensity ?? 0, transparent: opts.transparent ?? false, opacity: opts.opacity ?? 1, side: opts.side ?? THREE.FrontSide }); }
-const floorMat = mat(0x075ac4, { roughness: .40, metalness: .01, clearcoat: .34 });
-// Controlled wet-cobalt sheen. It keeps the court reflective without the old blown hotspot.
-floorMat.envMapIntensity = .18; floorMat.specularIntensity = .34; floorMat.roughness = .40; floorMat.clearcoat = .34; floorMat.clearcoatRoughness = .08;
+const floorMat = mat(0x075ac4, { roughness: .48, metalness: .01, clearcoat: .18 });
+// Restrained wet-cobalt sheen. The blue court stays glossy while colored point-light blobs stay out of the play lane.
+floorMat.envMapIntensity = .12; floorMat.specularIntensity = .26; floorMat.roughness = .48; floorMat.clearcoat = .18; floorMat.clearcoatRoughness = .10;
 const frameMat = mat(0x052e87, { roughness: .18, metalness: .45, clearcoat: .86 });
 const glassMat = mat(0x28c6f1, { roughness: .05, transparent: true, opacity: .07, side: THREE.DoubleSide });
 const whiteMat = mat(0xe9ffff, { roughness: .16, clearcoat: 1 });
