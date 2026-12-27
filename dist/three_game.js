@@ -1557,8 +1557,8 @@ function sendBall(from, type = 'receive', opts = {}) {
       const openCourtX = player.x >= 0 ? -6.4 : 6.4;
       const targetX = isCpuSpike ? clamp(openCourtX + (Math.random() - .5) * 1.6, -7.2, 7.2) : clamp(player.x * .65 + (Math.random() - .5) * 3.0, -7.2, 7.2);
       const targetZ = isCpuSpike ? -5.85 : clamp(player.z * .85 + (Math.random() - .5) * 1.4, -6.8, -3.2);
-      const flight = isCpuSpike ? .72 : 1.15;
-      const solved = solveBallisticVelocity(launchFrom, v(targetX, isCpuSpike ? .34 : 1.35, targetZ), flight, isCpuSpike ? 3.52 : 3.85);
+      const flight = isCpuSpike ? .94 : 1.15;
+      const solved = solveBallisticVelocity(launchFrom, v(targetX, isCpuSpike ? .34 : 1.35, targetZ), flight, isCpuSpike ? 3.72 : 3.85);
       ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
     } else if (type === 'block') {
       // A clean roof block is a short, downward stuff into the open gold lane.
@@ -1575,8 +1575,8 @@ function sendBall(from, type = 'receive', opts = {}) {
         : touch === 1
           ? v(clamp(partner.x, -7.2, 7.2), 2.72, clamp(partner.z - .55, 1.25, 6.2))
           : v(clamp(partner.x + (Math.random() - .5) * .55, -7.2, 7.2), 3.25, clamp(partner.z - .95, 1.25, 5.6));
-      const flight = isCpuSpike || touch >= 3 ? .72 : touch === 1 ? 1.0 : .82;
-      const solved = solveBallisticVelocity(launchFrom, target, flight, isCpuSpike || touch >= 3 ? 3.52 : 0);
+      const flight = isCpuSpike || touch >= 3 ? .94 : touch === 1 ? 1.0 : .82;
+      const solved = solveBallisticVelocity(launchFrom, target, flight, isCpuSpike || touch >= 3 ? 3.72 : 0);
       ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
       state.cpuSetUp = !isCpuSpike && touch === 2 ? solved.flightTime + .55 : 0;
     }
