@@ -730,7 +730,7 @@ function applyMap(mapId = 'atrium') {
       for (let i = 0; i < 7; i++) {
         const angle = (i - 3) * .24 + (x < 0 ? -.08 : .08);
         const blade = box([.052 * s, (.78 + (i % 3) * .18) * s, .052 * s], [Math.sin(angle) * .20 * s, .40 * s, Math.cos(angle) * .12 * s], grassMat, clump);
-        blade.rotation.z = Math.sin(angle) * .42; blade.rotation.y = angle;
+        blade.rotation.z = -Math.sin(angle) * .42; blade.rotation.y = angle;
       }
     }
   } else if (state.map === 'beach') {
