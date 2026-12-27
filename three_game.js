@@ -136,8 +136,8 @@ const RIG = {
   torsoY: 1.24,
   headY: 1.88,
   pelvisY: .84,
-  shoulderLocal: { x: .255, y: .27, z: 0 },
-  hipLocal: { x: .135, y: -.02, z: 0 },
+  shoulderLocal: { x: .22, y: .27, z: 0 },
+  hipLocal: { x: .125, y: -.02, z: 0 },
   // The reels use long, loose noodle arms that can reach above the head
   // without turning the torso into a bulky capsule.
   armUpperLen: .34,
@@ -601,7 +601,7 @@ function updateWorldScore() {
 }
 // Hanging plants and vines sell the open-air reference without blocking play.
 const vineMat = mat(0x1dbe66, { roughness: .32, clearcoat: .35 });
-for (const [x, z, len] of [[-13, 13.5, 2.5], [-6, 13.8, 1.7], [0, 13.95, 3.15], [8, 13.7, 2.2], [14, 13.3, 1.3]]) { const g = new THREE.Group(); g.position.set(x, 11.2, z); const stem = new THREE.Mesh(new THREE.CylinderGeometry(.035, .05, len, 8), vineMat); stem.position.y = -len / 2; g.add(stem); for (let i = 0; i < 4; i++) { const leaf = new THREE.Mesh(new THREE.SphereGeometry(.13, 8, 6), vineMat); leaf.scale.set(.65, .22, 1); leaf.position.set(Math.sin(i * 2.1) * .22, -len * (.2 + i * .18), Math.cos(i) * .08); g.add(leaf); } hall.add(g); }
+for (const [x, z, len] of [[-13, 13.5, 2.5], [-6, 13.8, 1.7], [8, 13.7, 2.2], [14, 13.3, 1.3]]) { const g = new THREE.Group(); g.position.set(x, 11.2, z); const stem = new THREE.Mesh(new THREE.CylinderGeometry(.035, .05, len, 8), vineMat); stem.position.y = -len / 2; g.add(stem); for (let i = 0; i < 4; i++) { const leaf = new THREE.Mesh(new THREE.SphereGeometry(.13, 8, 6), vineMat); leaf.scale.set(.65, .22, 1); leaf.position.set(Math.sin(i * 2.1) * .22, -len * (.2 + i * .18), Math.cos(i) * .08); g.add(leaf); } hall.add(g); }
 // AERO trick course accents. Cyan wall rails and floating hoops make the glass hall read as a playable movement space.
 const trickCourse = new THREE.Group(); hall.add(trickCourse);
 const railMat = new THREE.MeshBasicMaterial({ color: 0x65f5ff, transparent: true, opacity: .42, depthWrite: false });
@@ -647,7 +647,15 @@ function applyMap(mapId = 'atrium') {
   goldLight.color.setHex(state.map === 'skyrail' ? 0xfff06a : 0xffbb31);
   mapSetGroup.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); mapSetGroup.clear();
   const glow = color => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .72, depthWrite: false });
-  if (state.map === 'pool') {
+  if (state.map === 'atrium') {
+    // Fluorescent roof strips are a major part of the reference camera read.
+    // Keep them high and narrow so they brighten the glass without competing
+    // with the ball or the scoreboard.
+    for (const [x, z, w] of [[-8.8, 10.6, 3.6], [-2.9, 11.2, 3.2], [3.5, 10.8, 3.8], [9.4, 11.1, 3.1]]) {
+      const strip = box([w, .035, .08], [x, 10.65, z], glow(0xbfffff), mapSetGroup);
+      strip.material.opacity = .82;
+    }
+  } else if (state.map === 'pool') {
     const meadowMat = new THREE.MeshBasicMaterial({ color: 0x52d987, transparent: true, opacity: .62, depthWrite: false });
     for (const side of [-1, 1]) {
       const meadow = box([3.1, .06, 28], [side * 14.35, .05, 0], meadowMat, mapSetGroup);
@@ -968,11 +976,11 @@ const shadowMaterial = new THREE.MeshBasicMaterial({ map: shadowTexture, transpa
 
 function createAvatar(color, accent, name) {
   // Sleek AEROSET stickman: slender tapered pear torso, compact floating head, thin continuous noodle limbs with crisp air gaps.
-  const body = mat(color, { roughness: .09, metalness: .01, clearcoat: 1, clearcoatRoughness: .022, transmission: .08, thickness: .18, transparent: true, opacity: .96, emissive: color, emissiveIntensity: .045 });
+  const body = mat(color, { roughness: .075, metalness: .01, clearcoat: 1, clearcoatRoughness: .022, emissive: color, emissiveIntensity: .045 });
   const shell = createAeroShellMaterial();
   const root = new THREE.Group();
   const torso = new THREE.Mesh(createPearGeometry(), body); torso.scale.set(.86, 1.0, .73); root.add(torso);
-  const torsoShell = new THREE.Mesh(createPearGeometry(), shell); torsoShell.scale.set(.93, 1.05, .80); root.add(torsoShell);
+  const torsoShell = new THREE.Mesh(createPearGeometry(), shell); torsoShell.scale.set(.89, 1.04, .77); root.add(torsoShell);
   const head = new THREE.Mesh(new THREE.SphereGeometry(.155, 22, 16), body); root.add(head);
   const headShellMaterial = shell.clone(); headShellMaterial.opacity = .16;
   const headShell = new THREE.Mesh(new THREE.SphereGeometry(.178, 22, 16), headShellMaterial); root.add(headShell);
@@ -1725,7 +1733,10 @@ function tryTouch(type) {
   // Start the visible swing close to the actual contact frame. The game hit
   // resolves immediately, while the mannequin should already be in its
   // committed contact pose rather than beginning a stale wind-up.
-  player.actionTimer = player.actionDuration * (shotType === 'spike' ? .50 : .44);
+  // Leave a short visible load before the spike reaches its snap beat. The
+  // ball still glides to the committed contact point immediately, so gameplay
+  // timing stays responsive while the silhouette gets the source-like whip.
+  player.actionTimer = player.actionDuration * (shotType === 'spike' ? .92 : .44);
   const contactPoint = v(
     player.x + basis.flatForward.x * (shotType === 'spike' ? .24 : .48),
     player.y + (shotType === 'spike' ? 2.48 : 1.35),
@@ -2490,7 +2501,7 @@ function updateBall(dt) {
       // A blocker in the air at the tape blocks or misses; only a grounded defender digs.
       if (cpuPlay.touches === 0 && candidate.y > .25 && candidate.z < 2.4 && ballGroup.position.y > 2.75) continue;
       const facingX = Math.sin(candidate.facing || 0), facingZ = Math.cos(candidate.facing || 0);
-      const handY = candidate.y + (ballGroup.position.y > 2.25 ? 1.95 : 1.28);
+      const handY = candidate.y + (cpuPlay.touches > 0 || ballGroup.position.y > 2.25 ? 1.95 : 1.28);
       const handX = candidate.x + facingX * .42, handZ = candidate.z + facingZ * .42;
       const horizontal = Math.hypot(ballGroup.position.x - handX, ballGroup.position.z - handZ);
       const vertical = Math.abs(ballGroup.position.y - handY);
@@ -2509,7 +2520,7 @@ function updateBall(dt) {
       defender.actionDuration = .4;
       defender.actionTimer = .4;
     }
-    const readHeight = defender ? defender.y + (ballGroup.position.y > 2.25 ? 1.95 : 1.08) + .35 : 0;
+    const readHeight = defender ? defender.y + (cpuPlay.touches > 0 || ballGroup.position.y > 2.25 ? 1.95 : 1.08) + .35 : 0;
     // Defenders commit only when the ball is descending through their playable hand window.
     // High floating sets stay readable overhead instead of causing an early dive.
     const naturalRead = cpuPlay.touches > 0 || ballGroup.position.y < 2.15 || (ballState.vy < 0 && ballGroup.position.y <= readHeight + .18);
@@ -2530,7 +2541,11 @@ function updateBall(dt) {
       // high first dig still reads as RECEIVE before the setter callout.
       const action = cpuPlay.touches === 0 ? 'receive' : 'set';
       defender.action = action; defender.actionDuration = .4; defender.actionTimer = .4;
-      const handY = defender.y + (ballGroup.position.y > 2.25 ? 1.95 : 1.08);
+      // Touch one is a dig. Every planned partner touch after that is an
+      // overhead set, even when the descending ball has already dropped below
+      // 2.25m. The previous height-only branch dead-coded grounded sets into
+      // a hip-level yank.
+      const handY = defender.y + (cpuPlay.touches > 0 || ballGroup.position.y > 2.25 ? 1.95 : 1.08);
       // Place the visible hand envelope on the actual defender-to-ball line.
       // Using facing here pulled the ball sideways when a defender arrived from
       // a diagonal, which read as a small teleport instead of a physical dig.
@@ -2747,6 +2762,14 @@ function poseAvatar(a, t, dt = .016) {
   const hipL = v(-RIG.hipLocal.x, -.04, 0).applyQuaternion(torsoQ).add(pelvisPos);
   const hipR = v(RIG.hipLocal.x, -.04, 0).applyQuaternion(torsoQ).add(pelvisPos);
 
+  // Lock the striking side before the base pose is built so a left-side spike
+  // mirrors the whole silhouette on its first frame too.
+  if (isSpike && a.strikeSide == null) {
+    const strikeWorld = ballState.contactTarget || ballGroup.position;
+    const dx = strikeWorld.x - a.x, dz = strikeWorld.z - a.z;
+    const localX = dx * Math.cos(yaw) - dz * Math.sin(yaw);
+    a.strikeSide = localX >= -.05 ? 1 : -1;
+  }
   // Athletic AEROSET arm poses (close to torso at rest, forearm platform on receive, overhead cup on set, whip on spike).
   let elbowL, handL, elbowR, handR;
   if (isDive) {
@@ -2783,10 +2806,16 @@ function poseAvatar(a, t, dt = .016) {
     const load = 1 - smoothstep(clamp(actionProg / .30, 0, 1));
     const snap = smoothstep(clamp((actionProg - .18) / .42, 0, 1));
     const follow = smoothstep(clamp((actionProg - .64) / .36, 0, 1));
-    elbowL = shoulderL.clone().add(v(-.14, lerp(.14, -.28, snap), lerp(.18, -.22, snap) - follow * .18));
-    handL = elbowL.clone().add(v(-.10, lerp(.08, -.16, snap), lerp(.18, -.44, snap) - follow * .22));
-    elbowR = shoulderR.clone().add(v(.08, lerp(.42, .10, snap), lerp(-.24, .22, snap) + follow * .10));
-    handR = elbowR.clone().add(v(-.04, lerp(.44, -.18, snap) - follow * .20, lerp(-.20, .36, snap) + follow * .22));
+    const strikeX = (a.strikeSide ?? 1) > 0 ? 1 : -1;
+    const offX = -strikeX;
+    const strikeShoulder = strikeX > 0 ? shoulderR : shoulderL;
+    const offShoulder = strikeX > 0 ? shoulderL : shoulderR;
+    const strikeElbow = strikeShoulder.clone().add(v(strikeX * .08, lerp(.42, .10, snap) + load * .10, lerp(-.24, .22, snap) + follow * .10 - load * .08));
+    const strikeHand = strikeElbow.clone().add(v(-strikeX * .04, lerp(.44, -.18, snap) - follow * .20, lerp(-.20, .36, snap) + follow * .22));
+    const offElbow = offShoulder.clone().add(v(offX * .14, lerp(.14, -.28, snap) + load * .06, lerp(.18, -.22, snap) - follow * .18));
+    const offHand = offElbow.clone().add(v(offX * .10, lerp(.08, -.16, snap), lerp(.18, -.44, snap) - follow * .22));
+    if (strikeX > 0) { elbowR = strikeElbow; handR = strikeHand; elbowL = offElbow; handL = offHand; }
+    else { elbowL = strikeElbow; handL = strikeHand; elbowR = offElbow; handR = offHand; }
   } else if (isTrick) {
     // Trick silhouette keeps the long limbs readable while the torso rolls through the arc.
     const trick = Math.sin(Math.PI * smoothstep(actionProg));
@@ -2841,7 +2870,7 @@ function poseAvatar(a, t, dt = .016) {
   } else if (!isSpike && a.actionTimer <= .02) {
     a.strikeSide = null;
   }
-  if (isSpike && (touching || actionProg > .34) && contactDistance < 3.0) {
+  if (isSpike && ((touching && actionProg > .18) || actionProg > .34) && contactDistance < 3.0) {
     const target = contactLocal(liveContact);
     // Strike with the arm on the ball's side so a cross-body spike never
     // drags the hand through the neck. The loose detached-limb silhouette stays readable.
