@@ -974,7 +974,8 @@ function createAvatar(color, accent, name) {
   const torso = new THREE.Mesh(createPearGeometry(), body); torso.scale.set(.92, .98, .76); root.add(torso);
   const torsoShell = new THREE.Mesh(createPearGeometry(), shell); torsoShell.scale.set(.99, 1.03, .83); root.add(torsoShell);
   const head = new THREE.Mesh(new THREE.SphereGeometry(.155, 22, 16), body); root.add(head);
-  const headShell = new THREE.Mesh(new THREE.SphereGeometry(.178, 22, 16), shell); headShell.material.opacity = .16; root.add(headShell);
+  const headShellMaterial = shell.clone(); headShellMaterial.opacity = .16;
+  const headShell = new THREE.Mesh(new THREE.SphereGeometry(.178, 22, 16), headShellMaterial); root.add(headShell);
   const armL = createNoodleLimb(body, shell, RIG.armR0), armR = createNoodleLimb(body, shell, RIG.armR0);
   const legL = createNoodleLimb(body, shell, RIG.legR0), legR = createNoodleLimb(body, shell, RIG.legR0);
   for (const limb of [armL, armR, legL, legR]) { root.add(limb.core, limb.shell); limb.core.castShadow = true; }
