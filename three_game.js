@@ -1369,11 +1369,10 @@ function updateAimReticle() {
       clamp(player.z + fz * dist, -6.8, 6.8)
     );
   }
-  // Only a spike authoring state uses the driven landing rule. Keeping the
-  // preview off during jump/set states prevents a take-off ring jump and lets
-  // X aim at its own lofted target.
-  const spikePreview = player.action === 'spike' || inputBuffer.c !== undefined;
-  if (spikePreview && player.y > .2 && dir.y < -.03 && dir.z > .3) {
+  // Two spots, both always shown, so no marker has to jump: the pale ring is
+  // where X sends the ball, the bright dot is where C lands.
+  aimRing.position.set(aimState.target.x, .048, aimState.target.z);
+  if (dir.y < -.03 && dir.z > .3) {
     const t = (.27 - origin.y) / dir.y;
     if (t > .8 && t < 48) { aimState.target.copy(spikeSpot(origin.x + dir.x * t, origin.z + dir.z * t, dir)); hit = true; }
   }
@@ -1381,10 +1380,7 @@ function updateAimReticle() {
   const showAim = state.screen === 'live';
   aimRing.visible = showAim;
   aimDot.visible = showAim;
-  if (showAim) {
-    aimRing.position.set(aimState.target.x, .048, aimState.target.z);
-    aimDot.position.set(aimState.target.x, .052, aimState.target.z);
-  }
+  aimDot.position.set(aimState.target.x, .052, aimState.target.z);
 }
 
 function solveBallisticVelocity(fromPos, targetPos, baseTime, minNetClearY = 0, compensateWind = true, spin = 0) {
