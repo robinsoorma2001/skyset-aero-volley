@@ -500,6 +500,7 @@ const leaves = new THREE.InstancedMesh(new THREE.SphereGeometry(.13, 6, 4), new 
 const WORLDS = {
   atrium: { sky: ['#0a47c2', '#1b86ee', '#8bd8ff'], low: 0x3c9f3a, high: 0x9be05a, top: 6, height: (x, z) => 3 + 1.6 * Math.sin(x * .06 + 1) * Math.cos(z * .05) + 1.2 * Math.sin(x * .03 - z * .045) },
   pool: { sky: ['#1257d6', '#3fabff', '#b4e8ff'], low: 0x3fa535, high: 0x86d64a, top: 11, height: (x, z) => 5.5 + 3 * Math.sin(x * .07 + 1) * Math.cos(z * .06) + 2.2 * Math.sin(x * .045 - z * .05) },
+  beach: { sky: ['#0968d4', '#32c8ec', '#d8fbff'], low: 0xe8c37b, high: 0x8ce6b1, top: 8, height: (x, z) => 3.8 + 1.6 * Math.sin(x * .06) * Math.cos(z * .05) + 1.1 * Math.sin(x * .025 + z * .04) },
   skyrail: { sky: ['#03051c', '#10154f', '#3b3aa0'], low: 0x141a52, high: 0x4a4fae, top: 20, height: (x, z) => Math.max(0, Math.hypot(x, z) - 52) * .32 * (.75 + .6 * Math.sin(x * .19 + z * .07) * Math.sin(z * .23 - x * .05)) },
   arcade: { sky: ['#f26a12', '#ff9a2e', '#ffd9a0'], low: 0xffb765, high: 0xffd9a8, top: 9, height: (x, z) => 3.4 + 2.6 * Math.sin(x * .05 + 2) * Math.cos(z * .055) }
 };
@@ -547,6 +548,12 @@ function redrawFloor(mapId) {
     for (let r = 18; r < 260; r += 34) { ctx.beginPath(); ctx.arc(100 + (r % 3) * 110, 260, r, 0, Math.PI * 2); ctx.stroke(); }
     ctx.strokeStyle = 'rgba(225,255,235,.24)'; ctx.lineWidth = 2;
     for (let i = -40; i < 560; i += 48) { ctx.beginPath(); ctx.moveTo(i, 512); ctx.quadraticCurveTo(i + 24, 350, i + 72, 0); ctx.stroke(); }
+  } else if (mapId === 'beach') {
+    ctx.fillStyle = '#e5c676'; ctx.fillRect(0, 0, 512, 512);
+    ctx.strokeStyle = 'rgba(255,255,255,.42)'; ctx.lineWidth = 4;
+    for (let y = 35; y < 512; y += 58) { ctx.beginPath(); ctx.moveTo(0, y); ctx.quadraticCurveTo(128, y - 18, 256, y); ctx.quadraticCurveTo(384, y + 18, 512, y); ctx.stroke(); }
+    ctx.strokeStyle = 'rgba(64,190,206,.32)'; ctx.lineWidth = 3;
+    for (let i = -40; i < 560; i += 52) { ctx.beginPath(); ctx.moveTo(i, 512); ctx.quadraticCurveTo(i + 24, 340, i + 70, 0); ctx.stroke(); }
   } else if (mapId === 'skyrail') {
     ctx.strokeStyle = 'rgba(137,213,255,.30)'; ctx.lineWidth = 3;
     for (let i = 0; i <= 512; i += 32) { ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 512); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(512, i); ctx.stroke(); }
@@ -613,10 +620,10 @@ function applyMap(mapId = 'atrium') {
   const cfg = MAPS[mapId] || MAPS.atrium;
   state.map = mapId in MAPS ? mapId : 'atrium';
   floorMat.color.setHex(0xffffff); frameMat.color.setHex(cfg.frame); glassMat.color.setHex(cfg.glass);
-  courtLineMat.color.setHex(state.map === 'pool' || state.map === 'arcade' ? 0x06215d : 0xe9ffff);
+  courtLineMat.color.setHex(state.map === 'pool' || state.map === 'beach' || state.map === 'arcade' ? 0x06215d : 0xe9ffff);
   scene.background.setHex(cfg.bg); scene.fog.color.set(WORLDS[state.map].sky[2]); scene.fog.near = 45; scene.fog.far = 135;
   redrawSky(state.map); redrawLand(state.map); redrawFloor(state.map);
-  hill.material.color.setHex(state.map === 'pool' ? 0x3bd8a1 : state.map === 'arcade' ? 0x7f54c8 : 0x4cc56b);
+  hill.material.color.setHex(state.map === 'pool' ? 0x3bd8a1 : state.map === 'beach' ? 0x55c98c : state.map === 'arcade' ? 0x7f54c8 : 0x4cc56b);
   // Sun Deck is the glass hall. The other three courts are open places.
   hall.visible = hallFrames.visible = state.map === 'atrium';
   sun.intensity = state.map === 'skyrail' ? 1.1 : 3.8;
@@ -662,6 +669,21 @@ function applyMap(mapId = 'atrium') {
     }
     const canopy = new THREE.Mesh(new THREE.SphereGeometry(2.5, 18, 10, 0, Math.PI * 2, 0, Math.PI * .48), glow(0xd9fff2));
     canopy.scale.set(1.8, .32, .7); canopy.position.set(0, 8.5, 10.8); mapSetGroup.add(canopy);
+  } else if (state.map === 'beach') {
+    const sandMat = new THREE.MeshBasicMaterial({ color: 0xffd983, transparent: true, opacity: .7, depthWrite: false });
+    for (const side of [-1, 1]) box([3.2, .05, 28], [side * 14.35, .05, 0], sandMat, mapSetGroup);
+    for (const z of [-9, -5, -1, 3, 7, 11]) {
+      const wave = new THREE.Mesh(new THREE.TorusGeometry(1.35, .022, 8, 48), glow(0xbfffff));
+      wave.rotation.x = -Math.PI / 2; wave.position.set(0, .065, z); wave.scale.set(1.6, .75, 1); mapSetGroup.add(wave);
+    }
+    for (const x of [-13.7, 13.7]) {
+      const palm = new THREE.Group(); palm.position.set(x, .1, 9.5); mapSetGroup.add(palm);
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(.09, .16, 3.8, 8), glow(0xa96e3b)); trunk.position.y = 1.9; trunk.rotation.z = x < 0 ? -.08 : .08; palm.add(trunk);
+      for (let i = 0; i < 5; i++) { const leaf = box([.08, .035, 1.25], [Math.cos(i * 1.256) * .38, 3.8, Math.sin(i * 1.256) * .38], glow(0x47d784), palm); leaf.rotation.y = i * 1.256; leaf.rotation.x = -.22; }
+    }
+    for (const [x, z, s] of [[-10.6, 8.5, 1.2], [10.8, 5.2, .9], [-11.0, -1.8, .8], [11.0, -5.4, 1.05]]) {
+      const hoop = torus(1.25 * s, .055, glow(0x9cffff), mapSetGroup); hoop.position.set(clamp(x, -10, 10), 3.2 + s * .28, z); hoop.rotation.set(.08, .12, .22); hoop.material.opacity = .5;
+    }
   } else if (state.map === 'skyrail') {
     const hexMat = glow(0x9d8cff);
     for (const side of [-1, 1]) for (const y of [1.8, 4.4, 7.0]) for (const z of [-7.5, -2.5, 2.5, 7.5, 12.5]) {
@@ -1016,6 +1038,7 @@ const state = { screen: 'menu', mode: 'cpu', map: 'atrium', scoreYou: 0, scoreCp
 const MAPS = {
   atrium: { title: 'SUN DECK', detail: 'open sky · balanced flight', gravity: 17.5, wind: 0, jumpMult: 1, accelMult: 1, brakeMult: 1, wallTimer: .9, netUpdraft: 0, styleBonus: 0, floor: 0x075ac4, frame: 0x052e87, glass: 0x28c6f1, bg: 0x0879ce, accent: 0xffe238 },
   pool: { title: 'BLISS MEADOW', detail: 'emerald waterlight · slow loft · ripple lanes', gravity: 15.8, wind: .16, jumpMult: 1, accelMult: .86, brakeMult: .78, wallTimer: .9, netUpdraft: 2.4, styleBonus: 2, floor: 0x0a9b9a, frame: 0x06438d, glass: 0x3be7f0, bg: 0x13b7d3, accent: 0x8efaff },
+  beach: { title: 'TIDEGLASS COVE', detail: 'sandbar court · sea breeze · high bounce', gravity: 16.2, wind: .48, jumpMult: 1.04, accelMult: .96, brakeMult: .9, wallTimer: .72, netUpdraft: 1.4, styleBonus: 4, floor: 0xd8c47b, frame: 0x0b5da4, glass: 0x61e8ef, bg: 0x17b9df, accent: 0xfff06a },
   skyrail: { title: 'AURORA HEX', detail: 'midnight glass · wall-kick routes · crosswind', gravity: 14.8, wind: 1.25, jumpMult: 1.08, accelMult: 1, brakeMult: 1, wallTimer: 1.35, netUpdraft: 0, styleBonus: 5, floor: 0x1555c7, frame: 0x24359a, glass: 0x55c9ff, bg: 0x394fd1, accent: 0xfff06a },
   arcade: { title: 'SOLAR MATRIX', detail: 'amber grid · tight angles · style bonus', gravity: 18.4, wind: -.18, jumpMult: 1, accelMult: 1.08, brakeMult: 1.04, wallTimer: .9, netUpdraft: 0, styleBonus: 8, floor: 0x76b4df, frame: 0x171d72, glass: 0x3e9ce5, bg: 0x151f82, accent: 0xff70c2 }
 };
