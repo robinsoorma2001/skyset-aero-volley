@@ -2056,7 +2056,7 @@ function sendBall(from, type = 'receive', opts = {}) {
 // this gives the player authorship of the first arc instead of waiting for an
 // AI launch. Enter/R on the fresh serve uses the current look ray laterally.
 function playerServe() {
-  if (state.screen !== 'live' || state.roundRally > 0 || player.ragdoll?.active || player.y >= .45) return false;
+  if (state.screen !== 'live' || state.roundRally > 0 || player.ragdoll?.active) return false;
   state.userActed = true; state.engaged = true; state.grace = 99;
   const basis = getLookBasis(look.yaw, look.pitch);
   const side = player.z <= 0 ? 1 : -1;
