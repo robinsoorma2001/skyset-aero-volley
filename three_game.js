@@ -915,8 +915,11 @@ const starTexture = (() => {
   return new THREE.CanvasTexture(c);
 })();
 function starFlash(pos, size = 1.5) {
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: starTexture, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending }));
-  s.position.copy(pos); s.scale.setScalar(size); s.renderOrder = 20;
+  // Keep the white-hot contact cue behind the player silhouette. The previous
+  // depth-disabled sprite could wash over the head and striking arm for the
+  // first few frames of the hitstop beat.
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: starTexture, transparent: true, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  s.position.copy(pos); s.scale.setScalar(size * .82); s.renderOrder = 8;
   s.userData.life = .14; s.userData.star = size; scene.add(s); particles.push(s);
 }
 function wallRipple(side, y, z) {
@@ -1223,7 +1226,7 @@ function updateBallTrail() {
   trailRibbonGeometry.attributes.color.needsUpdate = true;
 }
 
-const state = { screen: 'menu', mode: 'cpu', map: 'atrium', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, still: false, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', cpuCooldown: .6, cpuSetUp: 0, setUpSpike: false, mateComboReady: 0, mateSetSpot: null, mateSetAssist: false, mateSetAssistRally: -1, touchCooldown: 0, lastTouch: 'cpu', playerTouched: false, userActed: false, serveTossed: false, cpuSaveAttemptRally: -1, cpuBlockAttemptRally: -1, bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 1.5 };
+const state = { screen: 'menu', mode: 'cpu', map: 'atrium', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, still: false, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', messageTimer: 0, cpuCooldown: .6, cpuSetUp: 0, setUpSpike: false, mateComboReady: 0, mateSetSpot: null, mateSetAssist: false, mateSetAssistRally: -1, touchCooldown: 0, lastTouch: 'cpu', playerTouched: false, userActed: false, serveTossed: false, cpuSaveAttemptRally: -1, cpuBlockAttemptRally: -1, bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 1.5 };
 const MAPS = {
   atrium: { title: 'SUN DECK', detail: 'open sky · balanced flight', gravity: 17.5, wind: 0, jumpMult: 1, accelMult: 1, brakeMult: 1, wallTimer: .9, netUpdraft: 0, styleBonus: 0, floor: 0x075ac4, frame: 0x052e87, glass: 0x28c6f1, bg: 0x0879ce, accent: 0xffe238 },
   pool: { title: 'BLISS MEADOW', detail: 'emerald waterlight · slow loft · ripple lanes', gravity: 15.8, wind: .16, jumpMult: 1, accelMult: .86, brakeMult: .78, wallTimer: .9, netUpdraft: 2.4, styleBonus: 2, floor: 0x0a9b9a, frame: 0x06438d, glass: 0x3be7f0, bg: 0x13b7d3, accent: 0x8efaff },
@@ -1431,7 +1434,12 @@ function computePlayerShotFromLookRay(type, fromPos, pace = 1) {
   return { ...solved, target };
 }
 
-function setMessage(text) { state.message = text; ui.message.textContent = text; }
+function setMessage(text) {
+  state.message = text;
+  state.messageTimer = state.screen === 'live' ? 1.15 : 0;
+  ui.message.textContent = text;
+  ui.message.classList.toggle('message-live', state.messageTimer > 0);
+}
 let aeroAudioContext = null;
 function aeroTone(freq = 440, duration = .08, gain = .026, type = 'sine') {
   try {
@@ -2980,8 +2988,10 @@ function poseAvatar(a, t, dt = .016) {
   // Wind-up: while the player hangs in the air under a teammate's set, hold the
   // hitting arm behind the head and point the other arm at the ball. Visual only.
   const cockDx = ballGroup.position.x - a.x, cockDz = ballGroup.position.z - a.z, cockUp = ballGroup.position.y - a.y;
-  const cocked = a === player && airborne && !isSpike && !isReceive && !isSet && !isBlock && !isDive && !isTrick && !isCelebrate
-    && state.lastTouch === 'mate' && Math.hypot(cockDx, cockDz) < 2.4 && cockUp > 1.5 && cockUp < 6;
+  const attackableHighBall = ballGroup.position.y > 2.25 && cockUp > 1.35 && cockUp < 6.5
+    && Math.hypot(cockDx, cockDz) < 2.65
+    && (state.lastTouch === 'mate' || (state.lastTouch === 'you' && ballState.vz < -.25));
+  const cocked = a === player && airborne && !isSpike && !isReceive && !isSet && !isBlock && !isDive && !isTrick && !isCelebrate && attackableHighBall;
   if (cocked && a.cockSide == null) a.cockSide = cockDx * Math.cos(look.yaw) - cockDz * Math.sin(look.yaw) >= -.05 ? 1 : -1;
   if (!airborne) a.cockSide = null;
   const targetPitch = clamp(localFwd * .034 + accelFwd * .005 + readyLean + (isReceive ? .32 : isServe ? lerp(.12, -.12, smoothstep(actionProg)) : isSet ? -.08 : isSpike ? lerp(-.28, .38, smoothstep(actionProg)) : cocked ? -.24 : isDive ? 1.36 : isTrick ? .42 * trickWave : 0), -.70, isDive ? 1.36 : .86);
@@ -3414,6 +3424,8 @@ function update(dt, t) {
   limbNormalFrame = (limbNormalFrame + 1) & 1;
   state.slowMo = Math.max(0, state.slowMo - dt);
   const simDt = state.hitstop > 0 ? 0 : (state.slowMo > 0 ? dt * state.slowFactor : dt);
+  state.messageTimer = Math.max(0, state.messageTimer - dt);
+  if (ui.message) ui.message.classList.toggle('message-live', state.screen === 'live' && state.messageTimer > 0);
   state.screenShake = Math.max(0, state.screenShake - dt * 1.8);
   state.still = state.hitstop > 0; // this frame is drawn frozen even if the timer runs out in it
   state.hitstop = Math.max(0, state.hitstop - dt);
