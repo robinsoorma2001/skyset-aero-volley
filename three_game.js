@@ -1874,10 +1874,17 @@ function tryTouch(type) {
     player.actionTimer = player.actionDuration;
   }
   const basis = getLookBasis(look.yaw, 0);
+  // Choose the shoulder from the incoming ball's local side, then keep the
+  // contact point on that side of the look line. This is the readable
+  // over-shoulder silhouette from the reels instead of a centered forehead hit.
+  const localBallX = (ballGroup.position.x - player.x) * Math.cos(look.yaw)
+    - (ballGroup.position.z - player.z) * Math.sin(look.yaw);
+  const spikeSide = localBallX >= 0 ? 1 : -1;
+  const shoulderOffset = shotType === 'spike' ? -spikeSide * .22 : 0;
   const hand = v(
-    player.x + basis.flatForward.x * .35,
+    player.x + basis.flatForward.x * (shotType === 'spike' ? .34 : .35) + basis.right.x * shoulderOffset,
     player.y + (shotType === 'spike' ? 2.28 : shotType === 'set' ? 2.12 : 1.18),
-    player.z + basis.flatForward.z * (shotType === 'spike' ? .34 : .35)
+    player.z + basis.flatForward.z * (shotType === 'spike' ? .34 : .35) + basis.right.z * shoulderOffset
   );
   const dist = ballGroup.position.distanceTo(hand);
   if (dist > (shotType === 'spike' ? 2.45 : 2.85)) {
@@ -1900,12 +1907,12 @@ function tryTouch(type) {
   // Starting the timer at 0 here would replay it after the hit instead.
   player.actionTimer = player.actionDuration * (shotType === 'spike' ? .92 : .44);
   const contactPoint = v(
-    player.x + basis.flatForward.x * (shotType === 'spike' ? .34 : .48),
+    player.x + basis.flatForward.x * (shotType === 'spike' ? .34 : .48) + basis.right.x * shoulderOffset,
     // The source hit sits just above the forehead and forward over the
     // striking shoulder. Keeping it out in front makes the arm, ball, and
     // torso read as one contact line instead of an overhead marker.
     player.y + (shotType === 'spike' ? 2.28 : shotType === 'set' ? 2.18 : 1.35),
-    player.z + basis.flatForward.z * (shotType === 'spike' ? .34 : .48)
+    player.z + basis.flatForward.z * (shotType === 'spike' ? .34 : .48) + basis.right.z * shoulderOffset
   );
   glideBallToContact(contactPoint);
   // Punchy active-ragdoll secondary spring recoil on hit without freezing player control.
