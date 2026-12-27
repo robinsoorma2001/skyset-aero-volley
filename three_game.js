@@ -1803,10 +1803,9 @@ function tryTouch(type) {
   // Start the visible swing close to the actual contact frame. The game hit
   // resolves immediately, while the mannequin should already be in its
   // committed contact pose rather than beginning a stale wind-up.
-  // Hold the full pre-swing load on screen before the striking hand reaches
-  // the ball. The ball still glides to the committed contact point immediately,
-  // so gameplay timing stays responsive while the silhouette gets a readable whip.
-  player.actionTimer = shotType === 'spike' ? player.actionDuration : player.actionDuration * .44;
+  // The wind-up is shown in the air before the touch (see cocked in poseAvatar).
+  // Starting the timer at 0 here would replay it after the hit instead.
+  player.actionTimer = player.actionDuration * (shotType === 'spike' ? .92 : .44);
   const contactPoint = v(
     player.x + basis.flatForward.x * (shotType === 'spike' ? .24 : .48),
     player.y + (shotType === 'spike' ? 2.48 : shotType === 'set' ? 2.18 : 1.35),
@@ -2828,9 +2827,16 @@ function poseAvatar(a, t, dt = .016) {
   sp.landDip = damp(sp.landDip, 0, 14, dt);
   const trickWave = isTrick ? Math.sin(Math.PI * smoothstep(actionProg)) : 0;
   const readyLean = !airborne && !isReceive && !isSet && !isSpike && !isDive && !isTrick ? .08 : 0;
-  const targetPitch = clamp(localFwd * .034 + accelFwd * .005 + readyLean + (isReceive ? .32 : isSet ? -.08 : isSpike ? lerp(-.28, .38, smoothstep(actionProg)) : isDive ? 1.36 : isTrick ? .42 * trickWave : 0), -.70, isDive ? 1.36 : .86);
+  // Wind-up: while the player hangs in the air under a teammate's set, hold the
+  // hitting arm behind the head and point the other arm at the ball. Visual only.
+  const cockDx = ballGroup.position.x - a.x, cockDz = ballGroup.position.z - a.z, cockUp = ballGroup.position.y - a.y;
+  const cocked = a === player && airborne && !isSpike && !isReceive && !isSet && !isBlock && !isDive && !isTrick && !isCelebrate
+    && state.lastTouch === 'mate' && Math.hypot(cockDx, cockDz) < 2.4 && cockUp > 1.5 && cockUp < 6;
+  if (cocked && a.cockSide == null) a.cockSide = cockDx * Math.cos(yaw) - cockDz * Math.sin(yaw) >= -.05 ? 1 : -1;
+  if (!airborne) a.cockSide = null;
+  const targetPitch = clamp(localFwd * .034 + accelFwd * .005 + readyLean + (isReceive ? .32 : isSet ? -.08 : isSpike ? lerp(-.28, .38, smoothstep(actionProg)) : cocked ? -.24 : isDive ? 1.36 : isTrick ? .42 * trickWave : 0), -.70, isDive ? 1.36 : .86);
   const targetRoll = clamp(-localRight * .032 - accelRight * .004 + (a.wallRun ? -a.wallSide * .48 : 0), -.62, .62);
-  const targetTwist = isTrick ? (action === 'wallkick' ? lerp(-.9, .9, smoothstep(actionProg)) : trickWave * 1.2) : isSpike ? lerp(-.55, .45, smoothstep(actionProg)) : clamp(localRight * .025, -.18, .18);
+  const targetTwist = isTrick ? (action === 'wallkick' ? lerp(-.9, .9, smoothstep(actionProg)) : trickWave * 1.2) : isSpike ? lerp(-.55, .45, smoothstep(actionProg)) : cocked ? -.50 * a.cockSide : clamp(localRight * .025, -.18, .18);
   sp.pitch = damp(sp.pitch, targetPitch, 14, dt);
   sp.roll = damp(sp.roll, targetRoll, 13, dt);
   sp.twist = damp(sp.twist, targetTwist, 16, dt);
@@ -2885,7 +2891,7 @@ function poseAvatar(a, t, dt = .016) {
     const strikeWorld = ballState.contactTarget || ballGroup.position;
     const dx = strikeWorld.x - a.x, dz = strikeWorld.z - a.z;
     const localX = dx * Math.cos(yaw) - dz * Math.sin(yaw);
-    a.strikeSide = localX >= -.05 ? 1 : -1;
+    a.strikeSide = a.cockSide && localX * a.cockSide > -.18 ? a.cockSide : (localX >= -.05 ? 1 : -1);
   }
   // Athletic AEROSET arm poses (close to torso at rest, forearm platform on receive, overhead cup on set, whip on spike).
   let elbowL, handL, elbowR, handR;
@@ -2943,6 +2949,11 @@ function poseAvatar(a, t, dt = .016) {
     elbowR = shoulderR.clone().add(v(.22 + trick * .14, .08 + trick * .26, -.10));
     handL = elbowL.clone().add(v(-.20 - trick * .12, -.02 + trick * .22, .18));
     handR = elbowR.clone().add(v(.20 + trick * .12, -.02 + trick * .22, -.18));
+  } else if (cocked) {
+    const side = a.cockSide, hitS = side > 0 ? shoulderR : shoulderL, offS = side > 0 ? shoulderL : shoulderR;
+    const hitE = hitS.clone().add(v(side * .10, .34, -.24)), hitH = hitE.clone().add(v(-side * .06, .16, -.30));
+    const offE = offS.clone().add(v(-side * .06, .24, .22)), offH = offE.clone().add(v(0, .20, .26));
+    if (side > 0) { elbowR = hitE; handR = hitH; elbowL = offE; handL = offH; } else { elbowL = hitE; handL = hitH; elbowR = offE; handR = offH; }
   } else if (airborne) {
     // Dynamic mid-air balance: rising sweeps arms up, falling lifts arms gently outward.
     const rise = clamp(a.vy / 10, -1, 1);
@@ -2994,10 +3005,9 @@ function poseAvatar(a, t, dt = .016) {
   // solving the striking hand on that same beat, after only a tiny visible
   // load, so the ball never travels through a mannequin whose arm is still in
   // the canned wind-up pose.
-  // Solve the striking hand only during the real contact/hitstop window.
-  // Once the ball leaves, release into the whip follow-through instead of
-  // tracking the departed ball for another half swing.
-  if (isSpike && touching && actionProg > .14 && contactDistance < 3.0) {
+  // Keep solving after the ball leaves: the hand then follows the ball's line
+  // down into the follow-through instead of snapping back to the canned pose.
+  if (isSpike && ((touching && actionProg > .06) || actionProg > .16) && contactDistance < 3.0) {
     const target = contactLocal(liveContact);
     // Strike with the arm on the ball's side so a cross-body spike never
     // drags the hand through the neck. The loose detached-limb silhouette stays readable.
