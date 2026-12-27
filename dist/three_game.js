@@ -1557,8 +1557,8 @@ function sendBall(from, type = 'receive', opts = {}) {
       const openCourtX = player.x >= 0 ? -6.4 : 6.4;
       const targetX = isCpuSpike ? clamp(openCourtX + (Math.random() - .5) * 1.6, -7.2, 7.2) : clamp(player.x * .65 + (Math.random() - .5) * 3.0, -7.2, 7.2);
       const targetZ = isCpuSpike ? -5.85 : clamp(player.z * .85 + (Math.random() - .5) * 1.4, -6.8, -3.2);
-      const flight = isCpuSpike ? .58 : 1.15;
-      const solved = solveBallisticVelocity(launchFrom, v(targetX, isCpuSpike ? .34 : 1.35, targetZ), flight, isCpuSpike ? 3.85 : 3.85);
+      const flight = isCpuSpike ? .72 : 1.15;
+      const solved = solveBallisticVelocity(launchFrom, v(targetX, isCpuSpike ? .34 : 1.35, targetZ), flight, isCpuSpike ? 3.52 : 3.85);
       ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
     } else if (type === 'block') {
       // A clean roof block is a short, downward stuff into the open gold lane.
@@ -1575,8 +1575,8 @@ function sendBall(from, type = 'receive', opts = {}) {
         : touch === 1
           ? v(clamp(partner.x, -7.2, 7.2), 2.72, clamp(partner.z - .55, 1.25, 6.2))
           : v(clamp(partner.x + (Math.random() - .5) * .55, -7.2, 7.2), 3.25, clamp(partner.z - .95, 1.25, 5.6));
-      const flight = isCpuSpike || touch >= 3 ? .58 : touch === 1 ? 1.0 : .82;
-      const solved = solveBallisticVelocity(launchFrom, target, flight, isCpuSpike || touch >= 3 ? 3.75 : 0);
+      const flight = isCpuSpike || touch >= 3 ? .72 : touch === 1 ? 1.0 : .82;
+      const solved = solveBallisticVelocity(launchFrom, target, flight, isCpuSpike || touch >= 3 ? 3.52 : 0);
       ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
       state.cpuSetUp = !isCpuSpike && touch === 2 ? solved.flightTime + .55 : 0;
     }
@@ -1615,6 +1615,9 @@ function sendBall(from, type = 'receive', opts = {}) {
 function tryTouch(type) {
   if (state.screen !== 'live' || state.touchCooldown > 0 || player.ragdoll?.active) return;
   let shotType = type;
+  // Commit the mannequin's facing at input time so a receive or set cannot
+  // begin from the last strafe heading and swing across the back of the body.
+  player.facing = look.yaw;
   const incomingSpeed = Math.hypot(ballState.vx, ballState.vy, ballState.vz);
   const ballToPlayer = Math.hypot(ballGroup.position.x - player.x, ballGroup.position.z - player.z);
   const nearNet = Math.abs(player.z) < 1.55 && Math.abs(ballGroup.position.z) < 1.25;
@@ -2691,6 +2694,12 @@ function poseAvatar(a, t, dt = .016) {
     elbowR = shoulderR.clone().lerp(target, .44).add(v(.07, .02, 0));
     handL = target.clone().add(v(-spread, 0, .02));
     handR = target.clone().add(v(spread, 0, .02));
+  } else if (isBlock && actionProg > .10 && contactDistance < 2.8) {
+    const target = contactLocal(liveContact);
+    elbowL = shoulderL.clone().lerp(target, .42).add(v(-.10, .04, 0));
+    elbowR = shoulderR.clone().lerp(target, .42).add(v(.10, .04, 0));
+    handL = target.clone().add(v(-.12, .015, .02));
+    handR = target.clone().add(v(.12, .015, .02));
   }
 
   // Smooth the arm targets before solving the two-bone chains. Smoothing the
