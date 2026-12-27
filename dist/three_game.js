@@ -1881,6 +1881,10 @@ function tryTouch(type) {
     - (ballGroup.position.z - player.z) * Math.sin(look.yaw);
   const spikeSide = localBallX >= 0 ? 1 : -1;
   const shoulderOffset = shotType === 'spike' ? -spikeSide * .22 : 0;
+  // Latch the same side that authored the contact target. This prevents a
+  // previous airborne swing or cocked pose from handing the live solver the
+  // opposite arm on the first contact frame.
+  if (shotType === 'spike') player.strikeSide = spikeSide;
   const hand = v(
     player.x + basis.flatForward.x * (shotType === 'spike' ? .34 : .35) + basis.right.x * shoulderOffset,
     player.y + (shotType === 'spike' ? 2.28 : shotType === 'set' ? 2.12 : 1.18),
