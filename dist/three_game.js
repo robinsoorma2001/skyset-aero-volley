@@ -1856,6 +1856,24 @@ function updateMate(dt) {
   }
 }
 
+// Third-lane wing players cover space with a small physical-looking shuffle.
+// They never claim a touch, but their movement makes the 3v3 court read as a
+// living team instead of two decorative statues.
+function updateWing(a, goldSide, dt) {
+  if (a.ragdoll?.active || state.screen !== 'live') return;
+  const landing = estimateBallLanding(ballGroup.position, ballState);
+  const threat = state.userActed && state.roundRally > 0 && ballState.vz > .1;
+  const zHome = goldSide ? -6.6 : 6.6;
+  const zTarget = threat ? clamp(landing.z + (goldSide ? -.35 : .35), goldSide ? -7.4 : 5.2, goldSide ? -4.7 : 7.7) : zHome;
+  const xTarget = threat ? clamp(landing.x * .62 + (goldSide ? -1.0 : 1.0), -7.0, 7.0) : (goldSide ? -5.1 : 5.1);
+  a.prevVx = a.vx; a.prevVz = a.vz; a.prevVy = a.vy;
+  a.vx = approach(a.vx, clamp((xTarget - a.x) * 2.6, -3.4, 3.4), dt * 7.5);
+  a.vz = approach(a.vz, clamp((zTarget - a.z) * 2.6, -3.4, 3.4), dt * 7.5);
+  a.x = clamp(a.x + a.vx * dt, -8.0, 8.0);
+  a.z = clamp(a.z + a.vz * dt, goldSide ? -7.8 : 4.8, goldSide ? -4.4 : 7.8);
+  a.facing = dampAngle(a.facing, Math.atan2(ballGroup.position.x - a.x, ballGroup.position.z - a.z), 8, dt);
+}
+
 function updateAvatar(a, dt, input = false) {
   a.prevVx = a.vx; a.prevVz = a.vz; a.prevVy = a.vy;
   a.diveCooldown = Math.max(0, (a.diveCooldown || 0) - dt);
@@ -2805,6 +2823,8 @@ function update(dt, t) {
       updateAvatar(cpuMate, simDt);
       keepCpuLanes();
       updateMate(simDt);
+      updateWing(mateWing, true, simDt);
+      updateWing(cpuWing, false, simDt);
       faceAvatarToBall(mate); faceAvatarToBall(mateWing); faceAvatarToBall(cpu); faceAvatarToBall(cpuMate); faceAvatarToBall(cpuWing);
       updateBall(simDt);
       poseAvatar(mateWing, t, simDt);
