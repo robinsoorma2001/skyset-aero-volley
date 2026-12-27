@@ -82,7 +82,7 @@ function mat(color, opts = {}) { return new THREE.MeshPhysicalMaterial({ color, 
 const floorMat = mat(0x075ac4, { roughness: .44, metalness: .01, clearcoat: .24 });
 // Keep the court lightweight while giving it the wet, polished gel-glass read
 // from the source clips.
-floorMat.envMapIntensity = .10; floorMat.specularIntensity = .23; floorMat.roughness = .50; floorMat.clearcoat = .14; floorMat.clearcoatRoughness = .08;
+floorMat.envMapIntensity = .10; floorMat.specularIntensity = .23; floorMat.roughness = .62; floorMat.clearcoat = 0; floorMat.clearcoatRoughness = .08;
 const frameMat = mat(0x052e87, { roughness: .18, metalness: .45, clearcoat: .86 });
 const glassMat = mat(0x28c6f1, { roughness: .05, transparent: true, opacity: .07, side: THREE.DoubleSide });
 const whiteMat = mat(0xe9ffff, { roughness: .16, clearcoat: 1 });
@@ -137,16 +137,16 @@ const RIG = {
   torsoY: 1.24,
   headY: 1.88,
   pelvisY: .84,
-  shoulderLocal: { x: .20, y: .27, z: 0 },
-  hipLocal: { x: .12, y: -.02, z: 0 },
+  shoulderLocal: { x: .23, y: .27, z: 0 },
+  hipLocal: { x: .13, y: -.02, z: 0 },
   // The reels use long, loose noodle arms that can reach above the head
   // without turning the torso into a bulky capsule.
   armUpperLen: .34,
   armLowerLen: .31,
   legUpperLen: .39,
   legLowerLen: .38,
-  armR0: .040, armR1: .052,
-  legR0: .056, legR1: .070
+  armR0: .056, armR1: .074,
+  legR0: .070, legR1: .090
 };
 
 const ragdollKeys = ['torso', 'pelvis', 'head', 'upperL', 'lowerL', 'upperR', 'lowerR', 'thighL', 'shinL', 'thighR', 'shinR'];
@@ -962,10 +962,10 @@ function createAvatar(color, accent, name) {
   const body = mat(color, { roughness: .13, metalness: .02, clearcoat: 1, clearcoatRoughness: .035, emissive: color, emissiveIntensity: .06 });
   const shell = createAeroShellMaterial();
   const root = new THREE.Group();
-  const torso = new THREE.Mesh(createPearGeometry(), body); torso.scale.set(.74, .99, .64); root.add(torso);
-  const torsoShell = new THREE.Mesh(createPearGeometry(), shell); torsoShell.scale.set(.80, 1.04, .70); root.add(torsoShell);
+  const torso = new THREE.Mesh(createPearGeometry(), body); torso.scale.set(.86, .99, .72); root.add(torso);
+  const torsoShell = new THREE.Mesh(createPearGeometry(), shell); torsoShell.scale.set(.93, 1.04, .78); root.add(torsoShell);
   const head = new THREE.Mesh(new THREE.SphereGeometry(.155, 22, 16), body); root.add(head);
-  const headShell = new THREE.Mesh(new THREE.SphereGeometry(.166, 22, 16), shell.clone()); headShell.material.opacity = .16; root.add(headShell);
+  const headShell = new THREE.Mesh(new THREE.SphereGeometry(.18, 22, 16), shell.clone()); headShell.material.opacity = .16; root.add(headShell);
   const armL = createNoodleLimb(body, shell, RIG.armR0), armR = createNoodleLimb(body, shell, RIG.armR0);
   const legL = createNoodleLimb(body, shell, RIG.legR0), legR = createNoodleLimb(body, shell, RIG.legR0);
   for (const limb of [armL, armR, legL, legR]) { root.add(limb.core, limb.shell); limb.core.castShadow = true; }
@@ -1566,7 +1566,8 @@ function sendBall(from, type = 'receive', opts = {}) {
     if (opts.parry) {
       state.hitstop = .18; state.styleMeter = clamp(state.styleMeter + 18, 0, 100); triggerSlowMo(.30, .22);
     } else if (type === 'spike' && !opts.charged) {
-      if (ballState.contactTarget) ballState.beat = [Math.max(state.hitstop, .10), .34];
+      // Freeze everyone while the ball glides in, then hold .05s and play .13s of slow motion from contact.
+      if (ballState.contactTarget) { state.hitstop = ballState.contactTimer; state.slowFactor = .34; ballState.beat = [.05, .13]; }
       else { state.hitstop = .10; triggerSlowMo(.18, .34); }
     }
   } else if (from === 'mate') {
@@ -2448,7 +2449,9 @@ function updateBall(dt) {
     }
     const readHeight = defender ? defender.y + (ballGroup.position.y > 2.25 ? 1.95 : 1.28) + .35 : 0;
     const naturalRead = cpuPlay.touches > 0 || ballState.vy < 0 || ballGroup.position.y < 2.15;
-    const canAttempt = state.cpuSaveAttemptRally !== state.roundRally && naturalRead && (ballGroup.position.y <= readHeight || ballState.vy < -.25);
+    // Touch the ball where it passes closest instead of pulling it in from the edge of the reach.
+    const closing = defender && (defender.x + Math.sin(defender.facing || 0) * .42 - ballGroup.position.x) * ballState.vx + (readHeight - .35 - ballGroup.position.y) * ballState.vy + (defender.z + Math.cos(defender.facing || 0) * .42 - ballGroup.position.z) * ballState.vz > 0;
+    const canAttempt = state.cpuSaveAttemptRally !== state.roundRally && naturalRead && (ballGroup.position.y <= readHeight || ballState.vy < -.25) && (bestContact < .45 || !closing);
     // Fast balls are harder to dig, so a set-up spike beats a floated receive.
     // A spike straight off the serve or a CPU return is read early, so it keeps the normal dig chance.
     const heat = state.setUpSpike ? clamp((Math.hypot(ballState.vx, ballState.vy, ballState.vz) - 12) / 8, 0, 1) * .55 : 0;
@@ -2745,7 +2748,7 @@ function poseAvatar(a, t, dt = .016) {
     return v(dx * Math.cos(yaw) - dz * Math.sin(yaw), world.y - a.y, dx * Math.sin(yaw) + dz * Math.cos(yaw));
   };
   // During the short glide the hand goes to the arrival point and meets the ball there.
-  const liveContact = ballState.contactTimer > 0 && ballState.contactTarget ? ballGroup.position : (ballState.contactTarget || ballGroup.position);
+  const liveContact = ballState.contactTarget || ballGroup.position;
   const contactDistance = Math.hypot(liveContact.x - a.x, liveContact.y - (a.y + 1.5), liveContact.z - a.z);
   const handFromBall = (target, anchor) => {
     const hand = target.clone();
@@ -2753,10 +2756,10 @@ function poseAvatar(a, t, dt = .016) {
     // The contact target is the ball centre. Normalize the separation before
     // offsetting so every frame keeps the ball outside the glossy hand shell,
     // even when the target is close to the shoulder during a fast spike.
-    if (away.lengthSq() > .000001) hand.addScaledVector(away.normalize(), -.25);
+    if (away.lengthSq() > .000001) hand.addScaledVector(away.normalize(), -(.195 + RIG.armR1));
     return hand;
   };
-  const touching = a === { you: player, mate, cpu, cpuMate }[state.lastTouch] && ((ballState.contactTarget && ballState.contactTimer <= 0) || state.hitstop > 0) && (isSpike || isReceive || isSet || isBlock) && contactDistance < 3;
+  const touching = a === { you: player, mate, cpu, cpuMate }[state.lastTouch] && (ballState.contactTarget || state.hitstop > 0) && (isSpike || isReceive || isSet || isBlock) && contactDistance < 3;
   if (isSpike && (touching || actionProg > .22) && contactDistance < 3.0) {
     const target = contactLocal(liveContact);
     elbowR = shoulderR.clone().lerp(target, .48).add(v(.08, .03, -.04));
