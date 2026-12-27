@@ -3707,19 +3707,20 @@ function update(dt, t) {
     }
   } else if (state.screen === 'point') {
     state.pointTimer -= dt;
-    // Stage the next CPU server during the point pause. This keeps the Rose
-    // server on the back line without teleporting it when resetRound launches
-    // the next rally.
-    if (state.mode === 'cpu' && state.serveOwner === 'cpu') {
-      cpu.x = approach(cpu.x, clamp(cpu.x, -4.5, 4.5), simDt * 8);
-      cpu.z = approach(cpu.z, 7.4, simDt * 8);
-      cpu.vx = approach(cpu.vx, 0, simDt * 12);
-      cpu.vz = approach(cpu.vz, 0, simDt * 12);
-      cpu.action = 'run'; cpu.actionTimer = Math.max(cpu.actionTimer, .12);
-    }
     updateAvatar(player, simDt, false);
     updateAvatar(cpu, simDt, false);
     updateAvatar(cpuMate, simDt, false);
+    // Stage the next CPU server during the point pause. Move the avatar with a
+    // bounded ground velocity after its normal physics step, so the legs and
+    // body travel to the baseline instead of snapping or sliding in place.
+    if (state.mode === 'cpu' && state.serveOwner === 'cpu') {
+      const serveStep = clamp((7.4 - cpu.z) * 6.0, -7.0, 7.0);
+      cpu.prevVx = cpu.vx; cpu.prevVz = cpu.vz;
+      cpu.vx = 0; cpu.vz = serveStep;
+      cpu.z = clamp(cpu.z + serveStep * simDt, .75, 8.25);
+      cpu.action = Math.abs(serveStep) > .12 ? 'run' : 'idle';
+      cpu.actionTimer = Math.max(cpu.actionTimer, .12);
+    }
     updateMate(simDt);
     if (state.pointTimer <= 0) {
       if (state.scoreYou >= 5 || state.scoreCpu >= 5) {
