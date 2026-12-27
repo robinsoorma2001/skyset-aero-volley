@@ -2290,17 +2290,24 @@ function updateMate(dt) {
     // avatar velocity state so the receive/set timing stays deterministic while
     // starts, stops, and reversals carry a small physical lead-in.
     const safeDt = Math.max(dt, .001);
-    const targetVx = clamp((desiredX - mate.x) / safeDt, -moveRate, moveRate);
-    const targetVz = clamp((desiredZ - mate.z) / safeDt, -moveRate, moveRate);
+    const dxToTarget = desiredX - mate.x;
+    const dzToTarget = desiredZ - mate.z;
+    const targetVx = clamp((dxToTarget / safeDt), -moveRate, moveRate);
+    const targetVz = clamp((dzToTarget / safeDt), -moveRate, moveRate);
+    const accel = setterCall ? 60 : assisting ? 36 : 24;
+    const brake = setterCall ? 72 : assisting ? 44 : 32;
+    // Cap the final approach by braking distance. This keeps a partner who is
+    // already moving fast from arriving at full speed and then stopping on a
+    // single overshoot-clamp frame.
+    const brakeLimitedVx = Math.sign(targetVx) * Math.min(Math.abs(targetVx), Math.sqrt(Math.max(0, 2 * brake * Math.abs(dxToTarget))));
+    const brakeLimitedVz = Math.sign(targetVz) * Math.min(Math.abs(targetVz), Math.sqrt(Math.max(0, 2 * brake * Math.abs(dzToTarget))));
     const currentSpeed = Math.hypot(mate.vx, mate.vz);
     const targetSpeed = Math.hypot(targetVx, targetVz);
     const reversing = (mate.vx * targetVx < 0) || (mate.vz * targetVz < 0);
-    const accel = setterCall ? 60 : assisting ? 36 : 24;
-    const brake = setterCall ? 72 : assisting ? 44 : 32;
     const rate = reversing || targetSpeed < currentSpeed ? brake : accel;
     const maxDeltaV = rate * safeDt;
-    mate.vx += clamp(targetVx - mate.vx, -maxDeltaV, maxDeltaV);
-    mate.vz += clamp(targetVz - mate.vz, -maxDeltaV, maxDeltaV);
+    mate.vx += clamp(brakeLimitedVx - mate.vx, -maxDeltaV, maxDeltaV);
+    mate.vz += clamp(brakeLimitedVz - mate.vz, -maxDeltaV, maxDeltaV);
     const nextX = mate.x + mate.vx * safeDt;
     const nextZ = mate.z + mate.vz * safeDt;
     if ((desiredX - mate.x) * (desiredX - nextX) <= 0) { mate.x = desiredX; mate.vx = 0; }
