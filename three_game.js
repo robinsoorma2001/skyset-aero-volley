@@ -1398,17 +1398,28 @@ function solveBallisticVelocity(fromPos, targetPos, baseTime, minNetClearY = 0, 
 // Fly the solved shot with the live ball's own forces (wind, look curve,
 // topspin, updraft): drives land on their target, lofted balls stay in court.
 function landOnTarget(shot, from, target, topspin, driven) {
-  for (let pass = 0; pass < 3; pass++) {
+  for (let pass = 0; pass < (driven ? 6 : 3); pass++) {
     let { x, y, z } = from, { vx, vy, vz } = shot, t = 0;
-    let curve = driven ? clamp(aimState.dir.x * 3.2, -3.8, 3.8) : 0, spin = topspin;
+    let curve = driven ? clamp(aimState.dir.x * 3.2, -3.8, 3.8) : 0, spin = topspin, low = Infinity, lowT = 1;
     const step = 1 / 60;
     while (y > .27 && t < 2.5) {
       vx += (curve + (ballState.wind || 0)) * step; vy -= (spin + mapGravity()) * step;
       curve = approach(curve, 0, step * 2.25); spin = approach(spin, 0, step * 2.0);
       if (activeMap().netUpdraft && Math.abs(z) < 1.8 && y > 2.2) vy += activeMap().netUpdraft * step;
       x += vx * step; y += vy * step; z += vz * step; t += step;
+      // Re-check the flown path after wind, curve, topspin and updraft are
+      // applied. The visible ball shell needs clearance at the near and far
+      // edge of the tape, especially on a steep look-down spike.
+      if (driven && Math.abs(vz) > .5) for (const edge of [-.07, 0, .07]) {
+        const back = (z - edge) / vz;
+        if (back >= 0 && back < step && t > .05) {
+          const spare = y - vy * back - 3.49 - .235 * Math.hypot(1, vy / vz);
+          if (spare < low) { low = spare; lowT = t; }
+        }
+      }
     }
     if (t < .1) return;
+    if (low < 0) shot.vy -= low / lowT;
     // Lofted touches keep their arc and are only pulled back inside the lines.
     const goalX = driven ? target.x : clamp(x, -9.4, 9.4);
     const goalZ = driven ? target.z : Math.min(z, 6.8);
@@ -1854,7 +1865,7 @@ function sendBall(from, type = 'receive', opts = {}) {
     const target = isAssistSet
       ? v(clamp(lerp(assistAvatar.x, player.x, .5), -8.2, 8.2), 2.55, -1.6)
       : v(clamp(ballGroup.position.x + (cpu.x >= 0 ? -3.2 : 3.2), -8.2, 8.2), .27, 5.6);
-    const solved = solveBallisticVelocity(launchFrom, target, isAssistSet ? 1.05 : .72, isAssistSet ? 3.7 : 3.74);
+    const solved = solveBallisticVelocity(launchFrom, target, isAssistSet ? 1.05 : .72, isAssistSet ? 3.7 : 3.80);
     ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
     assistAvatar.assistCount += isAssistSet ? 1 : 0;
   } else if (from === 'cpu' || from === 'cpuMate' || from === 'cpuWing') {
