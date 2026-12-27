@@ -1637,7 +1637,7 @@ function resetPracticeState() {
   look.yaw = 0; look.pitch = .04; look.dragging = false;
   if (document.pointerLockElement === canvas) document.exitPointerLock?.();
   player.x = 0; player.z = -5.4; player.y = 0; player.vx = player.vz = player.vy = 0; player.facing = 0; player.energy = 100;
-  resetAvatarRagdoll(player);
+  resetAvatarRagdoll(player); clearBufferedInput();
   setMessage('practice / free movement');
 }
 function setPracticeMode(active) {
@@ -1725,11 +1725,21 @@ window.__aeroDebugDive = () => {
   return window.__aeroDebug();
 };
 
+// Keys pressed immediately before a reset must not survive into the next
+// practice rally. This includes the short jump buffer and the current-frame
+// `just` edge used by Space.
+function clearBufferedInput() {
+  player.jumpBuffer = 0;
+  delete just[' '];
+  delete just.space;
+  for (const key of Object.keys(inputBuffer)) delete inputBuffer[key];
+}
+
 function resetRound() {
   const cpuServe = state.mode === 'cpu' && state.serveOwner === 'cpu';
   state.roundTime = 0; state.roundRally = cpuServe ? 1 : 0; state.grace = 7.0; state.cpuCooldown = .8; state.touchCooldown = .4; state.lastTouch = 'cpu'; state.playerTouched = false; state.userActed = false; state.serveTossed = false; state.cpuServe = cpuServe; state.engaged = false; state.cpuSaveAttemptRally = -1; state.cpuBlockAttemptRally = -1;
   cpuPlay.touches = 0; cpuPlay.next = null; cpuPlay.gap = Infinity; cpuPlay.blocker = null;
-  player.swingLock = 0; player.airSwing = false; player.missedSpike = false; player.jumpBuffer = 0; for (const key of Object.keys(inputBuffer)) delete inputBuffer[key];
+  player.swingLock = 0; player.airSwing = false; player.missedSpike = false; clearBufferedInput();
   trailReady = false;
   state.callout = 0; frame.classList.remove('callout');
   state.hitstop = 0; state.slowMo = 0; state.cpuSetUp = 0; state.setUpSpike = false; state.mateComboReady = 0; state.mateSetSpot = null; state.mateSetAssist = false; state.mateSetAssistRally = -1; state.mateWingAssistRally = -1; state.mateWingAssistDelay = 0; state.cpuWingAssistRally = -1; state.cpuWingAssistDelay = 0; frame.classList.remove('slowmo'); ballState.bounces = 0; ballState.netLock = 0; ballState.curveX = 0; ballState.topspin = 0; ballState.contactTarget = null; ballState.contactStart = null; ballState.contactElapsed = 0; ballState.contactTimer = 0; ballState.contactDuration = .075; ballState.beat = null; ballState.fx = null; ballState.wind = activeMap().wind * (Math.random() < .5 ? -1 : 1);
@@ -2167,6 +2177,14 @@ function triggerDive() {
 
 function launchMate() {
   if (state.screen !== 'live' || mate.launchCooldown > 0 || mate.launchT > 0 || mate.ragdoll?.active) return;
+  // A teammate who has just touched the ball is already in the co-op rhythm.
+  // V should not re-launch that same body through its own set, which used to
+  // create a spectacular-looking but unusable fly-by. Leave the finish to the
+  // player and keep the next contact readable.
+  if (state.roundRally > 0 && (state.lastTouch === 'mate' || state.lastTouch === 'mateWing')) {
+    setMessage('mate set · finish the next arc');
+    return;
+  }
   const playerBoost = Math.hypot(player.x - mate.x, player.z - mate.z) < 3.5 && ballGroup.position.y > 2.45 && !player.ragdoll?.active && player.y < .8;
   if (playerBoost) {
     player.vy = 16.2; player.action = 'launch'; player.actionDuration = .72; player.actionTimer = .72;
@@ -2202,7 +2220,7 @@ function updateMate(dt) {
     return;
   }
   mate.actionTimer = Math.max(0, mate.actionTimer - dt);
-  if (mate.actionTimer <= 0 && mate.action !== 'launch') mate.action = 'idle';
+  if (mate.actionTimer <= 0 && (mate.action !== 'launch' || mate.launchT <= 0)) mate.action = 'idle';
   if (mate.launchT > 0) {
     mate.launchT += dt / .78;
     const p = clamp(mate.launchT, 0, 1);
@@ -3457,10 +3475,10 @@ function poseAvatar(a, t, dt = .016) {
   let kneeL, footL, kneeR, footR;
   if (isDive) {
     const diveStretch = smoothstep(actionProg);
-    kneeL = hipL.clone().add(v(-.04 - .08 * diveStretch, -.18 - .04 * diveStretch, -.42 - .10 * diveStretch));
-    kneeR = hipR.clone().add(v(.04 + .08 * diveStretch, -.20 - .04 * diveStretch, -.42 - .10 * diveStretch));
-    footL = kneeL.clone().add(v(-.03 - .10 * diveStretch, -.16 - .04 * diveStretch, -.42 - .18 * diveStretch));
-    footR = kneeR.clone().add(v(.03 + .10 * diveStretch, -.18 - .04 * diveStretch, -.44 - .18 * diveStretch));
+    kneeL = hipL.clone().add(v(-.04 - .04 * diveStretch, -.24, -.30));
+    kneeR = hipR.clone().add(v(.04 + .04 * diveStretch, -.29, -.30));
+    footL = kneeL.clone().add(v(-.03 - .04 * diveStretch, -.28, -.26));
+    footR = kneeR.clone().add(v(.03 + .04 * diveStretch, -.31, -.26));
     const floorLocal = Math.max(.06, .08 - a.y);
     kneeL.y = Math.max(kneeL.y, floorLocal); kneeR.y = Math.max(kneeR.y, floorLocal);
     footL.y = Math.max(footL.y, floorLocal); footR.y = Math.max(footR.y, floorLocal);
