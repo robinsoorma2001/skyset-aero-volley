@@ -1903,7 +1903,7 @@ function sendBall(from, type = 'receive', opts = {}) {
   if (type === 'setterDump' || opts.charged) showCallout(label, sub, type === 'setterDump' ? '#8efaff' : '#ff98c8');
   const contactFx = () => {
     ballImpact = Math.max(ballImpact, type === 'spike' ? 1 : .45);
-    starFlash(launchFrom, type === 'spike' || type === 'block' ? 2.75 : 1.7);
+    starFlash(launchFrom, type === 'spike' || type === 'block' ? 2.10 : 1.7);
     const cpuFedAttack = from === 'you' && (priorTouch === 'cpu' || priorTouch === 'cpuMate');
     burst(launchFrom, type === 'spike' ? 0xffef52 : 0x9cffff, type === 'spike' ? (cpuFedAttack ? 14 : 26) : 9);
     impactRing(launchFrom, from === 'mate' ? 0xfff078 : from !== 'you' ? 0xff82c5 : type === 'spike' ? 0xffef52 : 0x8efaff);
@@ -3385,13 +3385,18 @@ function poseAvatar(a, t, dt = .016) {
     // drags the hand through the neck. The loose detached-limb silhouette stays readable.
     const strikeRight = (a.strikeSide ?? (target.x >= -.05 ? 1 : -1)) > 0;
     const strikeShoulder = strikeRight ? shoulderR : shoulderL;
-    const strikeElbow = strikeShoulder.clone().lerp(target, .48).add(v(strikeRight ? .08 : -.08, .03, -.04));
+    // Extend the striking arm through the contact instead of folding the elbow beside the head.
+    const strikeElbow = strikeShoulder.clone().lerp(target, .70).add(v(strikeRight ? .04 : -.04, .02, -.025));
     const strikeHand = handFromBall(target, strikeShoulder).add(v(strikeRight ? -.035 : .035, .015, .035));
     // Blend into the live hand envelope over the contact glide. A direct
     // overwrite made the arm jump half a metre on the first frame of a hit.
+    // Commit the live hand envelope before the hitstop beat. The old .26s
+    // ramp left the arm mostly in its cocked pose at contact, which made the
+    // spike read as a header beside the head instead of a full reach through
+    // the ball.
     const solveBlend = touching
-      ? smoothstep(clamp((actionProg - .035) / .26, 0, 1))
-      : smoothstep(clamp((actionProg - .20) / .24, 0, 1));
+      ? smoothstep(clamp((actionProg - .012) / .10, 0, 1))
+      : smoothstep(clamp((actionProg - .16) / .18, 0, 1));
     if (strikeRight) { elbowR.lerp(strikeElbow, solveBlend); handR.lerp(strikeHand, solveBlend); }
     else { elbowL.lerp(strikeElbow, solveBlend); handL.lerp(strikeHand, solveBlend); }
   } else if ((isReceive || isSet) && (touching || (actionProg > .16 && actionProg <= .52)) && contactDistance < 2.7) {
@@ -3720,7 +3725,7 @@ function update(dt, t) {
     // celebration hop to land, then move with bounded ground velocity so the
     // retreat reads as a run rather than an airborne drift.
     const serveGapX = clamp(cpu.x, -4.5, 4.5) - cpu.x, serveGapZ = 7.4 - cpu.z, serveGap = Math.hypot(serveGapX, serveGapZ);
-    if (stageCpuServe && cpu.y <= .02) {
+    if (stageCpuServe && !cpu.ragdoll?.active && cpu.y <= .02) {
       // One speed cap for the whole move, and keep the last staged velocity so
       // the pose does not read every frame as a hard start.
       const pace = Math.min(7, serveGap * 6) / Math.max(serveGap, .001);
@@ -3735,7 +3740,7 @@ function update(dt, t) {
     }
     updateMate(simDt);
     // Hold the serve until the server is on the line, for at most one more second.
-    const serverReady = !stageCpuServe || state.scoreCpu >= 5 || serveGap < .1 || state.pointTimer < -1;
+    const serverReady = !stageCpuServe || (!cpu.ragdoll?.active && (state.scoreCpu >= 5 || serveGap < .1 || state.pointTimer < -1));
     if (state.pointTimer <= 0 && serverReady) {
       if (state.scoreYou >= 5 || state.scoreCpu >= 5) {
         if (document.pointerLockElement === canvas) document.exitPointerLock?.();
