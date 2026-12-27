@@ -141,8 +141,8 @@ const RIG = {
   hipLocal: { x: .135, y: -.06, z: 0 },
   // The reels use long, loose noodle arms that can reach above the head
   // without turning the torso into a bulky capsule.
-  armUpperLen: .33,
-  armLowerLen: .32,
+  armUpperLen: .34,
+  armLowerLen: .31,
   legUpperLen: .39,
   legLowerLen: .38,
   armR0: .042, armR1: .066,
@@ -1625,6 +1625,7 @@ function sendBall(from, type = 'receive', opts = {}) {
     if (type === 'spike' || type === 'block') triggerSlowMo(.12, .42);
     const impactPos = ballState.contactTarget || ballGroup.position;
     impactRing(impactPos, from === 'mate' ? 0xfff078 : 0xff82c5);
+    if (ballState.contactTarget) { ballState.beat = [state.hitstop, type === 'block' ? .22 : state.slowMo]; state.hitstop = state.slowMo = 0; }
   } else if (from === 'you' && type !== 'spike' && !opts.parry) {
     state.hitstop = Math.max(state.hitstop, .028);
     impactRing(launchFrom, 0x8efaff);
@@ -1914,7 +1915,7 @@ function updateMate(dt) {
       // Resolve the touch at the teammate's actual hand envelope so the set
       // reads as a body contact instead of a ball that changes direction a
       // metre away from the mannequin.
-      glideBallToContact(v(mate.x, mate.y + (assistType === 'set' ? 1.95 : 1.18), mate.z + .34), assistType === 'set' ? .042 : .062);
+      glideBallToContact(v(mate.x, mate.y + (assistType === 'set' ? 2.32 : 1.18), mate.z + .34), assistType === 'set' ? .042 : .062);
       sendBall('mate', assistType);
       mate.actionTimer = mate.actionDuration * .46;
       mate.assistCooldown = 1.45;
@@ -2293,6 +2294,7 @@ function updateBall(dt) {
     if (ballState.contactTimer > 0) return;
     ballGroup.position.copy(ballState.contactTarget);
     ballState.contactTarget = null;
+    if (ballState.beat) { [state.hitstop, state.slowMo] = ballState.beat; ballState.beat = null; }
   }
   if (state.hitstop > 0) return;
   // Curvature is a gentle lateral acceleration, while topspin bleeds vertical
@@ -2341,15 +2343,15 @@ function updateBall(dt) {
     const facingX = blocker ? Math.sin(blocker.facing || 0) : 0;
     const facingZ = blocker ? Math.cos(blocker.facing || 0) : -1;
     const blockReach = .68;
-    const blockContactZ = blocker ? clamp(blocker.z + facingZ * blockReach, .12, 1.05) : Infinity;
-    const blockContactY = blocker ? Math.max(ballGroup.position.y, NET_TOP_Y + .22) : Infinity;
+    const blockContactZ = blocker ? clamp(blocker.z - .75, .36, .9) : Infinity;
+    const blockContactY = blocker ? clamp(blocker.y + 2.2, NET_TOP_Y + .36, NET_TOP_Y + .75) : Infinity;
     const blockContact = blocker ? Math.hypot(ballGroup.position.x - (blocker.x + facingX * .55), ballGroup.position.z - blockContactZ, ballGroup.position.y - blockContactY) : Infinity;
     if (blocker && blocker.y > .55 && blockContact < 1.55) {
       state.cpuBlockAttemptRally = state.roundRally;
       const blockChance = clamp(tier.save * .34 + (1 - blockContact / 1.55) * .24, .16, .62);
       if (Math.random() < blockChance) {
         blocker.action = 'block'; blocker.actionDuration = .4; blocker.actionTimer = .4;
-        glideBallToContact(v(blocker.x + facingX * blockReach, blockContactY, blockContactZ));
+        glideBallToContact(v(blocker.x + clamp(ballGroup.position.x - blocker.x, -.3, .3), blockContactY, blockContactZ));
         sendBall(blocker === cpuMate ? 'cpuMate' : 'cpu', 'block');
         state.setUpSpike = false; state.cpuCooldown = .72;
         setMessage('roof block · change the angle');
@@ -2535,8 +2537,8 @@ function updateBall(dt) {
 
 // Two-bone arm: reach for the hand target, bend toward the pose's elbow hint,
 // and never stretch or shrink beyond RIG.armUpperLen + RIG.armLowerLen.
-function solveArm(shoulder, elbowHint, handTarget) {
-  const U = RIG.armUpperLen, L = RIG.armLowerLen;
+function solveArm(shoulder, elbowHint, handTarget, k = 1) {
+  const U = RIG.armUpperLen * k, L = RIG.armLowerLen * k;
   const dir = handTarget.clone().sub(shoulder);
   const reach = clamp(dir.length(), .22, (U + L) * .995);
   if (dir.lengthSq() < 1e-8) dir.set(0, -1, 0); else dir.normalize();
@@ -2723,21 +2725,22 @@ function poseAvatar(a, t, dt = .016) {
     // The contact target is the ball centre. Normalize the separation before
     // offsetting so every frame keeps the ball outside the glossy hand shell,
     // even when the target is close to the shoulder during a fast spike.
-    if (away.lengthSq() > .000001) hand.addScaledVector(away.normalize(), -.27);
+    if (away.lengthSq() > .000001) hand.addScaledVector(away.normalize(), -.25);
     return hand;
   };
-  if (isSpike && actionProg > .22 && contactDistance < 3.0) {
+  const touching = a === { you: player, mate, cpu, cpuMate }[state.lastTouch] && (ballState.contactTarget || state.hitstop > 0) && (isSpike || isReceive || isSet || isBlock) && contactDistance < 3;
+  if (isSpike && (touching || actionProg > .22) && contactDistance < 3.0) {
     const target = contactLocal(liveContact);
     elbowR = shoulderR.clone().lerp(target, .48).add(v(.08, .03, -.04));
     handR = handFromBall(target, shoulderR).add(v(-.035, .015, .035));
-  } else if ((isReceive || isSet) && actionProg > .16 && contactDistance < 2.7) {
+  } else if ((isReceive || isSet) && (touching || actionProg > .16) && contactDistance < 2.7) {
     const target = contactLocal(liveContact);
     const spread = isReceive ? .045 : .11;
     elbowL = shoulderL.clone().lerp(target, .44).add(v(-.07, .02, 0));
     elbowR = shoulderR.clone().lerp(target, .44).add(v(.07, .02, 0));
     handL = handFromBall(target, shoulderL).add(v(-spread, 0, .02));
     handR = handFromBall(target, shoulderR).add(v(spread, 0, .02));
-  } else if (isBlock && actionProg > .10 && contactDistance < 2.8) {
+  } else if (isBlock && (touching || actionProg > .10) && contactDistance < 2.8) {
     const target = contactLocal(liveContact);
     elbowL = shoulderL.clone().lerp(target, .42).add(v(-.10, .04, 0));
     elbowR = shoulderR.clone().lerp(target, .42).add(v(.10, .04, 0));
@@ -2749,7 +2752,7 @@ function poseAvatar(a, t, dt = .016) {
   // already-solved points shortens the limb through the torso during a fast
   // spike, which is exactly the soft pop the source animation avoids.
   const targetCache = a.poseTargetCache || (a.poseTargetCache = {});
-  const targetBlend = targetCache.ready ? 1 - Math.exp(-dt * 30) : 1;
+  const targetBlend = targetCache.ready ? 1 - Math.exp(-dt * (touching ? 55 : 30)) : 1;
   const smoothTarget = (key, target) => {
     if (!targetCache[key]) targetCache[key] = target.clone();
     else targetCache[key].lerp(target, targetBlend);
@@ -2760,8 +2763,10 @@ function poseAvatar(a, t, dt = .016) {
   elbowR = smoothTarget('elbowR', elbowR); handR = smoothTarget('handR', handR);
 
   // Every pose above is only a target: keep both arms at one constant length.
-  [elbowL, handL] = solveArm(shoulderL, elbowL, handL);
-  [elbowR, handR] = solveArm(shoulderR, elbowR, handR);
+  const armLen = (RIG.armUpperLen + RIG.armLowerLen) * .985;
+  const stretch = (key, s, h) => a[key] = touching ? clamp(h.distanceTo(s) / armLen, .65, 2) : damp(a[key] ?? 1, 1, 14, dt);
+  [elbowL, handL] = solveArm(shoulderL, elbowL, handL, stretch('armKL', shoulderL, handL));
+  [elbowR, handR] = solveArm(shoulderR, elbowR, handR, stretch('armKR', shoulderR, handR));
 
   // Sleek long AEROSET legs with genuine knee bend when running, crouching, or jumping.
   let kneeL, footL, kneeR, footR;
