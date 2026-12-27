@@ -838,6 +838,7 @@ function createNoodleLimb(coreMaterial, shellMaterial, radius = .06) {
   return { core: makeMesh(coreMaterial), shell: makeMesh(shellMaterial), radius };
 }
 
+let limbNormalFrame = 0;
 function updateNoodleLimb(limb, p0, p1, p2, r0, r1) {
   // Continuous single-pill limb with a short fillet at the elbow or knee.
   const tStart = v(p1.x - p0.x, p1.y - p0.y, p1.z - p0.z);
@@ -910,7 +911,10 @@ function updateNoodleLimb(limb, p0, p1, p2, r0, r1) {
       }
     }
     mesh.geometry.attributes.position.needsUpdate = true;
-    mesh.geometry.computeVertexNormals();
+    // The silhouette deforms every frame, while a 30Hz normal refresh is
+    // visually indistinguishable at game speed and removes a large CPU spike
+    // from the six articulated mannequins.
+    if (limbNormalFrame === 0) mesh.geometry.computeVertexNormals();
   };
   updateMesh(limb.core, 1.0);
   // A visible gel rim keeps the pill silhouette readable against the cobalt glass.
@@ -2858,6 +2862,7 @@ function updateCamera(dt) {
 
 let physicsAccumulator = 0;
 function update(dt, t) {
+  limbNormalFrame = (limbNormalFrame + 1) & 1;
   state.slowMo = Math.max(0, state.slowMo - dt);
   const simDt = state.hitstop > 0 ? 0 : (state.slowMo > 0 ? dt * state.slowFactor : dt);
   state.screenShake = Math.max(0, state.screenShake - dt * 1.8);
