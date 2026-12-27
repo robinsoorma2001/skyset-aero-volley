@@ -1627,7 +1627,7 @@ function setMessage(text) {
   state.message = text;
   const inRally = state.screen === 'live' && (state.roundRally > 0 || state.userActed || state.engaged);
   state.messageTimer = inRally ? .78 : 0;
-  state.messageCooldown = inRally ? .58 : 0;
+  state.messageCooldown = inRally ? 1.05 : 0;
   ui.message.textContent = text;
   ui.message.classList.toggle('message-live', state.messageTimer > 0);
 }
