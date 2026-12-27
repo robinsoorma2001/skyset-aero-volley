@@ -3714,11 +3714,13 @@ function update(dt, t) {
     // bounded ground velocity after its normal physics step, so the legs and
     // body travel to the baseline instead of snapping or sliding in place.
     if (state.mode === 'cpu' && state.serveOwner === 'cpu') {
-      const serveStep = clamp((7.4 - cpu.z) * 6.0, -7.0, 7.0);
+      const serveStepX = clamp((clamp(cpu.x, -4.5, 4.5) - cpu.x) * 6.0, -7.0, 7.0);
+      const serveStepZ = clamp((7.4 - cpu.z) * 6.0, -7.0, 7.0);
       cpu.prevVx = cpu.vx; cpu.prevVz = cpu.vz;
-      cpu.vx = 0; cpu.vz = serveStep;
-      cpu.z = clamp(cpu.z + serveStep * simDt, .75, 8.25);
-      cpu.action = Math.abs(serveStep) > .12 ? 'run' : 'idle';
+      cpu.vx = serveStepX; cpu.vz = serveStepZ;
+      cpu.x = clamp(cpu.x + serveStepX * simDt, -12.1, 12.1);
+      cpu.z = clamp(cpu.z + serveStepZ * simDt, .75, 8.25);
+      cpu.action = Math.hypot(serveStepX, serveStepZ) > .12 ? 'run' : 'idle';
       cpu.actionTimer = Math.max(cpu.actionTimer, .12);
     }
     updateMate(simDt);
