@@ -101,14 +101,28 @@ box([.06, .03, 3.2], [0, .06, 1.6], new THREE.MeshBasicMaterial({ color: 0x9cfff
 box([.28, .035, .52], [0, .06, 3.15], new THREE.MeshBasicMaterial({ color: 0xffe52c, transparent: true, opacity: .95 }), practiceHeading);
 
 // Subtle look-ray court target indicator so the player can read their exact aim on the floor.
+const aimRingHalo = torus(.42, .058, new THREE.MeshBasicMaterial({ color: 0x03184f, transparent: true, opacity: .82, depthWrite: false }));
+aimRingHalo.rotation.x = -Math.PI / 2;
+aimRingHalo.position.set(0, .046, 4.5);
+aimRingHalo.renderOrder = 1;
+aimRingHalo.visible = false;
+scene.add(aimRingHalo);
 const aimRing = torus(.42, .024, new THREE.MeshBasicMaterial({ color: 0x8efaff, transparent: true, opacity: .55, depthWrite: false }));
 aimRing.rotation.x = -Math.PI / 2;
 aimRing.position.set(0, .048, 4.5);
+aimRing.renderOrder = 2;
 aimRing.visible = false;
 scene.add(aimRing);
-const aimDot = new THREE.Mesh(new THREE.CircleGeometry(.14, 16), new THREE.MeshBasicMaterial({ color: 0xfff58a, transparent: true, opacity: .95, depthWrite: false }));
+const aimDotHalo = new THREE.Mesh(new THREE.CircleGeometry(.2, 16), new THREE.MeshBasicMaterial({ color: 0x03184f, transparent: true, opacity: .88, depthWrite: false }));
+aimDotHalo.rotation.x = -Math.PI / 2;
+aimDotHalo.position.set(0, .05, 4.5);
+aimDotHalo.renderOrder = 1;
+aimDotHalo.visible = false;
+scene.add(aimDotHalo);
+const aimDot = new THREE.Mesh(new THREE.CircleGeometry(.15, 16), new THREE.MeshBasicMaterial({ color: 0xfff58a, transparent: true, opacity: .98, depthWrite: false }));
 aimDot.rotation.x = -Math.PI / 2;
 aimDot.position.set(0, .052, 4.5);
+aimDot.renderOrder = 3;
 aimDot.visible = false;
 scene.add(aimDot);
 
@@ -1371,6 +1385,7 @@ function updateAimReticle() {
   }
   // Two spots, both always shown, so no marker has to jump: the pale ring is
   // where X sends the ball, the bright dot is where C lands.
+  aimRingHalo.position.set(aimState.target.x, .046, aimState.target.z);
   aimRing.position.set(aimState.target.x, .048, aimState.target.z);
   if (dir.y < -.03 && dir.z > .3) {
     const t = (.27 - origin.y) / dir.y;
@@ -1378,8 +1393,11 @@ function updateAimReticle() {
   }
   aimState.floorHit = hit;
   const showAim = state.screen === 'live';
+  aimRingHalo.visible = showAim;
   aimRing.visible = showAim;
+  aimDotHalo.visible = showAim;
   aimDot.visible = showAim;
+  aimDotHalo.position.set(aimState.target.x, .05, aimState.target.z);
   aimDot.position.set(aimState.target.x, .052, aimState.target.z);
 }
 
