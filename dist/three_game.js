@@ -137,16 +137,16 @@ const RIG = {
   torsoY: 1.24,
   headY: 1.88,
   pelvisY: .84,
-  shoulderLocal: { x: .23, y: .27, z: 0 },
-  hipLocal: { x: .13, y: -.02, z: 0 },
+  shoulderLocal: { x: .255, y: .27, z: 0 },
+  hipLocal: { x: .135, y: -.02, z: 0 },
   // The reels use long, loose noodle arms that can reach above the head
   // without turning the torso into a bulky capsule.
   armUpperLen: .34,
   armLowerLen: .31,
   legUpperLen: .39,
   legLowerLen: .38,
-  armR0: .056, armR1: .074,
-  legR0: .070, legR1: .090
+  armR0: .066, armR1: .084,
+  legR0: .084, legR1: .110
 };
 
 const ragdollKeys = ['torso', 'pelvis', 'head', 'upperL', 'lowerL', 'upperR', 'lowerR', 'thighL', 'shinL', 'thighR', 'shinR'];
@@ -761,21 +761,24 @@ function applyMap(mapId = 'atrium') {
 }
 // Net, top tape, posts.
 box([.16, 3.4, .16], [-13.25, 1.7, 0], whiteMat); box([.16, 3.4, .16], [13.25, 1.7, 0], whiteMat); box([26.5, .14, .14], [0, NET_TOP_Y, 0], whiteMat); box([26.5, .07, .08], [0, .25, 0], cyanMat);
-const netCurtain = new THREE.Mesh(new THREE.PlaneGeometry(26.2, 3.05), new THREE.MeshBasicMaterial({ color: 0xbfffff, transparent: true, opacity: .055, side: THREE.DoubleSide, depthWrite: false }));
-netCurtain.position.set(0, 1.78, .012); scene.add(netCurtain);
-for (let x = -13; x <= 13; x += .5) line(v(x, .3, 0), v(x, 3.35, 0), new THREE.LineBasicMaterial({ color: 0xd9ffff, transparent: true, opacity: .43 }));
-for (let y = .55; y <= 3.25; y += .30) line(v(-13.25, y, 0), v(13.25, y, 0), new THREE.LineBasicMaterial({ color: 0xd9ffff, transparent: true, opacity: .43 }));
+// One textured mesh instead of 1px lines, so the net keeps its weight at every distance.
+const netCanvas = document.createElement('canvas'); netCanvas.width = netCanvas.height = 64;
+{ const g = netCanvas.getContext('2d'); g.strokeStyle = '#ffffff'; g.lineWidth = 7; g.strokeRect(0, 0, 64, 64); }
+const netTexture = new THREE.CanvasTexture(netCanvas); netTexture.wrapS = netTexture.wrapT = THREE.RepeatWrapping; netTexture.repeat.set(26.5 / .24, 3.12 / .24); netTexture.anisotropy = 8;
+const netCurtain = new THREE.Mesh(new THREE.PlaneGeometry(26.5, 3.12), new THREE.MeshBasicMaterial({ color: 0xf2ffff, map: netTexture, transparent: true, opacity: .78, side: THREE.DoubleSide, depthWrite: false }));
+netCurtain.position.set(0, 1.81, .012); scene.add(netCurtain);
 
 const particles = [];
 function burst(pos, color, count = 12) { for (let i = 0; i < count; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(.04 + Math.random() * .05, 7, 6), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 1 })); m.position.copy(pos); m.userData.life = .55 + Math.random() * .45; m.userData.v = v((Math.random() - .5) * 5, Math.random() * 4 + 1, (Math.random() - .5) * 4); scene.add(m); particles.push(m); } }
 function impactRing(pos, color = 0x9cffff) {
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(.28, .026, 8, 32), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .9 }));
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(.28, .007, 6, 48), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).lerp(new THREE.Color(0xffffff), .7), transparent: true, opacity: .95, depthWrite: false }));
   ring.position.copy(pos);
   // Ground rings stay horizontal. Contact rings need to face the camera so a
   // freeze-frame reads as an impact halo instead of a one-pixel cyan bar.
   if (pos.y > .22) ring.quaternion.copy(camera.quaternion);
   else ring.rotation.x = Math.PI / 2;
   ring.userData.life = .30; ring.userData.v = v(0, 0, 0); ring.userData.ring = true; scene.add(ring); particles.push(ring);
+  const inner = new THREE.Mesh(ring.geometry, ring.material); inner.scale.setScalar(.72); ring.add(inner);
 }
 // White-hot star on the hit itself: long thin cross plus a small core, gone in about .14s.
 const starTexture = (() => {
@@ -789,8 +792,9 @@ const starTexture = (() => {
   return new THREE.CanvasTexture(c);
 })();
 function starFlash(pos, size = 1.5) {
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: starTexture, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending }));
-  s.position.copy(pos); s.scale.setScalar(size); s.renderOrder = 20;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: starTexture, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  // Sit just behind the ball so the rays frame the touch instead of covering it.
+  s.position.copy(pos).addScaledVector(pos.clone().sub(camera.position).normalize(), .32); s.scale.setScalar(size);
   s.userData.life = .14; s.userData.star = size; scene.add(s); particles.push(s);
 }
 function wallRipple(side, y, z) { const r = new THREE.Mesh(new THREE.TorusGeometry(.18, .018, 8, 24), new THREE.MeshBasicMaterial({ color: 0x8efaff, transparent: true, opacity: .9, depthWrite: false })); r.position.set(side * 12.65, y, z); r.rotation.y = Math.PI / 2; r.userData.life = .34; r.userData.v = v(0, 0, 0); r.userData.ring = true; r.userData.wall = true; scene.add(r); particles.push(r); }
@@ -820,8 +824,11 @@ function createPearGeometry() {
     new THREE.Vector2(0.18, -0.13),
     new THREE.Vector2(0.166, 0.02),
     new THREE.Vector2(0.144, 0.15),
-    new THREE.Vector2(0.118, 0.25),
-    new THREE.Vector2(0.08, 0.325),
+    new THREE.Vector2(0.128, 0.225),
+    new THREE.Vector2(0.112, 0.28),
+    new THREE.Vector2(0.088, 0.32),
+    new THREE.Vector2(0.056, 0.346),
+    new THREE.Vector2(0.026, 0.357),
     new THREE.Vector2(0, 0.36)
   ];
   const geometry = new THREE.LatheGeometry(profile, 24);
@@ -962,10 +969,10 @@ function createAvatar(color, accent, name) {
   const body = mat(color, { roughness: .13, metalness: .02, clearcoat: 1, clearcoatRoughness: .035, emissive: color, emissiveIntensity: .06 });
   const shell = createAeroShellMaterial();
   const root = new THREE.Group();
-  const torso = new THREE.Mesh(createPearGeometry(), body); torso.scale.set(.86, .99, .72); root.add(torso);
-  const torsoShell = new THREE.Mesh(createPearGeometry(), shell); torsoShell.scale.set(.93, 1.04, .78); root.add(torsoShell);
+  const torso = new THREE.Mesh(createPearGeometry(), body); torso.scale.set(.98, 1.0, .82); root.add(torso);
+  const torsoShell = new THREE.Mesh(createPearGeometry(), shell); torsoShell.scale.set(1.05, 1.05, .89); root.add(torsoShell);
   const head = new THREE.Mesh(new THREE.SphereGeometry(.155, 22, 16), body); root.add(head);
-  const headShell = new THREE.Mesh(new THREE.SphereGeometry(.18, 22, 16), shell.clone()); headShell.material.opacity = .16; root.add(headShell);
+  const headShell = new THREE.Mesh(new THREE.SphereGeometry(.21, 22, 16), shell); root.add(headShell);
   const armL = createNoodleLimb(body, shell, RIG.armR0), armR = createNoodleLimb(body, shell, RIG.armR0);
   const legL = createNoodleLimb(body, shell, RIG.legR0), legR = createNoodleLimb(body, shell, RIG.legR0);
   for (const limb of [armL, armR, legL, legR]) { root.add(limb.core, limb.shell); limb.core.castShadow = true; }
@@ -1018,15 +1025,23 @@ function showMateLabel(text, color = '#bfffff') { mateLabelCtx.clearRect(0, 0, 3
 for (const avatar of [player, mate, mateWing, cpu, cpuMate, cpuWing]) avatar.ragdoll = makeRagdollRig(avatar);
 
 const ballGroup = new THREE.Group();
-const ball = new THREE.Mesh(new THREE.SphereGeometry(.215, 20, 14), mat(0xfff8e7, { roughness: .08, clearcoat: 1 })); ballGroup.add(ball);
+// Big blue and yellow panels with white seams, readable at any distance.
+const ballCanvas = document.createElement('canvas'); ballCanvas.width = 512; ballCanvas.height = 256;
+{
+  const g = ballCanvas.getContext('2d'); g.fillStyle = '#ffffff'; g.fillRect(0, 0, 512, 256);
+  for (let i = 0; i < 6; i++) {
+    const x = i * 512 / 6; g.fillStyle = i % 2 ? '#ffd21f' : '#1f55e6';
+    for (const shift of [-512, 0, 512]) { g.beginPath(); g.moveTo(x + shift + 5, 0); g.bezierCurveTo(x + shift + 55, 85, x + shift - 35, 170, x + shift + 5, 256); g.lineTo(x + shift + 62, 256); g.bezierCurveTo(x + shift + 22, 170, x + shift + 112, 85, x + shift + 62, 0); g.fill(); }
+  }
+}
+const ballTexture = new THREE.CanvasTexture(ballCanvas); ballTexture.colorSpace = THREE.SRGBColorSpace; ballTexture.wrapS = THREE.RepeatWrapping;
+const ball = new THREE.Mesh(new THREE.SphereGeometry(.215, 24, 16), mat(0xffffff, { roughness: .12, clearcoat: 1 })); ball.material.map = ballTexture; ballGroup.add(ball);
 // Keep the ball readable against the cyan glass and sky. The dark reversed
 // shell gives every flight a crisp silhouette while the two source-style bands
 // still carry the bright arcade color.
 const ballOutline = new THREE.Mesh(new THREE.SphereGeometry(.229, 20, 14), new THREE.MeshBasicMaterial({ color: 0x08235e, transparent: true, opacity: .88, side: THREE.BackSide, depthWrite: false })); ballGroup.add(ballOutline);
 // Keep the volleyball crisp. The source clips use a clean glossy sphere with
 // only a restrained pair of color seams, rather than a large ringed halo.
-const bandA = torus(.211, .015, new THREE.MeshBasicMaterial({ color: 0x3e82ff, transparent: true, opacity: .48 }), ballGroup); bandA.rotation.y = .65;
-const bandB = torus(.211, .014, new THREE.MeshBasicMaterial({ color: 0xffcc1f, transparent: true, opacity: .52 }), ballGroup); bandB.rotation.x = 1.15;
 const ballGlow = new THREE.Mesh(new THREE.SphereGeometry(.265, 16, 10), new THREE.MeshBasicMaterial({ color: 0xdfffff, transparent: true, opacity: .12, side: THREE.DoubleSide, depthWrite: false })); ballGroup.add(ballGlow);
 scene.add(ballGroup);
 const ballRing = torus(.40, .022, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .62 })); ballRing.rotation.x = -Math.PI / 2; scene.add(ballRing);
@@ -3179,7 +3194,43 @@ function update(dt, t) {
   Object.keys(just).forEach(k => delete just[k]);
 }
 
-function loop(now) { const dt = Math.min(.034, (now - (loop.last || now)) / 1000 || .016); loop.last = now; update(dt, now / 1000); renderer.render(scene, camera); requestAnimationFrame(loop); }
+// Soft floor reflections: the scene from below at low resolution, blurred in the floor shader.
+const MIRROR = { atrium: .40, skyrail: .46, arcade: .22, pool: 0, beach: 0 };
+const mirrorTarget = new THREE.WebGLRenderTarget(512, 320, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+const mirrorCamera = new THREE.PerspectiveCamera(), mirrorPlane = new THREE.Plane(), mirrorClip = new THREE.Vector4(), mirrorQ = new THREE.Vector4();
+const mirrorUniforms = { mirrorMap: { value: mirrorTarget.texture }, mirrorMatrix: { value: new THREE.Matrix4() }, mirrorAmount: { value: 0 } };
+floorMat.onBeforeCompile = shader => {
+  Object.assign(shader.uniforms, mirrorUniforms);
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform mat4 mirrorMatrix; varying vec4 vMirror; varying vec3 vMirrorWorld;')
+    .replace('#include <project_vertex>', '#include <project_vertex>\nvec4 mirrorWorld = modelMatrix * vec4(transformed, 1.0); vMirrorWorld = mirrorWorld.xyz; vMirror = mirrorMatrix * mirrorWorld;');
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D mirrorMap; uniform float mirrorAmount; varying vec4 vMirror; varying vec3 vMirrorWorld;')
+    .replace('#include <opaque_fragment>', `if (mirrorAmount > 0.0) {
+      vec2 muv = vMirror.xy / vMirror.w; vec3 sum = vec3(0.0); float total = 0.0;
+      for (int i = -2; i <= 2; i++) for (int j = -3; j <= 3; j++) { float w = exp(-float(i * i) * .35 - float(j * j) * .18); sum += min(texture2D(mirrorMap, muv + vec2(float(i) * .006, float(j) * .013), 2.5).rgb, vec3(1.4)) * w; total += w; }
+      float facing = clamp(normalize(cameraPosition - vMirrorWorld).y, 0.0, 1.0);
+      outgoingLight = mix(outgoingLight, sum / total, mirrorAmount * mix(1.0, .35, facing));
+    }
+    #include <opaque_fragment>`);
+};
+function renderMirror(view = camera) {
+  mirrorUniforms.mirrorAmount.value = MIRROR[state.map] || 0; if (!mirrorUniforms.mirrorAmount.value) return;
+  const h = floor.position.y; view.updateMatrixWorld();
+  // Flip the camera about the floor. Flipping its own x as well keeps triangle winding intact.
+  mirrorCamera.matrixAutoUpdate = false; mirrorCamera.matrix.makeScale(1, -1, 1).setPosition(0, 2 * h, 0).multiply(view.matrixWorld).multiply(new THREE.Matrix4().makeScale(-1, 1, 1));
+  mirrorCamera.updateMatrixWorld(true); mirrorCamera.projectionMatrix.copy(view.projectionMatrix);
+  // Cut everything under the floor.
+  mirrorPlane.set(new THREE.Vector3(0, 1, 0), -h - .01).applyMatrix4(mirrorCamera.matrixWorldInverse);
+  mirrorClip.set(mirrorPlane.normal.x, mirrorPlane.normal.y, mirrorPlane.normal.z, mirrorPlane.constant);
+  const e = mirrorCamera.projectionMatrix.elements;
+  mirrorQ.set((Math.sign(mirrorClip.x) + e[8]) / e[0], (Math.sign(mirrorClip.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]);
+  mirrorClip.multiplyScalar(2 / mirrorClip.dot(mirrorQ)); e[2] = mirrorClip.x; e[6] = mirrorClip.y; e[10] = mirrorClip.z + 1; e[14] = mirrorClip.w;
+  mirrorCamera.projectionMatrixInverse.copy(mirrorCamera.projectionMatrix).invert();
+  mirrorUniforms.mirrorMatrix.value.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(mirrorCamera.projectionMatrix).multiply(mirrorCamera.matrixWorldInverse);
+  floor.visible = false; const auto = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false;
+  renderer.setRenderTarget(mirrorTarget); renderer.clear(); renderer.render(scene, mirrorCamera); renderer.setRenderTarget(null);
+  floor.visible = true; renderer.shadowMap.autoUpdate = auto;
+}
+function loop(now) { const dt = Math.min(.034, (now - (loop.last || now)) / 1000 || .016); loop.last = now; update(dt, now / 1000); renderMirror(); renderer.render(scene, camera); requestAnimationFrame(loop); }
 function resize() { const w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight; renderer.setPixelRatio(renderPixelRatio()); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 window.addEventListener('resize', resize);
 
