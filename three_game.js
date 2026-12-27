@@ -226,7 +226,9 @@ function makeRagdollRig(a) {
     timer: 0,
     duration: 0,
     recoverTimer: 0,
-    recoverDuration: .34,
+    // A slightly longer blend lets the mannequin settle through the elastic
+    // snap-back seen in the source reels instead of standing up in one beat.
+    recoverDuration: .42,
     recoverSnap: null,
     activeStrength: 0,
     elapsed: 0,
@@ -1646,6 +1648,8 @@ window.__aeroDebug = () => {
     grace: state.grace, roundRally: state.roundRally, userActed: state.userActed, playerTouched: state.playerTouched, lastTouch: state.lastTouch,
     cpu: { x: cpu.x, z: cpu.z, action: cpu.action, ragdoll: !!cpu.ragdoll?.active },
     cpuMate: { x: cpuMate.x, z: cpuMate.z, action: cpuMate.action, ragdoll: !!cpuMate.ragdoll?.active },
+    mateWing: { x: mateWing.x, y: mateWing.y, z: mateWing.z, action: mateWing.action, ragdoll: !!mateWing.ragdoll?.active },
+    cpuWing: { x: cpuWing.x, y: cpuWing.y, z: cpuWing.z, action: cpuWing.action, ragdoll: !!cpuWing.ragdoll?.active },
     player: {
       x: player.x, y: player.y, z: player.z, vx: player.vx, vz: player.vz, facing: player.facing,
       ragdoll: !!player.ragdoll?.active,
@@ -1664,7 +1668,8 @@ window.__aeroDebug = () => {
     },
     ball: { x: ballGroup.position.x, y: ballGroup.position.y, z: ballGroup.position.z, vx: ballState.vx, vy: ballState.vy, vz: ballState.vz, curveX: ballState.curveX, topspin: ballState.topspin, wind: ballState.wind },
     hitstop: state.hitstop,
-    cpuPlay: { touches: cpuPlay.touches, next: cpuPlay.next === cpu ? 'cpu' : cpuPlay.next === cpuMate ? 'cpuMate' : null, gap: cpuPlay.gap },
+    cpuPlay: { touches: cpuPlay.touches, next: cpuPlay.next === cpu ? 'cpu' : cpuPlay.next === cpuMate ? 'cpuMate' : cpuPlay.next === cpuWing ? 'cpuWing' : null, gap: cpuPlay.gap },
+    wingAssist: { goldRally: state.mateWingAssistRally, cpuRally: state.cpuWingAssistRally, cpuSetup: state.cpuSetUp },
     styleMeter: state.styleMeter,
     aim: {
       x: aimState.target.x, y: aimState.target.y, z: aimState.target.z,
@@ -3159,7 +3164,10 @@ function poseAvatar(a, t, dt = .016) {
   const cocked = a === player && airborne && !isSpike && !isReceive && !isSet && !isBlock && !isDive && !isTrick && !isCelebrate && attackableHighBall;
   if (cocked && a.cockSide == null) a.cockSide = cockDx * Math.cos(look.yaw) - cockDz * Math.sin(look.yaw) >= -.05 ? 1 : -1;
   if (!airborne) a.cockSide = null;
-  const targetPitch = clamp(localFwd * .034 + accelFwd * .005 + readyLean + (isReceive ? .32 : isServe ? lerp(.12, -.12, smoothstep(actionProg)) : isSet ? -.08 : isSpike ? lerp(-.28, .38, smoothstep(actionProg)) : cocked ? -.24 : isDive ? 1.36 : isTrick ? .42 * trickWave : 0), -.70, isDive ? 1.36 : .86);
+  // Give airborne spikes a short elastic spine arch at the apex. It widens the
+  // source-like silhouette without changing the hit envelope or trajectory.
+  const airSpikeArch = isSpike && airborne ? Math.sin(Math.PI * smoothstep(actionProg)) * .20 : 0;
+  const targetPitch = clamp(localFwd * .034 + accelFwd * .005 + readyLean + (isReceive ? .32 : isServe ? lerp(.12, -.12, smoothstep(actionProg)) : isSet ? -.08 : isSpike ? lerp(-.28, .38, smoothstep(actionProg)) + airSpikeArch : cocked ? -.24 : isDive ? 1.36 : isTrick ? .42 * trickWave : 0), -.70, isDive ? 1.36 : .86);
   const targetRoll = clamp(-localRight * .032 - accelRight * .004 + (a.wallRun ? -a.wallSide * .48 : 0), -.62, .62);
   const spikeSide = a.strikeSide ?? a.cockSide ?? 1;
   // AEROSET loads the hitting shoulder back during the wind-up, then drives
@@ -3550,7 +3558,7 @@ function updateCamera(dt) {
   const highBand = state.screen === 'live' && !practice.active ? clamp((2.5 - ballGroup.position.z) / 3.0, 0, 1) : 0;
   const highBall = highBand * clamp((ballGroup.position.y - 3.0) / 1.8, 0, 1);
   const portraitPull = camera.aspect < 1 ? lerp(1, 1.05, clamp((1 - camera.aspect) / .5, 0, 1)) : 1;
-  const targetDistance = clipCameraDistance(pivot, back, desiredDistance * portraitPull - cinematicPull + highBall * 1.8);
+  const targetDistance = clipCameraDistance(pivot, back, desiredDistance * portraitPull - cinematicPull + highBall * 2.15);
   cameraDistance = Math.min(targetDistance, damp(cameraDistance, targetDistance, 10, dt));
   camera.position.copy(pivot).addScaledVector(back, cameraDistance);
   // Never let the over-shoulder camera pass through the floor when the player
@@ -3576,7 +3584,7 @@ function updateCamera(dt) {
   camera.updateMatrixWorld();
   updateAimReticle();
   if (state.screenShake > 0) { const s = state.screenShake; camera.position.x += (Math.random() - .5) * s; camera.position.y += (Math.random() - .5) * s * .55; camera.position.z += (Math.random() - .5) * s; }
-  const baseFov = (practice.active ? 59 : 59 + clamp(ballGroup.position.y * .22, 0, 4) + (player.action === 'spike' ? 6 : 0));
+  const baseFov = (practice.active ? 59 : 59 + clamp(ballGroup.position.y * .22, 0, 4) + highBall * .8 + (player.action === 'spike' ? 6 : 0));
   // Portrait reels need a wider vertical field to preserve the court width and
   // keep the incoming ball and supporting player in the same composition.
   const portraitFov = camera.aspect < 1 ? Math.max(baseFov, 64) : baseFov;
