@@ -763,9 +763,9 @@ function applyMap(mapId = 'atrium') {
 box([.16, 3.4, .16], [-13.25, 1.7, 0], whiteMat); box([.16, 3.4, .16], [13.25, 1.7, 0], whiteMat); box([26.5, .14, .14], [0, NET_TOP_Y, 0], whiteMat); box([26.5, .07, .08], [0, .25, 0], cyanMat);
 // One textured mesh instead of 1px lines, so the net keeps its weight at every distance.
 const netCanvas = document.createElement('canvas'); netCanvas.width = netCanvas.height = 64;
-{ const g = netCanvas.getContext('2d'); g.strokeStyle = '#ffffff'; g.lineWidth = 7; g.strokeRect(0, 0, 64, 64); }
+{ const g = netCanvas.getContext('2d'); g.strokeStyle = '#ffffff'; g.lineWidth = 6; g.strokeRect(0, 0, 64, 64); }
 const netTexture = new THREE.CanvasTexture(netCanvas); netTexture.wrapS = netTexture.wrapT = THREE.RepeatWrapping; netTexture.repeat.set(26.5 / .24, 3.12 / .24); netTexture.anisotropy = 8;
-const netCurtain = new THREE.Mesh(new THREE.PlaneGeometry(26.5, 3.12), new THREE.MeshBasicMaterial({ color: 0xf2ffff, map: netTexture, transparent: true, opacity: .78, side: THREE.DoubleSide, depthWrite: false }));
+const netCurtain = new THREE.Mesh(new THREE.PlaneGeometry(26.5, 3.12), new THREE.MeshBasicMaterial({ color: 0xd2f6f8, map: netTexture, transparent: true, opacity: .70, side: THREE.DoubleSide, depthWrite: false }));
 netCurtain.position.set(0, 1.81, .012); scene.add(netCurtain);
 
 const particles = [];
@@ -789,12 +789,15 @@ const starTexture = (() => {
   for (const [length, width, angle] of [[126, 9, 0], [126, 9, Math.PI / 2], [62, 6, Math.PI / 4], [62, 6, -Math.PI / 4]]) {
     g.save(); g.rotate(angle); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(-length, 0); g.lineTo(0, -width); g.lineTo(length, 0); g.lineTo(0, width); g.closePath(); g.fill(); g.restore();
   }
+  // Clear the middle so the rays frame the ball instead of covering it.
+  const hole = g.createRadialGradient(0, 0, 0, 0, 0, 40);
+  hole.addColorStop(0, '#000'); hole.addColorStop(.72, '#000'); hole.addColorStop(1, 'transparent');
+  g.globalCompositeOperation = 'destination-out'; g.fillStyle = hole; g.fillRect(-128, -128, 256, 256);
   return new THREE.CanvasTexture(c);
 })();
 function starFlash(pos, size = 1.5) {
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: starTexture, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-  // Sit just behind the ball so the rays frame the touch instead of covering it.
-  s.position.copy(pos).addScaledVector(pos.clone().sub(camera.position).normalize(), .32); s.scale.setScalar(size);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: starTexture, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending }));
+  s.position.copy(pos); s.scale.setScalar(size); s.renderOrder = 20;
   s.userData.life = .14; s.userData.star = size; scene.add(s); particles.push(s);
 }
 function wallRipple(side, y, z) { const r = new THREE.Mesh(new THREE.TorusGeometry(.18, .018, 8, 24), new THREE.MeshBasicMaterial({ color: 0x8efaff, transparent: true, opacity: .9, depthWrite: false })); r.position.set(side * 12.65, y, z); r.rotation.y = Math.PI / 2; r.userData.life = .34; r.userData.v = v(0, 0, 0); r.userData.ring = true; r.userData.wall = true; scene.add(r); particles.push(r); }
@@ -1091,7 +1094,7 @@ function updateBallTrail() {
   trailRibbonGeometry.attributes.color.needsUpdate = true;
 }
 
-const state = { screen: 'menu', mode: 'cpu', map: 'atrium', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', cpuCooldown: .6, cpuSetUp: 0, setUpSpike: false, mateComboReady: 0, mateSetSpot: null, touchCooldown: 0, lastTouch: 'cpu', playerTouched: false, userActed: false, serveTossed: false, cpuSaveAttemptRally: -1, cpuBlockAttemptRally: -1, bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 2 };
+const state = { screen: 'menu', mode: 'cpu', map: 'atrium', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, still: false, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', cpuCooldown: .6, cpuSetUp: 0, setUpSpike: false, mateComboReady: 0, mateSetSpot: null, touchCooldown: 0, lastTouch: 'cpu', playerTouched: false, userActed: false, serveTossed: false, cpuSaveAttemptRally: -1, cpuBlockAttemptRally: -1, bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 2 };
 const MAPS = {
   atrium: { title: 'SUN DECK', detail: 'open sky · balanced flight', gravity: 17.5, wind: 0, jumpMult: 1, accelMult: 1, brakeMult: 1, wallTimer: .9, netUpdraft: 0, styleBonus: 0, floor: 0x075ac4, frame: 0x052e87, glass: 0x28c6f1, bg: 0x0879ce, accent: 0xffe238 },
   pool: { title: 'BLISS MEADOW', detail: 'emerald waterlight · slow loft · ripple lanes', gravity: 15.8, wind: .16, jumpMult: 1, accelMult: .86, brakeMult: .78, wallTimer: .9, netUpdraft: 2.4, styleBonus: 2, floor: 0x0a9b9a, frame: 0x06438d, glass: 0x3be7f0, bg: 0x13b7d3, accent: 0x8efaff },
@@ -1652,7 +1655,7 @@ function sendBall(from, type = 'receive', opts = {}) {
   setMessage(type === 'spike' ? 'spike line · aimed on look ray' : type === 'setterDump' ? 'setter dump · over the tape' : type === 'set' ? 'high set · aimed on look ray' : 'perfect receive · aimed on look ray');
   if (type === 'setterDump' || opts.charged) showCallout(label, sub, type === 'setterDump' ? '#8efaff' : '#ff98c8');
   const contactFx = () => {
-    starFlash(launchFrom, type === 'spike' || type === 'block' ? 2.4 : 1.6);
+    starFlash(launchFrom, type === 'spike' || type === 'block' ? 2.0 : 1.7);
     burst(launchFrom, type === 'spike' ? 0xffef52 : 0x9cffff, type === 'spike' ? 18 : 9);
     impactRing(launchFrom, from === 'mate' ? 0xfff078 : from !== 'you' ? 0xff82c5 : type === 'spike' ? 0xffef52 : 0x8efaff);
   };
@@ -2774,7 +2777,7 @@ function poseAvatar(a, t, dt = .016) {
     if (away.lengthSq() > .000001) hand.addScaledVector(away.normalize(), -(.195 + RIG.armR1));
     return hand;
   };
-  const touching = a === { you: player, mate, cpu, cpuMate }[state.lastTouch] && (ballState.contactTarget || state.hitstop > 0) && (isSpike || isReceive || isSet || isBlock) && contactDistance < 3;
+  const touching = a === { you: player, mate, cpu, cpuMate }[state.lastTouch] && (ballState.contactTarget || state.hitstop > 0 || state.still) && (isSpike || isReceive || isSet || isBlock) && contactDistance < 3;
   if (isSpike && (touching || actionProg > .22) && contactDistance < 3.0) {
     const target = contactLocal(liveContact);
     elbowR = shoulderR.clone().lerp(target, .48).add(v(.08, .03, -.04));
@@ -2996,6 +2999,7 @@ function update(dt, t) {
   state.slowMo = Math.max(0, state.slowMo - dt);
   const simDt = state.hitstop > 0 ? 0 : (state.slowMo > 0 ? dt * state.slowFactor : dt);
   state.screenShake = Math.max(0, state.screenShake - dt * 1.8);
+  state.still = state.hitstop > 0; // this frame is drawn frozen even if the timer runs out in it
   state.hitstop = Math.max(0, state.hitstop - dt);
   state.mateComboReady = Math.max(0, state.mateComboReady - simDt);
   state.cpuSetUp = Math.max(0, state.cpuSetUp - simDt);
@@ -3206,7 +3210,7 @@ floorMat.onBeforeCompile = shader => {
   shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D mirrorMap; uniform float mirrorAmount; varying vec4 vMirror; varying vec3 vMirrorWorld;')
     .replace('#include <opaque_fragment>', `if (mirrorAmount > 0.0) {
       vec2 muv = vMirror.xy / vMirror.w; vec3 sum = vec3(0.0); float total = 0.0;
-      for (int i = -2; i <= 2; i++) for (int j = -3; j <= 3; j++) { float w = exp(-float(i * i) * .35 - float(j * j) * .18); sum += min(texture2D(mirrorMap, muv + vec2(float(i) * .006, float(j) * .013), 2.5).rgb, vec3(1.4)) * w; total += w; }
+      for (int i = -2; i <= 2; i++) for (int j = -3; j <= 3; j++) { float w = exp(-float(i * i) * .35 - float(j * j) * .18); sum += min(textureLod(mirrorMap, muv + vec2(float(i) * .006, float(j) * .013), 2.5).rgb, vec3(1.4)) * w; total += w; }
       float facing = clamp(normalize(cameraPosition - vMirrorWorld).y, 0.0, 1.0);
       outgoingLight = mix(outgoingLight, sum / total, mirrorAmount * mix(1.0, .35, facing));
     }
@@ -3226,9 +3230,9 @@ function renderMirror(view = camera) {
   mirrorClip.multiplyScalar(2 / mirrorClip.dot(mirrorQ)); e[2] = mirrorClip.x; e[6] = mirrorClip.y; e[10] = mirrorClip.z + 1; e[14] = mirrorClip.w;
   mirrorCamera.projectionMatrixInverse.copy(mirrorCamera.projectionMatrix).invert();
   mirrorUniforms.mirrorMatrix.value.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(mirrorCamera.projectionMatrix).multiply(mirrorCamera.matrixWorldInverse);
-  floor.visible = false; const auto = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false;
+  floor.visible = netCurtain.visible = false; const auto = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false;
   renderer.setRenderTarget(mirrorTarget); renderer.clear(); renderer.render(scene, mirrorCamera); renderer.setRenderTarget(null);
-  floor.visible = true; renderer.shadowMap.autoUpdate = auto;
+  floor.visible = netCurtain.visible = true; renderer.shadowMap.autoUpdate = auto;
 }
 function loop(now) { const dt = Math.min(.034, (now - (loop.last || now)) / 1000 || .016); loop.last = now; update(dt, now / 1000); renderMirror(); renderer.render(scene, camera); requestAnimationFrame(loop); }
 function resize() { const w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight; renderer.setPixelRatio(renderPixelRatio()); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
