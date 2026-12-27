@@ -727,7 +727,9 @@ function applyMap(mapId = 'atrium') {
   document.querySelectorAll('.map-choice').forEach(button => button.classList.toggle('active', button.dataset.map === state.map));
 }
 // Net, top tape, posts.
-box([.12, 3.4, .12], [-13.25, 1.7, 0], whiteMat); box([.12, 3.4, .12], [13.25, 1.7, 0], whiteMat); box([26.5, .11, .12], [0, NET_TOP_Y, 0], whiteMat); box([26.5, .07, .08], [0, .25, 0], cyanMat);
+box([.16, 3.4, .16], [-13.25, 1.7, 0], whiteMat); box([.16, 3.4, .16], [13.25, 1.7, 0], whiteMat); box([26.5, .14, .14], [0, NET_TOP_Y, 0], whiteMat); box([26.5, .07, .08], [0, .25, 0], cyanMat);
+const netCurtain = new THREE.Mesh(new THREE.PlaneGeometry(26.2, 3.05), new THREE.MeshBasicMaterial({ color: 0xbfffff, transparent: true, opacity: .055, side: THREE.DoubleSide, depthWrite: false }));
+netCurtain.position.set(0, 1.78, .012); scene.add(netCurtain);
 for (let x = -13; x <= 13; x += .5) line(v(x, .3, 0), v(x, 3.35, 0), new THREE.LineBasicMaterial({ color: 0xd9ffff, transparent: true, opacity: .43 }));
 for (const y of [1, 2, 3]) line(v(-13.25, y, 0), v(13.25, y, 0), new THREE.LineBasicMaterial({ color: 0xd9ffff, transparent: true, opacity: .43 }));
 
