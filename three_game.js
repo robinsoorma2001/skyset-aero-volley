@@ -1593,7 +1593,7 @@ window.__aeroDebugDive = () => {
 
 function resetRound() {
   state.roundTime = 0; state.roundRally = 0; state.grace = 7.0; state.cpuCooldown = .8; state.touchCooldown = .4; state.lastTouch = 'cpu'; state.playerTouched = false; state.userActed = false; state.serveTossed = false; state.engaged = false; state.cpuSaveAttemptRally = -1; state.cpuBlockAttemptRally = -1;
-  cpuPlay.touches = 0; cpuPlay.next = null; cpuPlay.gap = Infinity;
+  cpuPlay.touches = 0; cpuPlay.next = null; cpuPlay.gap = Infinity; cpuPlay.blocker = null;
   player.swingLock = 0; player.airSwing = false; player.missedSpike = false;
   trailReady = false;
   state.callout = 0; frame.classList.remove('callout');
@@ -1644,13 +1644,14 @@ function sendBall(from, type = 'receive', opts = {}) {
   // and die into the tape.
   const launchFrom = ballState.contactTarget ? ballState.contactTarget.clone() : ballGroup.position.clone();
   if (from === 'you' || from === 'mate') {
-    cpuPlay.touches = 0; cpuPlay.next = null; cpuPlay.gap = Infinity;
+    cpuPlay.touches = 0; cpuPlay.next = null; cpuPlay.gap = Infinity; cpuPlay.blocker = null;
   } else if (from === 'cpu' || from === 'cpuMate') {
     // A roof block is a dead-ball stuff, so it starts a fresh possession on
     // the player's side instead of entering the receive -> set -> spike plan.
     if (type === 'block') {
       cpuPlay.touches = 0;
       cpuPlay.next = null;
+      cpuPlay.blocker = null;
     } else {
       cpuPlay.touches += 1;
       // Every non-spike contact reserves the partner's next touch, including a
@@ -1659,6 +1660,7 @@ function sendBall(from, type = 'receive', opts = {}) {
       cpuPlay.next = state.mode === 'cpu' && type !== 'spike' && cpuPlay.touches < 3
         ? (from === 'cpu' ? cpuMate : cpu)
         : null;
+      if (type === 'spike') cpuPlay.blocker = null;
     }
   }
   if (from === 'you') {
@@ -2357,7 +2359,7 @@ function estimateBallLanding(position, velocity, floorY = .27) {
 // A small shared plan keeps the two gold-side players from both chasing the
 // same landing point.  It is deliberately data-only so movement stays driven
 // by avatar velocity and Rapier, never by position snaps.
-const cpuPlay = { touches: 0, next: null, gap: Infinity };
+const cpuPlay = { touches: 0, next: null, gap: Infinity, blocker: null };
 function updateCpu(dt) {
   if (state.hitstop > 0) return;
   if (state.mode === 'local') {
@@ -2393,7 +2395,11 @@ function driveCpu(a, partner, dt) {
   const preBlockRead = state.setUpSpike && (state.lastTouch === 'you' || state.lastTouch === 'mate') && ball.z < .25 && ball.y > 2.2;
   if (preBlockRead) {
     const line = clamp(ball.x + Math.tan(clamp(look.yaw, -1, 1)) * (1 - ball.z), -9, 9);
-    blocker = Math.abs(a.x - line) < Math.abs(partner.x - line);
+    // Commit the blocker for this attack. Recomputing the winner independently
+    // for each avatar let roles swap as their velocities crossed, which left
+    // both bodies at the tape and abandoned the back lane.
+    if (!cpuPlay.blocker) cpuPlay.blocker = Math.abs(cpu.x - line) <= Math.abs(cpuMate.x - line) ? cpu : cpuMate;
+    blocker = cpuPlay.blocker === a;
     targetX = blocker ? line : (line + (state.lastTouch === 'mate' ? Math.tan(clamp(look.yaw, -1, 1)) * (5.4 - ball.z) : 0)) * .5;
     targetZ = blocker ? 1.25 : 5.6;
   } else if (state.roundRally > 0 && cpuPlay.next === a) {
@@ -2402,7 +2408,8 @@ function driveCpu(a, partner, dt) {
     targetZ = landing.z + (touches === 1 ? .15 : .38);
   } else if (state.roundRally > 0 && cpuPlay.next) {
     // The partner moves to the setting lane or covers the hitter's seam.
-    targetX = clamp(touches === 0 ? partner.x + side * 2.4 : a.x, -6.4, 6.4);
+    const landing = estimateBallLanding(ball, ballState, touches === 0 ? 1.1 : touches === 1 ? 2.0 : 3.0);
+    targetX = clamp(touches === 0 ? landing.x + (landing.x >= a.x ? -1.25 : 1.25) : a.x, -7.2, 7.2);
     targetZ = touches === 0 ? 1.7 : touches === 1 ? 4.15 : 3.35;
   } else {
     const read = state.lastTouch === 'mate' ? Math.tan(clamp(look.yaw, -1, 1)) * (5.4 - ball.z) : 0;
@@ -2438,9 +2445,9 @@ function driveCpu(a, partner, dt) {
 
 function cpuTier() {
   const tiers = [
-    { name: 'rookie', speed: 5.0, anticipation: .30, reach: 1.70, jump: 8.0, save: .56 },
-    { name: 'pro', speed: 6.0, anticipation: .58, reach: 1.85, jump: 9.0, save: .66 },
-    { name: 'aero', speed: 7.0, anticipation: .82, reach: 2.05, jump: 10.0, save: .76 }
+    { name: 'rookie', speed: 5.0, anticipation: .30, reach: 1.70, jump: 8.0, save: .64 },
+    { name: 'pro', speed: 6.0, anticipation: .58, reach: 1.85, jump: 9.0, save: .74 },
+    { name: 'aero', speed: 7.0, anticipation: .82, reach: 2.05, jump: 10.0, save: .84 }
   ];
   // Keep the default in the playable middle. Fractional tiers make the CPU
   // readable and beatable without the binary jump from a passive rookie to a
