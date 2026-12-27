@@ -1266,7 +1266,8 @@ function updateBallTrail() {
   ballHistory.unshift(ballGroup.position.clone()); ballHistory.pop();
   ballTrail.forEach((m, i) => { const p = ballHistory[i]; m.position.copy(p); m.material.opacity = .48 - i * .055; m.scale.setScalar(1 - i * .08); });
   ballTrail.forEach(m => { m.visible = false; });
-  const specialTrail = state.lastTouch === 'you' && (ballState.topspin > .8 || state.setUpSpike || state.slowMo > 0);
+  const specialTrail = ballState.topspin > .8 || state.setUpSpike || state.slowMo > 0;
+  trailRibbon.material.opacity = specialTrail ? .72 : .48;
   const cameraView = camera.position.clone();
   for (let i = 0; i < 16; i++) {
     const p = ballHistory[Math.min(i, ballHistory.length - 1)];
@@ -3538,7 +3539,10 @@ function clipCameraDistance(origin, dir, maxDistance) {
 function updateCamera(dt) {
   const basis = getLookBasis(look.yaw, look.pitch);
   const ragTorsoY = player.ragdoll?.active ? player.ragdoll.bodies.torso.translation().y : null;
-  const targetPivotY = ragTorsoY !== null ? Math.max(.82, ragTorsoY + .12) : 1.48 + player.y * .72;
+  // Local Duel needs a touch more shared-court headroom so the second avatar
+  // stays readable without changing the tighter ranked-solo reel framing.
+  const localDuelLift = state.mode === 'local' && state.screen === 'live' ? .12 : 0;
+  const targetPivotY = ragTorsoY !== null ? Math.max(.82, ragTorsoY + .12 + localDuelLift) : 1.48 + player.y * .72 + localDuelLift;
   cameraPivotY = damp(cameraPivotY, targetPivotY, 14, dt);
   // Keep the over-shoulder offset responsive to the viewport. A fixed one-unit
   // shoulder offset pushes the player into the edge of portrait reels, while
@@ -3550,7 +3554,7 @@ function updateCamera(dt) {
   // Give the opening tableau a little more breathing room so the teammate is
   // inside the over-shoulder frame before the first touch. Once the rally is
   // live, return to the closer reel-like camera distance.
-  const desiredDistance = player.ragdoll?.active || player.action === 'dive' ? 3.6 : player.action === 'spike' ? 3.6 : (state.roundRally === 0 ? 4.35 : 4.0);
+  const desiredDistance = player.ragdoll?.active || player.action === 'dive' ? 3.6 : player.action === 'spike' ? 3.6 : (state.roundRally === 0 ? 4.35 : 4.0) + (state.mode === 'local' ? .22 : 0);
   // Step back along the look ray while a high ball hangs on the player's side.
   // Ramp the high-ball pull over the net approach instead of stepping when
   // the ball crosses a single z plane. This keeps the shoulder camera glued to
