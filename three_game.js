@@ -2768,12 +2768,16 @@ function poseAvatar(a, t, dt = .016) {
     handL = v(-.11, 2.02 + crouch, .21);
     handR = v(.11, 2.02 + crouch, .21);
   } else if (isSpike) {
-    // Right arm winds high overhead and snaps forward/down through contact; left pulls down for balance.
-    const whip = smoothstep(actionProg);
-    elbowL = shoulderL.clone().add(v(-.12, lerp(.08, -.22, whip), lerp(.16, -.10, whip)));
-    handL = elbowL.clone().add(v(-.06, lerp(.12, -.24, whip), lerp(.14, -.12, whip)));
-    elbowR = shoulderR.clone().add(v(.08, lerp(.32, .16, whip), lerp(-.12, .26, whip)));
-    handR = elbowR.clone().add(v(-.04, lerp(.30, -.12, whip), lerp(-.06, .34, whip)));
+    // Three-beat spike. The shoulder loads behind the head, the elbow snaps
+    // through the ball, then the hand keeps travelling so the contact reads as
+    // a whip instead of a static push.
+    const load = 1 - smoothstep(clamp(actionProg / .30, 0, 1));
+    const snap = smoothstep(clamp((actionProg - .18) / .42, 0, 1));
+    const follow = smoothstep(clamp((actionProg - .64) / .36, 0, 1));
+    elbowL = shoulderL.clone().add(v(-.12, lerp(.08, -.26, snap), lerp(.16, -.16, snap) - follow * .12));
+    handL = elbowL.clone().add(v(-.06, lerp(.12, -.28, snap), lerp(.14, -.18, snap) - follow * .16));
+    elbowR = shoulderR.clone().add(v(.08, lerp(.42, .10, snap), lerp(-.24, .22, snap) + follow * .10));
+    handR = elbowR.clone().add(v(-.04, lerp(.44, -.18, snap) - follow * .20, lerp(-.20, .36, snap) + follow * .22));
   } else if (isTrick) {
     // Trick silhouette keeps the long limbs readable while the torso rolls through the arc.
     const trick = Math.sin(Math.PI * smoothstep(actionProg));
@@ -2828,7 +2832,7 @@ function poseAvatar(a, t, dt = .016) {
   } else if (!isSpike && a.actionTimer <= .02) {
     a.strikeSide = null;
   }
-  if (isSpike && (touching || actionProg > .22) && contactDistance < 3.0) {
+  if (isSpike && (touching || actionProg > .34) && contactDistance < 3.0) {
     const target = contactLocal(liveContact);
     // Strike with the arm on the ball's side so a cross-body spike never
     // drags the hand through the neck. The loose detached-limb silhouette stays readable.
