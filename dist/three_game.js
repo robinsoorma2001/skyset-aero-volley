@@ -1624,12 +1624,12 @@ function sendBall(from, type = 'receive', opts = {}) {
       // original receiver's hitting lane. Touch three is the actual spike.
       const touch = cpuPlay.touches;
       const target = isCpuSpike || touch >= 3
-        ? v(clamp((player.x >= 0 ? -5.4 : 5.4) + (Math.random() - .5) * 1.8, -7.2, 7.2), .34, -5.85)
+        ? v(clamp([-5.8, 0, 5.8].reduce((best, x) => Math.min(Math.abs(x - player.x), Math.abs(x - mate.x)) > Math.min(Math.abs(best - player.x), Math.abs(best - mate.x)) ? x : best) + (Math.random() - .5) * 1.8, -7.2, 7.2), .34, -5.85)
         : touch === 1
           ? v(clamp(partner.x, -7.2, 7.2), 2.72, clamp(partner.z - .55, 1.25, 6.2))
           : v(clamp(partner.x + (Math.random() - .5) * .55, -7.2, 7.2), 3.25, clamp(partner.z - .95, 1.25, 5.6));
-      const flight = isCpuSpike || touch >= 3 ? .94 : touch === 1 ? 1.0 : .82;
-      const solved = solveBallisticVelocity(launchFrom, target, flight, isCpuSpike || touch >= 3 ? 3.72 : 0);
+      const flight = isCpuSpike || touch >= 3 ? .60 : touch === 1 ? 1.0 : .82;
+      const solved = solveBallisticVelocity(launchFrom, target, flight, isCpuSpike || touch >= 3 ? NET_TOP_Y + .20 : 0, true, isCpuSpike ? 2.7 : 0);
       ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
       state.cpuSetUp = !isCpuSpike && touch === 2 ? solved.flightTime + .55 : 0;
     }
@@ -1638,7 +1638,7 @@ function sendBall(from, type = 'receive', opts = {}) {
   // this during the hitstop window with mouse look, while topspin keeps spikes
   // dipping into the court instead of floating through the back line.
   ballState.curveX = from === 'you' ? (opts.curve ?? ((type === 'spike' || type === 'setterDump') ? clamp(aimState.dir.x * 3.2, -3.8, 3.8) : 0)) : 0;
-  ballState.topspin = from === 'you' ? (opts.topspin ?? (type === 'spike' ? 2.7 : type === 'setterDump' ? 1.6 : 0)) : 0;
+  ballState.topspin = from === 'you' ? (opts.topspin ?? (type === 'spike' ? 2.7 : type === 'setterDump' ? 1.6 : 0)) : state.mode === 'cpu' && type === 'spike' && from !== 'mate' ? 2.7 : 0;
   ballState.bounces = 0;
   // A roof block is already at the tape and must be allowed to resolve the
   // real net crossing. The normal touch lockout remains for every other hit.
@@ -2268,7 +2268,7 @@ function driveCpu(a, partner, dt) {
   const preBlock = preBlockRead && blocker && a.z < 2.5;
   const block = rise || preBlock || cpuIncoming() && a.z < 2.4 && ball.y > 2.7 && flat < tier.reach + .35;
   if ((hit || block) && a.y < .03) {
-    a.vy = tier.jump + (rise ? 1.3 : 0);
+    a.vy = tier.jump + (rise ? 1.3 : hit ? .9 : 0);
     a.action = block ? 'block' : 'jump';
     a.actionDuration = .42; a.actionTimer = .42;
   }
@@ -2435,15 +2435,16 @@ function updateBall(dt) {
     // receive -> set -> spike instead of the first defender self-setting.
     const hitter = cpuPlay.next && !cpuPlay.next.ragdoll?.active ? cpuPlay.next : cpu;
     const facingX = Math.sin(hitter.facing || 0), facingZ = Math.cos(hitter.facing || 0);
-    const contactY = hitter.y + (ballGroup.position.y > 2.25 ? 1.95 : 1.28);
+    const contactY = hitter.y + (hitter.y > .5 ? 2.42 : ballGroup.position.y > 2.25 ? 1.95 : 1.28);
     const contactX = hitter.x + facingX * .42;
     const contactZ = hitter.z + facingZ * .42;
     const contact = Math.hypot(ballGroup.position.x - contactX, ballGroup.position.z - contactZ, ballGroup.position.y - contactY);
     const tier = cpuTier();
     // One arm length plus the ball. The hand has to be at the ball.
     const verticalGap = Math.abs(ballGroup.position.y - contactY);
-    const reach = ballState.vy < 0 && verticalGap < 1.0 ? 1.30 : 0;
-    const saveChance = clamp(tier.save + clamp(1 - contact / Math.max(reach, .01), 0, 1) * .22, .35, .96);
+    const rising = hitter.y > .03 && hitter.vy > 0 && contactY < NET_TOP_Y + .15;
+    const reach = !rising && ballState.vy < 0 && verticalGap < 1.0 ? 1.30 : 0;
+    const saveChance = clamp(tier.save + .25 + clamp(1 - contact / Math.max(reach, .01), 0, 1) * .22, .35, .96);
     if (contact < reach && Math.random() < saveChance) {
       hitter.action = 'spike'; hitter.actionDuration = .46; hitter.actionTimer = .46;
       glideBallToContact(v(contactX, contactY, contactZ));
@@ -2498,8 +2499,8 @@ function updateBall(dt) {
     const canAttempt = state.cpuSaveAttemptRally !== state.roundRally && naturalRead && (ballGroup.position.y <= readHeight + .18 || (ballGroup.position.y < 2.15 && ballState.vy < -.25)) && (bestContact < .45 || !closing);
     // Fast balls are harder to dig, so a set-up spike beats a floated receive.
     // A spike straight off the serve or a CPU return is read early, so it keeps the normal dig chance.
-    const heat = state.setUpSpike ? clamp((Math.hypot(ballState.vx, ballState.vy, ballState.vz) - 12) / 8, 0, 1) * .55 : 0;
-    const saveChance = defender ? clamp(tier.save - heat + clamp(1 - bestContact / Math.max(bestReach, .01), 0, 1) * .24, .12, .97) : 0;
+    const heat = state.setUpSpike ? clamp((Math.hypot(ballState.vx, ballState.vy, ballState.vz) - 12) / 8, 0, 1) * .30 : 0;
+    const saveChance = defender ? clamp(tier.save - heat + (cpuPlay.touches > 0 ? .30 : 0) + clamp(1 - bestContact / Math.max(bestReach, .01), 0, 1) * .24, .12, .97) : 0;
     if (defender && bestContact < bestReach && canAttempt && (state.cpuSaveAttemptRally = state.roundRally, Math.random() < saveChance)) {
       // The pair's rhythm is stateful. Touch count wins over ball height so a
       // high first dig still reads as RECEIVE before the setter callout.
