@@ -2763,7 +2763,8 @@ function poseAvatar(a, t, dt = .016) {
   // needs to finish its counterbalance on screen. Advance only the visual
   // phase to a small contact beat while the ball is gliding or the impact
   // freeze is active. The action timer itself remains untouched for gameplay.
-  const contactBeat = isSpike && (ballState.contactTarget || state.hitstop > 0 || state.slowMo > 0) ? .24 : 0;
+  const activeTouch = ({ you: player, mate, cpu, cpuMate })[state.lastTouch] === a;
+  const contactBeat = isSpike && activeTouch && (ballState.contactTarget || state.hitstop > 0 || state.slowMo > 0) ? .44 : 0;
   const actionProg = Math.max(rawActionProg, contactBeat);
 
   // Update spring-damper secondary physics (floating head lag, torso dynamic lean, landing squash).
