@@ -141,8 +141,8 @@ const RIG = {
   hipLocal: { x: .135, y: -.06, z: 0 },
   // The reels use long, loose noodle arms that can reach above the head
   // without turning the torso into a bulky capsule.
-  armUpperLen: .44,
-  armLowerLen: .42,
+  armUpperLen: .48,
+  armLowerLen: .46,
   legUpperLen: .39,
   legLowerLen: .38,
   armR0: .042, armR1: .066,
@@ -1654,7 +1654,7 @@ function tryTouch(type) {
   const basis = getLookBasis(look.yaw, 0);
   const hand = v(
     player.x + basis.flatForward.x * .35,
-    player.y + (shotType === 'spike' ? 2.16 : shotType === 'set' ? 1.85 : 1.18),
+    player.y + (shotType === 'spike' ? 2.30 : shotType === 'set' ? 1.85 : 1.18),
     player.z + basis.flatForward.z * (shotType === 'spike' ? .24 : .35)
   );
   const dist = ballGroup.position.distanceTo(hand);
@@ -1677,7 +1677,7 @@ function tryTouch(type) {
   player.actionTimer = player.actionDuration * (shotType === 'spike' ? .50 : .44);
   const contactPoint = v(
     player.x + basis.flatForward.x * (shotType === 'spike' ? .24 : .48),
-    player.y + (shotType === 'spike' ? 2.16 : 1.35),
+    player.y + (shotType === 'spike' ? 2.30 : 1.35),
     player.z + basis.flatForward.z * (shotType === 'spike' ? .24 : .48)
   );
   glideBallToContact(contactPoint);
@@ -1687,7 +1687,10 @@ function tryTouch(type) {
   const trickSpike = shotType === 'spike' && (player.trickChargeTimer || 0) > 0;
   const assistedFinish = shotType === 'spike' && state.lastTouch === 'mate';
   if (trickSpike) { player.trickChargeTimer = 0; player.trickCharge = 0; }
-  state.setUpSpike = assistedFinish || trickSpike;
+  // Any airborne spike is a readable block opportunity. Earlier builds only
+  // flagged trick and teammate finishes, which made a clean solo attack
+  // invisible to the CPU's tape read and removed the defensive skill gap.
+  state.setUpSpike = shotType === 'spike' && player.y > .52;
   sendBall('you', shotType, { charged: trickSpike, parry: perfectParry || netBlock, curve: netBlock ? clamp((ballGroup.position.x - player.x) * 3.4, -4, 4) : undefined });
   if (assistedFinish) {
     state.styleMeter = clamp(state.styleMeter + 14, 0, 100);
@@ -2333,9 +2336,9 @@ function updateBall(dt) {
     const blockContactZ = blocker ? clamp(blocker.z + facingZ * 1.02, .08, 1.05) : Infinity;
     const blockContactY = blocker ? Math.max(ballGroup.position.y, NET_TOP_Y + .12) : Infinity;
     const blockContact = blocker ? Math.hypot(ballGroup.position.x - (blocker.x + facingX * .55), ballGroup.position.z - blockContactZ, ballGroup.position.y - blockContactY) : Infinity;
-    if (blocker && blocker.y > .92 && blockContact < 1.3) {
+    if (blocker && blocker.y > .55 && blockContact < 1.55) {
       state.cpuBlockAttemptRally = state.roundRally;
-      const blockChance = clamp(tier.save * .28 + (1 - blockContact / 1.3) * .2, .12, .5);
+      const blockChance = clamp(tier.save * .34 + (1 - blockContact / 1.55) * .24, .16, .62);
       if (Math.random() < blockChance) {
         blocker.action = 'block'; blocker.actionDuration = .4; blocker.actionTimer = .4;
         glideBallToContact(v(blocker.x + facingX * 1.02, blockContactY, blockContactZ));
