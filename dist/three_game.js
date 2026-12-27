@@ -567,7 +567,7 @@ function redrawFloor(mapId) {
   if (mapId === 'pool') {
     // Bliss Meadow should read as wind-swept grass. The old concentric cyan
     // rings read like a tiled swimming pool and fought the white court lines.
-    ctx.fillStyle = '#46a83c'; ctx.fillRect(0, 0, 512, 512);
+    ctx.fillStyle = '#32813a'; ctx.fillRect(0, 0, 512, 512);
     for (let i = 0; i < 420; i++) {
       const x = (i * 73.17) % 512, y = (i * 137.31) % 512;
       ctx.strokeStyle = i % 5 ? 'rgba(189,255,164,.22)' : 'rgba(238,255,196,.34)';
@@ -576,7 +576,7 @@ function redrawFloor(mapId) {
   } else if (mapId === 'beach') {
     // Tideglass uses soft sculpted sand with small wind marks. Broad painted
     // teal stripes made the court look like a texture card instead of a coast.
-    ctx.fillStyle = '#e5c676'; ctx.fillRect(0, 0, 512, 512);
+    ctx.fillStyle = '#c99f5f'; ctx.fillRect(0, 0, 512, 512);
     for (let i = 0; i < 360; i++) {
       const x = (i * 91.7) % 512, y = (i * 53.9) % 512, r = i % 4 ? 1 : 2;
       ctx.fillStyle = i % 3 ? 'rgba(255,247,192,.22)' : 'rgba(170,125,56,.16)'; ctx.fillRect(x, y, r, r);
@@ -742,7 +742,7 @@ function applyMap(mapId = 'atrium') {
       }
     }
   } else if (state.map === 'beach') {
-    const sandMat = mat(0xffd983, { roughness: .9, clearcoat: .04, transparent: true, opacity: .82 });
+    const sandMat = mat(0xd4aa65, { roughness: .9, clearcoat: .04, transparent: true, opacity: .82 });
     for (const side of [-1, 1]) box([3.2, .05, 28], [side * 14.35, .05, 0], sandMat, mapSetGroup);
     for (const x of [-13.7, 13.7]) {
       const palm = new THREE.Group(); palm.position.set(x, .1, 9.5); mapSetGroup.add(palm);
@@ -823,7 +823,7 @@ function applyMap(mapId = 'atrium') {
       box([20, .025, .045], [0, .065, z], glow(z % 9 === 0 ? 0xff70c2 : 0x8efaff), mapSetGroup);
     }
     for (const x of [-9.5, -4.75, 0, 4.75, 9.5]) {
-      const arch = box([.06, 5.4, .06], [x, 2.7, 13.9], glow(0xff70c2), mapSetGroup);
+      const arch = box([.06, 5.4, .06], [x, 2.7, 13.9], glow(0x8efaff), mapSetGroup);
       arch.rotation.z = Math.PI * .03;
     }
     // The sky dome already paints the sun. Pixel motes float behind the court.
@@ -1235,7 +1235,7 @@ function updateBallTrail() {
   trailRibbonGeometry.attributes.color.needsUpdate = true;
 }
 
-const state = { screen: 'menu', mode: 'cpu', map: 'atrium', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, still: false, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', messageTimer: 0, cpuCooldown: .6, cpuSetUp: 0, setUpSpike: false, mateComboReady: 0, mateSetSpot: null, mateSetAssist: false, mateSetAssistRally: -1, touchCooldown: 0, lastTouch: 'cpu', playerTouched: false, userActed: false, serveTossed: false, cpuSaveAttemptRally: -1, cpuBlockAttemptRally: -1, bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 1.5 };
+const state = { screen: 'menu', mode: 'cpu', map: 'atrium', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, still: false, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', messageTimer: 0, messageCooldown: 0, cpuCooldown: .6, cpuSetUp: 0, setUpSpike: false, mateComboReady: 0, mateSetSpot: null, mateSetAssist: false, mateSetAssistRally: -1, touchCooldown: 0, lastTouch: 'cpu', playerTouched: false, userActed: false, serveTossed: false, cpuSaveAttemptRally: -1, cpuBlockAttemptRally: -1, bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 1.5 };
 const MAPS = {
   atrium: { title: 'SUN DECK', detail: 'open sky · balanced flight', gravity: 17.5, wind: 0, jumpMult: 1, accelMult: 1, brakeMult: 1, wallTimer: .9, netUpdraft: 0, styleBonus: 0, floor: 0x075ac4, frame: 0x052e87, glass: 0x28c6f1, bg: 0x0879ce, accent: 0xffe238 },
   pool: { title: 'BLISS MEADOW', detail: 'emerald waterlight · slow loft · ripple lanes', gravity: 15.8, wind: .16, jumpMult: 1, accelMult: .86, brakeMult: .78, wallTimer: .9, netUpdraft: 2.4, styleBonus: 2, floor: 0x0a9b9a, frame: 0x06438d, glass: 0x3be7f0, bg: 0x13b7d3, accent: 0x8efaff },
@@ -1447,10 +1447,11 @@ function setMessage(text) {
   // Action prompts should be event cues, not a constantly refreshed subtitle.
   // Repeated simulation branches can call setMessage every frame, so keep the
   // current cue's original expiry instead of pinning it on screen.
-  if (state.screen === 'live' && state.message === text && state.messageTimer > .20) return;
+  if (state.screen === 'live' && (state.message === text || state.messageCooldown > 0)) return;
   state.message = text;
   const inRally = state.screen === 'live' && (state.roundRally > 0 || state.userActed || state.engaged);
-  state.messageTimer = inRally ? 1.15 : 0;
+  state.messageTimer = inRally ? .78 : 0;
+  state.messageCooldown = inRally ? .58 : 0;
   ui.message.textContent = text;
   ui.message.classList.toggle('message-live', state.messageTimer > 0);
 }
@@ -1797,6 +1798,7 @@ function sendBall(from, type = 'receive', opts = {}) {
   // A roof block is already at the tape and must be allowed to resolve the
   // real net crossing. The normal touch lockout remains for every other hit.
   ballState.netLock = type === 'block' ? .01 : .22;
+  const priorTouch = state.lastTouch;
   state.lastTouch = from; state.rally++; state.roundRally++;
   if (from === 'mate' && type === 'set') state.mateSetAssistRally = state.roundRally;
   // Any planned partner touch gets a short reaction window. A ball sent over
@@ -1812,7 +1814,8 @@ function sendBall(from, type = 'receive', opts = {}) {
   const contactFx = () => {
     ballImpact = Math.max(ballImpact, type === 'spike' ? 1 : .45);
     starFlash(launchFrom, type === 'spike' || type === 'block' ? 2.75 : 1.7);
-    burst(launchFrom, type === 'spike' ? 0xffef52 : 0x9cffff, type === 'spike' ? 26 : 9);
+    const cpuFedAttack = from === 'you' && (priorTouch === 'cpu' || priorTouch === 'cpuMate');
+    burst(launchFrom, type === 'spike' ? 0xffef52 : 0x9cffff, type === 'spike' ? (cpuFedAttack ? 14 : 26) : 9);
     impactRing(launchFrom, from === 'mate' ? 0xfff078 : from !== 'you' ? 0xff82c5 : type === 'spike' ? 0xffef52 : 0x8efaff);
   };
   if (ballState.contactTarget) ballState.fx = contactFx; else contactFx();
@@ -3453,6 +3456,7 @@ function update(dt, t) {
   state.screenShake = Math.max(0, state.screenShake - dt * 1.8);
   state.still = state.hitstop > 0; // this frame is drawn frozen even if the timer runs out in it
   state.hitstop = Math.max(0, state.hitstop - dt);
+  state.messageCooldown = Math.max(0, state.messageCooldown - dt);
   state.mateComboReady = Math.max(0, state.mateComboReady - simDt);
   state.cpuSetUp = Math.max(0, state.cpuSetUp - simDt);
   player.trickChargeTimer = Math.max(0, (player.trickChargeTimer || 0) - simDt);
