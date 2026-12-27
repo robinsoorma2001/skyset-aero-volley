@@ -1733,7 +1733,7 @@ function resetRound() {
   trailReady = false;
   state.callout = 0; frame.classList.remove('callout');
   state.hitstop = 0; state.slowMo = 0; state.cpuSetUp = 0; state.setUpSpike = false; state.mateComboReady = 0; state.mateSetSpot = null; state.mateSetAssist = false; state.mateSetAssistRally = -1; state.mateWingAssistRally = -1; state.mateWingAssistDelay = 0; state.cpuWingAssistRally = -1; state.cpuWingAssistDelay = 0; frame.classList.remove('slowmo'); ballState.bounces = 0; ballState.netLock = 0; ballState.curveX = 0; ballState.topspin = 0; ballState.contactTarget = null; ballState.contactStart = null; ballState.contactElapsed = 0; ballState.contactTimer = 0; ballState.contactDuration = .075; ballState.beat = null; ballState.fx = null; ballState.wind = activeMap().wind * (Math.random() < .5 ? -1 : 1);
-  for (const avatar of [player, mate, mateWing, cpu, cpuMate, cpuWing]) { avatar.vy = 0; avatar.action = 'idle'; avatar.actionTimer = 0; avatar.wallRun = false; avatar.wallSide = 0; }
+  for (const avatar of [player, mate, mateWing, cpu, cpuMate, cpuWing]) { avatar.y = 0; avatar.vx = 0; avatar.vz = 0; avatar.vy = 0; avatar.action = 'idle'; avatar.actionTimer = 0; avatar.launchT = 0; avatar.launchHit = false; avatar.wallRun = false; avatar.wallSide = 0; }
   if (cpuServe) {
     cpu.x = clamp(cpu.x, -4.5, 4.5); cpu.y = 0; const serveZ = clamp(cpu.z, 6.2, 7.4); const launch = v(cpu.x + (Math.random() - .5) * .16, 2.08, serveZ - .24);
     const target = v(clamp(player.x + (Math.random() - .5) * 2.4, -8.6, 8.6), .32, -5.85);
@@ -1773,7 +1773,7 @@ function finishPoint(winner, reason) {
   // still belongs to the player, while later points follow the rally result.
   state.serveOwner = winner === 'you' ? 'you' : 'cpu';
   const winnerAvatar = winner === 'you' ? player : cpu;
-  if (!winnerAvatar.ragdoll?.active && !winnerAvatar.divePending) { winnerAvatar.vy = 6.4; winnerAvatar.action = 'celebrate'; winnerAvatar.actionDuration = .62; winnerAvatar.actionTimer = .62; }
+  if (!winnerAvatar.ragdoll?.active && !winnerAvatar.divePending) { if (winnerAvatar.y < .08) winnerAvatar.vy = 6.4; winnerAvatar.action = 'celebrate'; winnerAvatar.actionDuration = .62; winnerAvatar.actionTimer = .62; }
   state.screen = 'point'; state.pointTimer = 1.35; state.screenShake = .46; triggerSlowMo(.45, .30);
   burst(ballGroup.position, winner === 'you' ? 0xffe238 : 0xff64b5, 46);
   burst(v(ballGroup.position.x, ballGroup.position.y + .25, ballGroup.position.z), winner === 'you' ? 0x8efaff : 0xff82c5, 28);
@@ -2215,7 +2215,7 @@ function updateMate(dt) {
     mate.vz = (mate.z - prevZ) / Math.max(dt, .001);
     if (!mate.launchHit && p > .40) {
       const contact = Math.hypot(ballGroup.position.x - mate.x, ballGroup.position.z - mate.z, ballGroup.position.y - (mate.y + 1.35));
-      if (contact < 2.15 && state.touchCooldown <= 0) {
+      if (contact < 2.15 && state.touchCooldown <= 0 && state.lastTouch !== 'mate' && state.lastTouch !== 'mateWing') {
         mate.launchHit = true;
         mate.action = 'spike'; mate.actionDuration = .34; mate.actionTimer = .34;
         sendBall('mate', 'spike');
@@ -2600,7 +2600,7 @@ function updateAvatar(a, dt, input = false) {
   a.energy = clamp(a.energy + dt * 18, 0, 100);
   a.trickCooldown = Math.max(0, (a.trickCooldown || 0) - dt);
   a.actionTimer = Math.max(0, a.actionTimer - dt);
-  if (a.actionTimer === 0 && a.action !== 'idle' && a.action !== 'launch') a.action = 'idle';
+  if (a.actionTimer === 0 && a.action !== 'idle' && (a.action !== 'launch' || a.launchT <= 0)) a.action = 'idle';
   a.launchCooldown = Math.max(0, a.launchCooldown - dt);
 }
 
@@ -3457,10 +3457,10 @@ function poseAvatar(a, t, dt = .016) {
   let kneeL, footL, kneeR, footR;
   if (isDive) {
     const diveStretch = smoothstep(actionProg);
-    kneeL = hipL.clone().add(v(-.04 - .08 * diveStretch, .02 - .04 * diveStretch, -.38 - .08 * diveStretch));
-    kneeR = hipR.clone().add(v(.04 + .08 * diveStretch, -.05 - .04 * diveStretch, -.38 - .08 * diveStretch));
-    footL = kneeL.clone().add(v(-.03 - .10 * diveStretch, .10 - .08 * diveStretch, -.36 - .16 * diveStretch));
-    footR = kneeR.clone().add(v(.03 + .10 * diveStretch, -.02 - .08 * diveStretch, -.38 - .16 * diveStretch));
+    kneeL = hipL.clone().add(v(-.04 - .08 * diveStretch, -.36 - .08 * diveStretch, -.38 - .08 * diveStretch));
+    kneeR = hipR.clone().add(v(.04 + .08 * diveStretch, -.40 - .08 * diveStretch, -.38 - .08 * diveStretch));
+    footL = kneeL.clone().add(v(-.03 - .10 * diveStretch, -.50 - .10 * diveStretch, -.36 - .16 * diveStretch));
+    footR = kneeR.clone().add(v(.03 + .10 * diveStretch, -.54 - .10 * diveStretch, -.38 - .16 * diveStretch));
   } else if (airborne) {
     const tuck = clamp(a.vy / 11, -.6, 1);
     const pike = isSpike ? .24 : isBlock ? .28 : isTrick ? .42 : 0;
