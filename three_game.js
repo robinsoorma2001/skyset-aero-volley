@@ -770,7 +770,7 @@ function applyMap(mapId = 'atrium') {
     }
     const oceanMat = mat(0x31d8e6, { roughness: .18, clearcoat: .7, emissive: 0x0a8493, emissiveIntensity: .12 });
     const ocean = box([140, .06, 42], [0, .04, 37], oceanMat, mapSetGroup);
-    const headland = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI * .62), mat(0x49a96a, { roughness: .7, clearcoat: .18 }));
+    const headland = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI * .5), mat(0x49a96a, { roughness: .88, clearcoat: 0 }));
     headland.scale.set(6.8, 3.1, 2.1); headland.position.set(-11.5, -.03, 24.5); mapSetGroup.add(headland);
   } else if (state.map === 'skyrail') {
     const hexMat = glow(0x9d8cff);
