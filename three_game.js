@@ -2302,7 +2302,7 @@ function updateMate(dt) {
     const brakeLimitedVx = Math.sign(targetVx) * Math.min(Math.abs(targetVx), Math.sqrt(Math.max(0, 2 * brake * Math.abs(dxToTarget))));
     const brakeLimitedVz = Math.sign(targetVz) * Math.min(Math.abs(targetVz), Math.sqrt(Math.max(0, 2 * brake * Math.abs(dzToTarget))));
     const currentSpeed = Math.hypot(mate.vx, mate.vz);
-    const targetSpeed = Math.hypot(targetVx, targetVz);
+    const targetSpeed = Math.hypot(brakeLimitedVx, brakeLimitedVz);
     const reversing = (mate.vx * targetVx < 0) || (mate.vz * targetVz < 0);
     const rate = reversing || targetSpeed < currentSpeed ? brake : accel;
     const maxDeltaV = rate * safeDt;
