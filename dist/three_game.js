@@ -567,22 +567,25 @@ function redrawFloor(mapId) {
   if (mapId === 'pool') {
     // Bliss Meadow should read as wind-swept grass. The old concentric cyan
     // rings read like a tiled swimming pool and fought the white court lines.
-    ctx.fillStyle = '#32813a'; ctx.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 420; i++) {
-      const x = (i * 73.17) % 512, y = (i * 137.31) % 512;
-      ctx.strokeStyle = i % 5 ? 'rgba(189,255,164,.22)' : 'rgba(238,255,196,.34)';
-      ctx.lineWidth = i % 7 ? 1 : 2; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + ((i % 3) - 1) * 2.4, y - 4 - (i % 5)); ctx.stroke();
+    ctx.fillStyle = '#1f5f12'; ctx.fillRect(0, 0, 512, 512);
+    let grassSeed = 7; const grassRand = () => (grassSeed = grassSeed * 16807 % 2147483647) / 2147483647;
+    ctx.fillStyle = 'rgba(110,190,60,.10)'; ctx.fillRect(0, 0, 512, 256);
+    for (let i = 0; i < 9000; i++) {
+      const x = grassRand() * 512, y = grassRand() * 512, h = 6 + grassRand() * 12, tint = grassRand();
+      ctx.strokeStyle = tint < .45 ? 'rgba(8,40,6,.5)' : tint < .86 ? 'rgba(74,146,38,.5)' : 'rgba(150,206,88,.42)';
+      ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (grassRand() - .5) * 6, y - h); ctx.stroke();
     }
   } else if (mapId === 'beach') {
     // Tideglass uses soft sculpted sand with small wind marks. Broad painted
     // teal stripes made the court look like a texture card instead of a coast.
     ctx.fillStyle = '#c99f5f'; ctx.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 360; i++) {
-      const x = (i * 91.7) % 512, y = (i * 53.9) % 512, r = i % 4 ? 1 : 2;
-      ctx.fillStyle = i % 3 ? 'rgba(255,247,192,.22)' : 'rgba(170,125,56,.16)'; ctx.fillRect(x, y, r, r);
+    let sandSeed = 11; const sandRand = () => (sandSeed = sandSeed * 16807 % 2147483647) / 2147483647;
+    for (let i = 0; i < 240; i++) {
+      const x = sandRand() * 512, y = sandRand() * 512, w = 50 + sandRand() * 110, b = 6 + sandRand() * 14, q = (sandRand() - .5) * 10;
+      ctx.strokeStyle = sandRand() < .55 ? 'rgba(140,88,40,.22)' : 'rgba(255,234,190,.30)'; ctx.lineWidth = 2 + sandRand() * 4;
+      for (const ox of [0, -512]) { ctx.beginPath(); ctx.moveTo(x + ox, y); ctx.quadraticCurveTo(x + ox + w / 2, y - b, x + ox + w, y + q); ctx.stroke(); }
     }
-    ctx.strokeStyle = 'rgba(255,250,204,.18)'; ctx.lineWidth = 2;
-    for (let i = -20; i < 540; i += 74) { ctx.beginPath(); ctx.moveTo(i, 512); ctx.quadraticCurveTo(i + 28, 350, i + 82, 0); ctx.stroke(); }
+    for (let i = 0; i < 6000; i++) { ctx.fillStyle = sandRand() < .5 ? 'rgba(110,70,32,.24)' : 'rgba(255,242,210,.30)'; ctx.fillRect(sandRand() * 512, sandRand() * 512, 1, 1); }
   } else if (mapId === 'skyrail') {
     ctx.strokeStyle = 'rgba(137,213,255,.30)'; ctx.lineWidth = 3;
     for (let i = 0; i <= 512; i += 32) { ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 512); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(512, i); ctx.stroke(); }
@@ -595,6 +598,8 @@ function redrawFloor(mapId) {
     ctx.strokeStyle = 'rgba(175,255,255,.22)'; ctx.lineWidth = 5;
     for (let i = -120; i < 620; i += 72) { ctx.beginPath(); ctx.moveTo(i, 512); ctx.quadraticCurveTo(i + 80, 360, i + 160, 0); ctx.stroke(); }
   }
+  floorTexture.repeat.set(mapId === 'pool' ? 8 : mapId === 'beach' ? 5 : 1.4, mapId === 'pool' ? 6.7 : mapId === 'beach' ? 4.2 : 1.1);
+  floorTexture.anisotropy = 8;
   floorTexture.needsUpdate = true;
 }
 const floorCanvas = document.createElement('canvas'); floorCanvas.width = 512; floorCanvas.height = 512;
@@ -651,7 +656,7 @@ function applyMap(mapId = 'atrium') {
   floorMat.color.setHex(0xffffff); frameMat.color.setHex(cfg.frame); glassMat.color.setHex(cfg.glass);
   // Solar Matrix has a bright cyan floor, so its court geometry needs the
   // source-style cobalt edge contrast to survive the bloom and landing rings.
-  courtLineMat.color.setHex(state.map === 'arcade' ? 0x16458f : 0xe9ffff);
+  courtLineMat.color.setHex(state.map === 'arcade' || state.map === 'beach' ? 0x16458f : 0xe9ffff);
   scene.background.setHex(cfg.bg); scene.fog.color.set(WORLDS[state.map].sky[2]); scene.fog.near = 45; scene.fog.far = 135;
   redrawSky(state.map); redrawLand(state.map); redrawFloor(state.map);
   hill.material.color.setHex(state.map === 'pool' ? 0x3bd8a1 : state.map === 'beach' ? 0x55c98c : state.map === 'arcade' ? 0x7f54c8 : 0x4cc56b);
