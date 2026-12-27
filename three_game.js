@@ -1278,7 +1278,7 @@ function updateBallTrail() {
   ballHistory.unshift(ballGroup.position.clone()); ballHistory.pop();
   ballTrail.forEach((m, i) => { const p = ballHistory[i]; m.position.copy(p); m.material.opacity = .48 - i * .055; m.scale.setScalar(1 - i * .08); });
   ballTrail.forEach(m => { m.visible = false; });
-  const specialTrail = ballState.topspin > .8 || state.setUpSpike || state.slowMo > 0;
+  const specialTrail = ballState.topspin > .8 || (state.setUpSpike && (state.lastTouch === 'you' || state.lastTouch === 'mateWing')) || state.slowMo > 0;
   trailRibbon.material.opacity = specialTrail ? .72 : .48;
   const cameraView = camera.position.clone();
   for (let i = 0; i < 16; i++) {
@@ -1730,7 +1730,7 @@ function resetRound() {
   state.hitstop = 0; state.slowMo = 0; state.cpuSetUp = 0; state.setUpSpike = false; state.mateComboReady = 0; state.mateSetSpot = null; state.mateSetAssist = false; state.mateSetAssistRally = -1; state.mateWingAssistRally = -1; state.mateWingAssistDelay = 0; state.cpuWingAssistRally = -1; state.cpuWingAssistDelay = 0; frame.classList.remove('slowmo'); ballState.bounces = 0; ballState.netLock = 0; ballState.curveX = 0; ballState.topspin = 0; ballState.contactTarget = null; ballState.contactStart = null; ballState.contactElapsed = 0; ballState.contactTimer = 0; ballState.contactDuration = .075; ballState.beat = null; ballState.fx = null; ballState.wind = activeMap().wind * (Math.random() < .5 ? -1 : 1);
   for (const avatar of [player, mate, mateWing, cpu, cpuMate, cpuWing]) { avatar.vy = 0; avatar.action = 'idle'; avatar.actionTimer = 0; avatar.wallRun = false; avatar.wallSide = 0; }
   if (cpuServe) {
-    const launch = v(cpu.x + (Math.random() - .5) * .16, 2.08, cpu.z - .24);
+    cpu.x = clamp(cpu.x, -4.5, 4.5); cpu.z = 7.4; cpu.y = 0; const launch = v(cpu.x + (Math.random() - .5) * .16, 2.08, cpu.z - .24);
     const target = v(clamp(player.x + (Math.random() - .5) * 2.4, -8.6, 8.6), .32, -5.85);
     const solved = solveBallisticVelocity(launch, target, .98, NET_TOP_Y + .22, true, 1.25);
     ballGroup.position.copy(launch); ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz; ballState.netLock = .02;
@@ -1800,7 +1800,7 @@ function sendBall(from, type = 'receive', opts = {}) {
       // low receive. Clearing this on receive was the subtle reason the pair
       // sometimes abandoned a perfectly good dig in the back court.
       cpuPlay.next = state.mode === 'cpu' && type !== 'spike' && cpuPlay.touches < 3
-        ? (from === 'cpu' ? cpuMate : from === 'cpuMate' ? cpuWing : cpu)
+        ? (cpuPlay.touches === 2 ? cpuWing : from === 'cpu' ? cpuMate : cpu)
         : null;
       if (type === 'spike') cpuPlay.blocker = null;
     }
@@ -1841,7 +1841,7 @@ function sendBall(from, type = 'receive', opts = {}) {
     assistAvatar.assistCount += isAssistSet ? 1 : 0;
   } else if (from === 'cpu' || from === 'cpuMate' || from === 'cpuWing') {
     const me = from === 'cpu' ? cpu : from === 'cpuMate' ? cpuMate : cpuWing;
-    const partner = me === cpu ? cpuMate : me === cpuMate ? cpuWing : cpu;
+    const partner = me === cpu ? cpuMate : cpu;
     const isCpuSpike = type === 'spike';
     if (state.mode === 'local') {
       const openCourtX = player.x >= 0 ? -6.4 : 6.4;
@@ -2346,10 +2346,10 @@ function updateWing(a, goldSide, dt) {
       else state.cpuWingAssistRally = -1;
     }
   }
-  const landing = estimateBallLanding(ballGroup.position, ballState);
+  const landing = estimateBallLanding(ballGroup.position, ballState, wingFinish ? Math.min(3.2, ballGroup.position.y - .05) : .27);
   const threat = state.roundRally > 0 && (wingFinish || (goldSide ? state.userActed && ballState.vz < -.1 : ballState.vz > .1));
   const zHome = goldSide ? -7.8 : 7.8;
-  const zTarget = threat ? clamp(landing.z + (goldSide ? -.35 : .35), goldSide ? -8.15 : 6.1, goldSide ? -1.6 : 8.35) : zHome;
+  const zTarget = threat ? clamp(landing.z + (goldSide ? -.35 : .35), goldSide ? -8.15 : wingFinish ? 1.6 : 6.1, goldSide ? -1.6 : 8.35) : zHome;
   const xTarget = wingFinish
     ? clamp(landing.x, -8.0, 8.0)
     : threat
@@ -2357,11 +2357,11 @@ function updateWing(a, goldSide, dt) {
       : (goldSide ? -6.9 : 6.9);
   a.prevVx = a.vx; a.prevVz = a.vz; a.prevVy = a.vy;
   const wingSpeed = wingFinish ? 9.2 : 3.4;
-  const wingResponse = wingFinish ? 18 : 7.5;
-  a.vx = approach(a.vx, clamp((xTarget - a.x) * (wingFinish ? 3.2 : 2.6), -wingSpeed, wingSpeed), dt * wingResponse);
-  a.vz = approach(a.vz, clamp((zTarget - a.z) * (wingFinish ? 3.2 : 2.6), -wingSpeed, wingSpeed), dt * wingResponse);
+  const wingResponse = wingFinish ? 40 : 7.5;
+  a.vx = approach(a.vx, clamp((xTarget - a.x) * (wingFinish ? 7 : 2.6), -wingSpeed, wingSpeed), dt * wingResponse);
+  a.vz = approach(a.vz, clamp((zTarget - a.z) * (wingFinish ? 7 : 2.6), -wingSpeed, wingSpeed), dt * wingResponse);
   a.x = clamp(a.x + a.vx * dt, -8.0, 8.0);
-  a.z = clamp(a.z + a.vz * dt, goldSide ? -8.25 : 6.0, goldSide ? -1.35 : 8.45);
+  a.z = clamp(a.z + a.vz * dt, goldSide ? -8.25 : 1.35, goldSide ? -1.35 : 8.45);
   a.facing = dampAngle(a.facing, Math.atan2(ballGroup.position.x - a.x, ballGroup.position.z - a.z), 8, dt);
   if (a.y > .001 || Math.abs(a.vy) > .001) {
     a.vy -= (a.vy > 0 ? 26 : 32) * dt;
@@ -2374,14 +2374,15 @@ function updateWing(a, goldSide, dt) {
       : Math.min(Math.hypot(ballGroup.position.x - player.x, ballGroup.position.z - player.z), Math.hypot(ballGroup.position.x - mate.x, ballGroup.position.z - mate.z));
     const contactY = a.y + (a.y > .25 ? 2.08 : 1.5);
     const contact = Math.hypot(ballGroup.position.x - a.x, ballGroup.position.z - a.z, ballGroup.position.y - contactY);
-    if (playerDistance > 2.8 && ballGroup.position.y > 2.4 && ballState.vy < -2.2 && a.y <= .03 && contact < 2.6) {
-      a.vy = 10.4; a.action = 'jump'; a.actionDuration = .42; a.actionTimer = .42;
+    const flat = Math.hypot(ballGroup.position.x - a.x, ballGroup.position.z - a.z), by = ballGroup.position.y;
+    if (playerDistance > 2.8 && by > 2.6 && by < 4.5 && ballState.vy < -1 && a.y <= .03 && flat < 2) {
+      a.vy = 8.4; a.action = 'jump'; a.actionDuration = .42; a.actionTimer = .42;
     }
-    if (playerDistance > 2.8 && contact < (a.y > .3 ? 2.1 : 1.72) && ballGroup.position.y < 4.9 && state.touchCooldown <= 0) {
+    if (playerDistance > 2.8 && state.touchCooldown <= 0 && ((a.y > .45 && flat < 1.35 && by - (a.y + 2.28) < .35) || (by < 2.6 && contact < (a.y > .3 ? 2.1 : 1.72)))) {
       a.action = 'spike'; a.actionDuration = .46; a.actionTimer = .46;
       const dx = ballGroup.position.x - a.x, dz = ballGroup.position.z - a.z;
       if (dx * dx + dz * dz > .04) a.facing = Math.atan2(dx, dz);
-      glideBallToContact(v(a.x + Math.sin(a.facing) * .46, a.y + 1.86, a.z + Math.cos(a.facing) * .46), .048);
+      glideBallToContact(v(a.x + Math.sin(a.facing) * .34, a.y + 2.28 + clamp(a.vy, 0, 10) * .04, a.z + Math.cos(a.facing) * .34), .048);
       sendBall(goldSide ? 'mateWing' : 'cpuWing', 'spike');
       showCallout(goldSide ? 'WING FINISH' : 'CPU WING', goldSide ? 'receive → set → third touch' : 'three-player rotation', goldSide ? '#fff36a' : '#ff82c5');
       if (goldSide) showMateLabel('WING FINISH', '#fff36e');
@@ -2897,7 +2898,7 @@ function updateBall(dt) {
     if (contact < reach && atClosestApproach && Math.random() < saveChance) {
       hitter.action = 'spike'; hitter.actionDuration = .46; hitter.actionTimer = .46;
       glideBallToContact(v(contactX, contactY, contactZ));
-      sendBall(hitter === cpuMate ? 'cpuMate' : 'cpu', 'spike');
+      sendBall(hitter === cpuWing ? 'cpuWing' : hitter === cpuMate ? 'cpuMate' : 'cpu', 'spike');
       hitter.actionTimer = hitter.actionDuration * .52;
       state.cpuSetUp = 0; state.cpuCooldown = .82;
       setMessage('cpu finish · read the hitter');
@@ -2971,7 +2972,7 @@ function updateBall(dt) {
       const toBallX = ballGroup.position.x - defender.x, toBallZ = ballGroup.position.z - defender.z;
       const toBallLen = Math.max(.001, Math.hypot(toBallX, toBallZ));
       glideBallToContact(v(defender.x + toBallX / toBallLen * .58, handY, defender.z + toBallZ / toBallLen * .58));
-      sendBall(defender === cpuMate ? 'cpuMate' : 'cpu', action);
+      sendBall(defender === cpuWing ? 'cpuWing' : defender === cpuMate ? 'cpuMate' : 'cpu', action);
       defender.actionTimer = defender.actionDuration * .48;
       setMessage(action === 'set' ? 'cpu set · close the hitter' : defender === cpuMate ? 'cpu mate return · zone covered' : 'cpu return · body contact');
       if (action === 'set') showCallout('CPU SET', 'read the approach', '#ff82c5');
@@ -3045,7 +3046,7 @@ function updateBall(dt) {
         // A CPU serve is a real point attempt. It cannot end before the ball
         // reaches the player's court, but an untouched landing is immediately
         // awarded to the serving side instead of silently respawning forever.
-        if (ballGroup.position.z < .2) finishPoint('cpu', 'serve landed · move under it');
+        if (ballGroup.position.z < .2) finishPoint('cpu', 'serve landed · move under it'); else finishPoint('you', 'serve fault');
         return;
       }
       // Never end a fresh run while the player is still reading the court.
