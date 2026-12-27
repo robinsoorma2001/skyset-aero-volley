@@ -2132,11 +2132,11 @@ function diveSave(a) {
   if (a !== player) return;
   const dive = a.divePending, ball = ballGroup.position;
   if (!dive || dive.saved || state.screen !== 'live' || state.touchCooldown > 0 || ball.z > .2) return;
-  if (state.lastTouch === 'you' && state.roundRally > 0) { setMessage('one touch each · leave the next one'); return; }
   const along = clamp((ball.x - a.x) * dive.dx + (ball.z - a.z) * dive.dz, -.3, .45 + .6 * clamp((.30 - dive.timer) / .12, 0, 1));
   const lateral = Math.hypot(ball.x - a.x - dive.dx * along, ball.z - a.z - dive.dz * along);
   const vertical = Math.abs(ball.y - a.y - .8);
   if (Math.hypot(lateral, vertical) > .8) return;
+  if (state.lastTouch === 'you' && state.roundRally > 0) { setMessage('one touch each · leave the next one'); return; }
   dive.saved = true;
   ball.y = Math.max(ball.y, .85);
   sendBall('you', 'receive');
@@ -2288,7 +2288,8 @@ function updateMate(dt) {
       const aimDx = ballGroup.position.x - mate.x, aimDz = ballGroup.position.z - mate.z;
       if (aimDx * aimDx + aimDz * aimDz > .04) mate.facing = dampAngle(mate.facing, Math.atan2(aimDx, aimDz), 14, dt);
     }
-    if (assisting && contact < (mate.y > .3 ? 2.05 : 1.7) && ballGroup.position.y < 4.9) {
+    // Let the player's own pass finish its arc: take it on the way down, never while it is still rising.
+    if (assisting && (!setterCall || ballState.vy <= 0) && contact < (mate.y > .3 ? 2.05 : 1.7) && ballGroup.position.y < 4.9) {
       const assistType = mateSpikeWindow ? 'spike' : (ballGroup.position.y > 2.9 ? 'set' : 'receive');
       mate.action = assistType;
       mate.actionDuration = .48;
