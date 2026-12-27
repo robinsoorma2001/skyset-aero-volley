@@ -1905,7 +1905,11 @@ function sendBall(from, type = 'receive', opts = {}) {
     ballImpact = Math.max(ballImpact, type === 'spike' ? 1 : .45);
     starFlash(launchFrom, type === 'spike' || type === 'block' ? 2.10 : 1.7);
     const cpuFedAttack = from === 'you' && (priorTouch === 'cpu' || priorTouch === 'cpuMate');
-    burst(launchFrom, type === 'spike' ? 0xffef52 : 0x9cffff, type === 'spike' ? (cpuFedAttack ? 14 : 26) : 9);
+    // Keep the mannequin's head clear during hitstop. AEROSET's contact
+    // flash frames the ball instead of burying the silhouette in a particle
+    // cloud, so lift the burst off the crown and use a tighter spike count.
+    const burstOrigin = type === 'spike' ? launchFrom.clone().add(v(0, .16, 0)) : launchFrom;
+    burst(burstOrigin, type === 'spike' ? 0xffef52 : 0x9cffff, type === 'spike' ? (cpuFedAttack ? 10 : 12) : 9);
     impactRing(launchFrom, from === 'mate' ? 0xfff078 : from !== 'you' ? 0xff82c5 : type === 'spike' ? 0xffef52 : 0x8efaff);
   };
   if (ballState.contactTarget) ballState.fx = contactFx; else contactFx();
