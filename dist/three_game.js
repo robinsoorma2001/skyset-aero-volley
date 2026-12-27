@@ -2164,7 +2164,7 @@ function updateMate(dt) {
     // The teammate is cooperative after the player has made a readable play.
     // It must never steal the opening serve and turn an untouched fresh run
     // into an unavoidable CPU loss.
-    const mateSetFinish = state.mateSetAssistRally === state.roundRally - 1 && state.lastTouch === 'mate';
+    const mateSetFinish = state.mateSetAssistRally === state.roundRally && state.lastTouch === 'mate';
     const assisting = state.userActed && (ballIncoming || playerCalledSet || mateSetFinish) && mate.assistCooldown <= 0 && state.touchCooldown <= 0 && mateDistance < 8.5 && (playerDistance > 2.2 || playerCalledSet || mateSetFinish);
     const setterCall = playerCalledSet && state.lastTouch === 'you' && state.mateSetSpot;
     const desiredX = setterCall ? clamp(state.mateSetSpot.x, -8.6, 8.6) : assisting ? clamp(landing.x, -9.2, 9.2) : clamp(player.x + 1.85, -10.5, 10.5);
