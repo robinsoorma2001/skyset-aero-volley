@@ -2444,8 +2444,13 @@ function updateBall(dt) {
     const verticalGap = Math.abs(ballGroup.position.y - contactY);
     const rising = hitter.y > .03 && hitter.vy > 0 && contactY < NET_TOP_Y + .15;
     const reach = !rising && ballState.vy < 0 && verticalGap < 1.0 ? 1.30 : 0;
+    // Let the ball enter the hitter's envelope before committing. This keeps
+    // an edge-of-reach read from turning into a premature dive or a glide that
+    // pulls the ball sideways before the hands are actually closest.
+    const approachToHand = (contactX - ballGroup.position.x) * ballState.vx + (contactY - ballGroup.position.y) * ballState.vy + (contactZ - ballGroup.position.z) * ballState.vz;
+    const atClosestApproach = approachToHand <= .35;
     const saveChance = clamp(tier.save + .25 + clamp(1 - contact / Math.max(reach, .01), 0, 1) * .22, .35, .96);
-    if (contact < reach && Math.random() < saveChance) {
+    if (contact < reach && atClosestApproach && Math.random() < saveChance) {
       hitter.action = 'spike'; hitter.actionDuration = .46; hitter.actionTimer = .46;
       glideBallToContact(v(contactX, contactY, contactZ));
       sendBall(hitter === cpuMate ? 'cpuMate' : 'cpu', 'spike');
@@ -2453,7 +2458,7 @@ function updateBall(dt) {
       state.cpuSetUp = 0; state.cpuCooldown = .82;
       setMessage('cpu finish · read the hitter');
       showCallout('CPU SPIKE', 'close the tape', '#ff82c5');
-    } else if (contact < reach) {
+    } else if (contact < reach && atClosestApproach) {
       hitter.action = 'dive'; hitter.actionDuration = .42; hitter.actionTimer = .42;
       ragdollImpulse(hitter, ballwardImpulse(hitter, 3.4, 2.2), .58, { activeStrength: .08, direct: true });
       state.cpuSetUp = 0; state.cpuCooldown = .55;
