@@ -2310,10 +2310,16 @@ function updateMate(dt) {
     mate.vz += clamp(brakeLimitedVz - mate.vz, -maxDeltaV, maxDeltaV);
     const nextX = mate.x + mate.vx * safeDt;
     const nextZ = mate.z + mate.vz * safeDt;
-    if ((desiredX - mate.x) * (desiredX - nextX) <= 0) { mate.x = desiredX; mate.vx = 0; }
-    else mate.x = nextX;
-    if ((desiredZ - mate.z) * (desiredZ - nextZ) <= 0) { mate.z = desiredZ; mate.vz = 0; }
-    else mate.z = nextZ;
+    if ((desiredX - mate.x) * (desiredX - nextX) <= 0) {
+      mate.x = desiredX;
+      // Keep a small residual so the pose and velocity settle together.
+      // The next frame's braking target is zero and decays this naturally.
+      mate.vx *= .35;
+    } else mate.x = nextX;
+    if ((desiredZ - mate.z) * (desiredZ - nextZ) <= 0) {
+      mate.z = desiredZ;
+      mate.vz *= .35;
+    } else mate.z = nextZ;
     const underPass = setterCall && Math.hypot(ballGroup.position.x - mate.x, ballGroup.position.z - mate.z) < .75;
     if (assisting && !underPass && ballGroup.position.y > 2.25 && ballState.vy <= -3 && mate.y <= .03 && Math.hypot(ballGroup.position.x - mate.x, ballGroup.position.z - mate.z) < 2.25) {
       mate.vy = 10.8;
