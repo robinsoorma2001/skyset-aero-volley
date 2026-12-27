@@ -178,7 +178,7 @@ function makeRagdollRig(a) {
       .setCcdEnabled(key === 'torso' || key === 'head');
     const body = physics.createRigidBody(desc);
     physics.createCollider(
-      shape.setDensity(density).setFriction(.48).setRestitution(.26).setCollisionGroups(0x00010002),
+      shape.setDensity(density).setFriction(.48).setRestitution(.10).setCollisionGroups(0x00010002),
       body
     );
     bodies[key] = body;
