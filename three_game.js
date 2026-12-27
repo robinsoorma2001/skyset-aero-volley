@@ -2868,6 +2868,8 @@ function poseAvatar(a, t, dt = .016) {
 
   // Lock the striking side before the base pose is built so a left-side spike
   // mirrors the whole silhouette on its first frame too.
+  if (!isSpike || rawActionProg < (a.lastSpikeProg ?? 0)) a.offSwing = 0;
+  a.lastSpikeProg = isSpike ? rawActionProg : 0;
   if (isSpike && a.strikeSide == null) {
     const strikeWorld = ballState.contactTarget || ballGroup.position;
     const dx = strikeWorld.x - a.x, dz = strikeWorld.z - a.z;
@@ -2916,8 +2918,11 @@ function poseAvatar(a, t, dt = .016) {
     const offShoulder = strikeX > 0 ? shoulderL : shoulderR;
     const strikeElbow = strikeShoulder.clone().add(v(strikeX * .08, lerp(.42, .10, snap) + load * .10, lerp(-.24, .22, snap) + follow * .10 - load * .08));
     const strikeHand = strikeElbow.clone().add(v(-strikeX * .04, lerp(.44, -.18, snap) - follow * .20, lerp(-.20, .36, snap) + follow * .22));
-    const offElbow = offShoulder.clone().add(v(offX * .14, lerp(.14, -.28, snap) + load * .06, lerp(.18, -.22, snap) - follow * .18));
-    const offHand = offElbow.clone().add(v(offX * .10, lerp(.08, -.16, snap), lerp(.18, -.44, snap) - follow * .22));
+    // Keep the non-striking arm down and back through hitstop so the spike reads as one committed swing.
+    if (contactBeat) a.offSwing = 1;
+    const offSnap = Math.max(snap, a.offSwing || 0);
+    const offElbow = offShoulder.clone().add(v(offX * .14, lerp(.14, -.28, offSnap) + load * (1 - offSnap) * .06, lerp(.18, -.22, offSnap) - follow * .18));
+    const offHand = offElbow.clone().add(v(offX * .10, lerp(.08, -.16, offSnap), lerp(.18, -.44, offSnap) - follow * .22));
     if (strikeX > 0) { elbowR = strikeElbow; handR = strikeHand; elbowL = offElbow; handL = offHand; }
     else { elbowL = strikeElbow; handL = strikeHand; elbowR = offElbow; handR = offHand; }
   } else if (isTrick) {
