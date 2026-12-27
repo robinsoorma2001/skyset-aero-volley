@@ -2962,7 +2962,7 @@ function poseAvatar(a, t, dt = .016) {
   // already-solved points shortens the limb through the torso during a fast
   // spike, which is exactly the soft pop the source animation avoids.
   const targetCache = a.poseTargetCache || (a.poseTargetCache = {});
-  const targetBlend = targetCache.ready ? 1 - Math.exp(-dt * (touching ? 55 : 30)) : 1;
+  const targetBlend = targetCache.ready ? 1 - Math.exp(-dt * (touching ? 90 : 30)) : 1;
   const smoothTarget = (key, target) => {
     if (!targetCache[key]) targetCache[key] = target.clone();
     else targetCache[key].lerp(target, targetBlend);
