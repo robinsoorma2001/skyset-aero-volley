@@ -611,7 +611,7 @@ function updateWorldScore() {
 }
 // Hanging plants and vines sell the open-air reference without blocking play.
 const vineMat = mat(0x1dbe66, { roughness: .32, clearcoat: .35 });
-for (const [x, z, len] of [[-13, 13.5, 2.5], [14, 13.3, 1.3]]) { const g = new THREE.Group(); g.position.set(x, 11.2, z); const stem = new THREE.Mesh(new THREE.CylinderGeometry(.045, .07, len, 8), vineMat); stem.position.y = -len / 2; g.add(stem); for (let i = 0; i < 7; i++) { const leaf = new THREE.Mesh(new THREE.SphereGeometry(.17 + (i % 3) * .025, 10, 7), vineMat); leaf.scale.set(.82, .25, 1.18); leaf.position.set(Math.sin(i * 1.75) * (.22 + i * .025), -len * (.12 + i * .13), Math.cos(i * 1.3) * .11); g.add(leaf); } hall.add(g); }
+for (const [x, z, len] of [[14, 13.3, 1.3]]) { const g = new THREE.Group(); g.position.set(x, 11.2, z); const stem = new THREE.Mesh(new THREE.CylinderGeometry(.045, .07, len, 8), vineMat); stem.position.y = -len / 2; g.add(stem); for (let i = 0; i < 7; i++) { const leaf = new THREE.Mesh(new THREE.SphereGeometry(.17 + (i % 3) * .025, 10, 7), vineMat); leaf.scale.set(.82, .25, 1.18); leaf.position.set(Math.sin(i * 1.75) * (.22 + i * .025), -len * (.12 + i * .13), Math.cos(i * 1.3) * .11); g.add(leaf); } hall.add(g); }
 // AERO trick course accents. Cyan wall rails and floating hoops make the glass hall read as a playable movement space.
 const trickCourse = new THREE.Group(); hall.add(trickCourse);
 const railMat = new THREE.MeshBasicMaterial({ color: 0x65f5ff, transparent: true, opacity: .42, depthWrite: false });
@@ -671,6 +671,15 @@ function applyMap(mapId = 'atrium') {
       const panel = box([.34, .055, 6.6], [x, 10.82, z], glow(0x8ffaff), mapSetGroup);
       panel.material.opacity = .62;
     }
+    // A shallow physical cloud band sits just beyond the glass wall. This is
+    // visible from the court camera where a texture-only sky longitude can be
+    // hidden by the hall's green horizon mesh.
+    const cloudBand = new THREE.Group();
+    for (const [x, y, s] of [[-9, 4.55, 1.2], [-4, 4.35, .82], [1.5, 4.7, 1.05], [7, 4.45, 1.35], [11.5, 4.8, .72]]) {
+      const cloud = new THREE.Mesh(new THREE.SphereGeometry(s, 16, 8), glow(0xf3ffff));
+      cloud.scale.set(1.8, .22, .18); cloud.position.set(x, y, 13.98); cloud.material.opacity = .20; cloudBand.add(cloud);
+    }
+    mapSetGroup.add(cloudBand);
   } else if (state.map === 'pool') {
     const meadowMat = new THREE.MeshBasicMaterial({ color: 0x52d987, transparent: true, opacity: .62, depthWrite: false });
     for (const side of [-1, 1]) {
@@ -1998,7 +2007,10 @@ function updateMate(dt) {
         const setDx = ballGroup.position.x - mate.x, setDz = ballGroup.position.z - mate.z;
         if (setDx * setDx + setDz * setDz > .04) mate.facing = Math.atan2(setDx, setDz);
         mate.contactFacing = mate.facing;
-        glideBallToContact(v(mate.x + Math.sin(mate.facing) * .34, mate.y + 2.32, mate.z + Math.cos(mate.facing) * .34), .042);
+        // Keep the set ball clearly above the head and just outside the hands.
+        // The wider forward envelope avoids a head overlap while retaining the
+        // teammate's committed facing through the short glide.
+        glideBallToContact(v(mate.x + Math.sin(mate.facing) * .60, mate.y + 2.42, mate.z + Math.cos(mate.facing) * .60), .042);
       }
       else {
         const digX = ballGroup.position.x - mate.x, digZ = ballGroup.position.z - mate.z, digLen = Math.max(.001, Math.hypot(digX, digZ));
@@ -2350,15 +2362,16 @@ function updateCpuMate(dt) {
 function keepCpuLanes() {
   const dx = cpuMate.x - cpu.x, dz = cpuMate.z - cpu.z;
   const distance = Math.hypot(dx, dz);
-  if (distance >= 1.6) return;
-  const nx = distance > .001 ? dx / distance : 1;
-  const nz = distance > .001 ? dz / distance : 0;
-  // Separate with a short impulse instead of moving transforms directly. The
-  // pair still respects its lanes, while their bodies remain continuous to the
-  // camera and to Rapier-driven ragdolls.
-  const push = clamp((1.6 - distance) * 4.2, 0, 5.5);
-  cpu.vx -= nx * push; cpu.vz -= nz * push;
-  cpuMate.vx += nx * push; cpuMate.vz += nz * push;
+  if (distance < 1.6) {
+    const nx = distance > .001 ? dx / distance : 1;
+    const nz = distance > .001 ? dz / distance : 0;
+    // Separate with a short impulse instead of moving transforms directly. The
+    // pair still respects its lanes, while their bodies remain continuous to the
+    // camera and to Rapier-driven ragdolls.
+    const push = clamp((1.6 - distance) * 4.2, 0, 5.5);
+    cpu.vx -= nx * push; cpu.vz -= nz * push;
+    cpuMate.vx += nx * push; cpuMate.vz += nz * push;
+  }
   // The decorative third defender also has a live shuffle target. Keep it
   // from briefly merging with the hitter when both read the same landing zone.
   const wdx = cpuWing.x - cpu.x, wdz = cpuWing.z - cpu.z;
