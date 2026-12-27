@@ -1815,7 +1815,7 @@ function sendBall(from, type = 'receive', opts = {}) {
     ballState.vx = shot.vx;
     ballState.vy = shot.vy;
     ballState.vz = shot.vz;
-    if (type === 'receive' && shot.target.z < -.35) {
+    if ((type === 'receive' || type === 'set') && shot.target.z < -.35) {
       state.mateComboReady = shot.flightTime + .8;
       state.mateSetSpot = { x: shot.target.x, z: shot.target.z };
       mate.assistCooldown = 0;
