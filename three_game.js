@@ -676,8 +676,11 @@ function applyMap(mapId = 'atrium') {
     // hidden by the hall's green horizon mesh.
     const cloudBand = new THREE.Group();
     for (const [x, y, s] of [[-9, 4.55, 1.2], [-4, 4.35, .82], [1.5, 4.7, 1.05], [7, 4.45, 1.35], [11.5, 4.8, .72]]) {
-      const cloud = new THREE.Mesh(new THREE.SphereGeometry(s, 16, 8), glow(0xf3ffff));
-      cloud.scale.set(1.8, .22, .18); cloud.position.set(x, y, 18.4); cloud.material.opacity = .55; cloudBand.add(cloud);
+      const cluster = new THREE.Group(); cluster.position.set(x, y, 18.4); cloudBand.add(cluster);
+      for (const [ox, oy, os] of [[-.72, 0, 1], [0, .13, 1.24], [.72, .02, .86]]) {
+        const cloud = new THREE.Mesh(new THREE.SphereGeometry(s * os, 16, 8), glow(0xf3ffff));
+        cloud.scale.set(1.22, .30, .22); cloud.position.set(ox * s, oy * s, 0); cloud.material.opacity = .42 + os * .10; cluster.add(cloud);
+      }
     }
     mapSetGroup.add(cloudBand);
   } else if (state.map === 'pool') {
