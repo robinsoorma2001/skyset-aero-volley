@@ -884,6 +884,14 @@ function updateNoodleLimb(limb, p0, p1, p2, r0, r1) {
   updateMesh(limb.shell, 1.16);
 }
 
+const shadowCanvas = document.createElement('canvas'); shadowCanvas.width = 64; shadowCanvas.height = 64;
+const shadowCtx = shadowCanvas.getContext('2d');
+const shadowGradient = shadowCtx.createRadialGradient(32, 32, 2, 32, 32, 31);
+shadowGradient.addColorStop(0, 'rgba(3,24,92,.56)'); shadowGradient.addColorStop(.42, 'rgba(3,24,92,.28)'); shadowGradient.addColorStop(1, 'rgba(3,24,92,0)');
+shadowCtx.fillStyle = shadowGradient; shadowCtx.fillRect(0, 0, 64, 64);
+const shadowTexture = new THREE.CanvasTexture(shadowCanvas); shadowTexture.colorSpace = THREE.SRGBColorSpace;
+const shadowMaterial = new THREE.MeshBasicMaterial({ map: shadowTexture, transparent: true, depthWrite: false, opacity: .72 });
+
 function createAvatar(color, accent, name) {
   // Sleek AEROSET stickman: slender tapered pear torso, compact floating head, thin continuous noodle limbs with crisp air gaps.
   const body = mat(color, { roughness: .13, metalness: .02, clearcoat: 1, clearcoatRoughness: .035, emissive: color, emissiveIntensity: .06 });
@@ -907,7 +915,7 @@ function createAvatar(color, accent, name) {
     handL: proxy('handL'), handR: proxy('handR'), footL: proxy('footL'), footR: proxy('footR')
   };
   const ring = torus(.5, .024, new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: .78 })); ring.rotation.x = -Math.PI / 2; ring.position.y = .03; scene.add(ring);
-  const shadow = new THREE.Mesh(new THREE.CircleGeometry(.46, 32), new THREE.MeshBasicMaterial({ color: 0x041a5e, transparent: true, opacity: .34, depthWrite: false })); shadow.rotation.x = -Math.PI / 2; shadow.position.y = .018; scene.add(shadow);
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1.08, .72), shadowMaterial.clone()); shadow.rotation.x = -Math.PI / 2; shadow.position.y = .018; scene.add(shadow);
   root.userData = {
     root, parts, ring, shadow, name, color, accent,
     vx: 0, vz: 0, vy: 0, y: 0, x: 0, z: 0, prevVx: 0, prevVz: 0, prevVy: 0,
