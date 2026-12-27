@@ -3729,7 +3729,9 @@ function update(dt, t) {
     // celebration hop to land, then move with bounded ground velocity so the
     // retreat reads as a run rather than an airborne drift.
     const serveGapX = clamp(cpu.x, -4.5, 4.5) - cpu.x, serveGapZ = 7.4 - cpu.z, serveGap = Math.hypot(serveGapX, serveGapZ);
-    if (stageCpuServe && !cpu.ragdoll?.active && cpu.y <= .02) {
+    // A knocked-down server gets up first, then runs back.
+    const serverUp = !cpu.ragdoll?.active && cpu.ragdoll?.mode !== 'recover';
+    if (stageCpuServe && serverUp && cpu.y <= .02) {
       // One speed cap for the whole move, and keep the last staged velocity so
       // the pose does not read every frame as a hard start.
       const pace = Math.min(7, serveGap * 6) / Math.max(serveGap, .001);
@@ -3744,7 +3746,7 @@ function update(dt, t) {
     }
     updateMate(simDt);
     // Hold the serve until the server is on the line, for at most one more second.
-    const serverReady = !stageCpuServe || (!cpu.ragdoll?.active && (state.scoreCpu >= 5 || serveGap < .1 || state.pointTimer < -1));
+    const serverReady = !stageCpuServe || state.scoreCpu >= 5 || (serverUp && serveGap < .1) || state.pointTimer < -1.5;
     if (state.pointTimer <= 0 && serverReady) {
       if (state.scoreYou >= 5 || state.scoreCpu >= 5) {
         if (document.pointerLockElement === canvas) document.exitPointerLock?.();
