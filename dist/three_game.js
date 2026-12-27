@@ -544,6 +544,16 @@ function redrawSky(mapId) {
     ctx.fillStyle = mapId === 'arcade' ? 'rgba(255,236,205,.5)' : 'rgba(255,255,255,.82)';
     const flat = mapId === 'pool' ? .62 : .24;
     for (const half of [0, 1024]) for (const [x, y, s] of [[90, 425, 30], [330, 395, 38], [470, 445, 20], [610, 340, 26], [770, 430, 34], [930, 370, 28]]) { ctx.beginPath(); for (let i = -3; i <= 3; i++) ctx.ellipse(half + x + i * s * .62, y - (3 - Math.abs(i)) * s * .2 * flat, s * (1 - Math.abs(i) * .2), s * (1 - Math.abs(i) * .2) * flat, 0, 0, Math.PI * 2); ctx.fill(); }
+    if (mapId === 'atrium') {
+      // A soft cloud-sea band gives the glass hall the layered horizon seen in
+      // the reels instead of a single flat green dome behind the court.
+      ctx.fillStyle = 'rgba(255,255,255,.18)';
+      for (const [y, w, h] of [[286, 150, 18], [316, 110, 14], [350, 180, 22]]) {
+        ctx.beginPath(); ctx.ellipse(1024, y, w, h, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.strokeStyle = 'rgba(182,255,255,.22)'; ctx.lineWidth = 8;
+      ctx.beginPath(); ctx.moveTo(0, 448); ctx.quadraticCurveTo(512, 414, 1024, 448); ctx.quadraticCurveTo(1536, 482, 2048, 444); ctx.stroke();
+    }
   }
   skyTexture.needsUpdate = true;
 }
@@ -601,7 +611,7 @@ function updateWorldScore() {
 }
 // Hanging plants and vines sell the open-air reference without blocking play.
 const vineMat = mat(0x1dbe66, { roughness: .32, clearcoat: .35 });
-for (const [x, z, len] of [[-13, 13.5, 2.5], [-6, 13.8, 1.7], [8, 13.7, 2.2], [14, 13.3, 1.3]]) { const g = new THREE.Group(); g.position.set(x, 11.2, z); const stem = new THREE.Mesh(new THREE.CylinderGeometry(.045, .07, len, 8), vineMat); stem.position.y = -len / 2; g.add(stem); for (let i = 0; i < 7; i++) { const leaf = new THREE.Mesh(new THREE.SphereGeometry(.17 + (i % 3) * .025, 10, 7), vineMat); leaf.scale.set(.82, .25, 1.18); leaf.position.set(Math.sin(i * 1.75) * (.22 + i * .025), -len * (.12 + i * .13), Math.cos(i * 1.3) * .11); g.add(leaf); } hall.add(g); }
+for (const [x, z, len] of [[-13, 13.5, 2.5], [14, 13.3, 1.3]]) { const g = new THREE.Group(); g.position.set(x, 11.2, z); const stem = new THREE.Mesh(new THREE.CylinderGeometry(.045, .07, len, 8), vineMat); stem.position.y = -len / 2; g.add(stem); for (let i = 0; i < 7; i++) { const leaf = new THREE.Mesh(new THREE.SphereGeometry(.17 + (i % 3) * .025, 10, 7), vineMat); leaf.scale.set(.82, .25, 1.18); leaf.position.set(Math.sin(i * 1.75) * (.22 + i * .025), -len * (.12 + i * .13), Math.cos(i * 1.3) * .11); g.add(leaf); } hall.add(g); }
 // AERO trick course accents. Cyan wall rails and floating hoops make the glass hall read as a playable movement space.
 const trickCourse = new THREE.Group(); hall.add(trickCourse);
 const railMat = new THREE.MeshBasicMaterial({ color: 0x65f5ff, transparent: true, opacity: .42, depthWrite: false });
@@ -659,7 +669,7 @@ function applyMap(mapId = 'atrium') {
     // in the reels. Their long Z axis catches reflections as the camera moves.
     for (const [x, z] of [[-7.0, 1.0], [0, 2.8], [7.0, 1.0]]) {
       const panel = box([.34, .055, 6.6], [x, 10.82, z], glow(0x8ffaff), mapSetGroup);
-      panel.material.opacity = .36;
+      panel.material.opacity = .62;
     }
   } else if (state.map === 'pool') {
     const meadowMat = new THREE.MeshBasicMaterial({ color: 0x52d987, transparent: true, opacity: .62, depthWrite: false });
@@ -2349,6 +2359,17 @@ function keepCpuLanes() {
   const push = clamp((1.6 - distance) * 4.2, 0, 5.5);
   cpu.vx -= nx * push; cpu.vz -= nz * push;
   cpuMate.vx += nx * push; cpuMate.vz += nz * push;
+  // The decorative third defender also has a live shuffle target. Keep it
+  // from briefly merging with the hitter when both read the same landing zone.
+  const wdx = cpuWing.x - cpu.x, wdz = cpuWing.z - cpu.z;
+  const wingDistance = Math.hypot(wdx, wdz);
+  if (wingDistance < 1.45) {
+    const wnx = wingDistance > .001 ? wdx / wingDistance : 1;
+    const wnz = wingDistance > .001 ? wdz / wingDistance : 0;
+    const wingPush = clamp((1.45 - wingDistance) * 3.8, 0, 4.5);
+    cpu.vx -= wnx * wingPush; cpu.vz -= wnz * wingPush;
+    cpuWing.vx += wnx * wingPush; cpuWing.vz += wnz * wingPush;
+  }
 }
 
 function faceAvatarToBall(a) {
