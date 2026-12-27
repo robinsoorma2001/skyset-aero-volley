@@ -1104,7 +1104,7 @@ const MAPS = {
 };
 const activeMap = () => MAPS[state.map] || MAPS.atrium;
 const mapGravity = () => activeMap().gravity;
-const ballState = { vx: 0, vy: 0, vz: 0, curveX: 0, topspin: 0, wind: 0, bounces: 0, netLock: 0, contactTarget: null, contactTimer: 0, contactDuration: .075, beat: null, fx: null };
+const ballState = { vx: 0, vy: 0, vz: 0, curveX: 0, topspin: 0, wind: 0, bounces: 0, netLock: 0, contactTarget: null, contactStart: null, contactElapsed: 0, contactTimer: 0, contactDuration: .075, beat: null, fx: null };
 const aimState = {
   target: v(0, .27, 4.5),
   dir: v(0, 0, 1),
@@ -1502,7 +1502,7 @@ function resetRound() {
   player.swingLock = 0; player.airSwing = false; player.missedSpike = false;
   trailReady = false;
   state.callout = 0; frame.classList.remove('callout');
-  state.hitstop = 0; state.slowMo = 0; state.cpuSetUp = 0; state.setUpSpike = false; state.mateComboReady = 0; state.mateSetSpot = null; frame.classList.remove('slowmo'); ballState.bounces = 0; ballState.netLock = 0; ballState.curveX = 0; ballState.topspin = 0; ballState.contactTarget = null; ballState.contactTimer = 0; ballState.contactDuration = .075; ballState.beat = null; ballState.fx = null; ballState.wind = activeMap().wind * (Math.random() < .5 ? -1 : 1);
+  state.hitstop = 0; state.slowMo = 0; state.cpuSetUp = 0; state.setUpSpike = false; state.mateComboReady = 0; state.mateSetSpot = null; frame.classList.remove('slowmo'); ballState.bounces = 0; ballState.netLock = 0; ballState.curveX = 0; ballState.topspin = 0; ballState.contactTarget = null; ballState.contactStart = null; ballState.contactElapsed = 0; ballState.contactTimer = 0; ballState.contactDuration = .075; ballState.beat = null; ballState.fx = null; ballState.wind = activeMap().wind * (Math.random() < .5 ? -1 : 1);
   for (const avatar of [player, mate, mateWing, cpu, cpuMate, cpuWing]) { avatar.vy = 0; avatar.action = 'idle'; avatar.actionTimer = 0; avatar.wallRun = false; avatar.wallSide = 0; }
   ballGroup.position.set(clamp(player.x * .2, -2.5, 2.5), 3.25, -1.15);
   ballState.vx = (Math.random() - .5) * .9; ballState.vy = 4.2; ballState.vz = -2.8;
@@ -2313,7 +2313,9 @@ function ballwardImpulse(a, strength = 3.2, lift = 2.4) {
 }
 
 function glideBallToContact(target, duration = .075) {
+  ballState.contactStart = ballGroup.position.clone();
   ballState.contactTarget = target.clone();
+  ballState.contactElapsed = 0;
   ballState.contactTimer = duration;
   ballState.contactDuration = duration;
 }
@@ -2329,14 +2331,19 @@ function updateBall(dt) {
   // A teammate or CPU touch travels into the hand envelope over a few frames.
   // This preserves the readable contact without a one-frame ball teleport.
   if (ballState.contactTimer > 0 && ballState.contactTarget) {
-    // Linear arrival preserves a true hand-to-ball glide and removes the last-frame snap.
-    ballGroup.position.lerp(ballState.contactTarget, clamp(dt / Math.max(.001, ballState.contactDuration), 0, 1));
-    ballState.contactTimer -= dt;
+    // Explicit progress keeps the hand-to-ball glide linear at every frame rate.
+    // Repeated incremental lerps can slow down and then jump on the last frame.
+    ballState.contactElapsed += dt;
+    const contactProgress = clamp(ballState.contactElapsed / Math.max(.001, ballState.contactDuration), 0, 1);
+    ballGroup.position.lerpVectors(ballState.contactStart || ballGroup.position, ballState.contactTarget, contactProgress);
+    ballState.contactTimer = Math.max(0, ballState.contactDuration - ballState.contactElapsed);
     ballGroup.rotation.x += dt * 4.4;
     ballGroup.rotation.z += dt * 3.5;
     if (ballState.contactTimer > 0) return;
     ballGroup.position.copy(ballState.contactTarget);
     ballState.contactTarget = null;
+    ballState.contactStart = null;
+    ballState.contactElapsed = 0;
     if (ballState.fx) { ballState.fx(); ballState.fx = null; }
     if (ballState.beat) { [state.hitstop, state.slowMo] = ballState.beat; ballState.beat = null; }
   }
