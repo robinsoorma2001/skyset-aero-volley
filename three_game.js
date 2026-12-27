@@ -2809,7 +2809,18 @@ function poseAvatar(a, t, dt = .016) {
   // phase to a small contact beat while the ball is gliding or the impact
   // freeze is active. The action timer itself remains untouched for gameplay.
   const activeTouch = ({ you: player, mate, cpu, cpuMate })[state.lastTouch] === a;
-  const contactBeat = isSpike && activeTouch && (ballState.contactTarget || state.hitstop > 0 || state.slowMo > 0) ? .44 : 0;
+  // Keep the spike pose phase monotonic. The ball glides into the hand over
+  // contactDuration, so use that glide as the visible load-to-contact ramp.
+  // Once hitstop/slow-mo begins, latch the contact floor so the arm cannot
+  // jump backward into a cocked pose after the ball has already launched.
+  if (!isSpike || rawActionProg < (a.lastSpikeProg ?? 0)) a.spikeFloor = 0;
+  if (isSpike && activeTouch && (ballState.contactTarget || state.hitstop > 0 || state.slowMo > 0)) {
+    const glideP = ballState.contactTarget
+      ? clamp(ballState.contactElapsed / Math.max(.001, ballState.contactDuration || .075), 0, 1)
+      : 1;
+    a.spikeFloor = Math.max(a.spikeFloor || 0, .46 * glideP);
+  }
+  const contactBeat = isSpike ? (a.spikeFloor || 0) : 0;
   const actionProg = Math.max(rawActionProg, contactBeat);
 
   // Update spring-damper secondary physics (floating head lag, torso dynamic lean, landing squash).
@@ -2983,7 +2994,10 @@ function poseAvatar(a, t, dt = .016) {
   // solving the striking hand on that same beat, after only a tiny visible
   // load, so the ball never travels through a mannequin whose arm is still in
   // the canned wind-up pose.
-  if (isSpike && ((touching && actionProg > .14) || actionProg > .20) && contactDistance < 3.0) {
+  // Solve the striking hand only during the real contact/hitstop window.
+  // Once the ball leaves, release into the whip follow-through instead of
+  // tracking the departed ball for another half swing.
+  if (isSpike && touching && actionProg > .14 && contactDistance < 3.0) {
     const target = contactLocal(liveContact);
     // Strike with the arm on the ball's side so a cross-body spike never
     // drags the hand through the neck. The loose detached-limb silhouette stays readable.
