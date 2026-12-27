@@ -1571,7 +1571,10 @@ function sendBall(from, type = 'receive', opts = {}) {
       // A roof block leaves from the tape plane. Keeping the source close to
       // z=0 preserves clearance over the net instead of launching from the
       // blocker's backcourt position where the ball intersects the tape.
-      const target = v(clamp(player.x + (Math.random() - .5) * 1.0, -7.2, 7.2), .46, clamp(player.z + 1.35, -4.8, -1.6));
+      // Deflect from a point already above the tape, then let gravity bring
+      // the roof block down on the player's court. The short flight preserves
+      // a real net crossing instead of a hidden teleport through the mesh.
+      const target = v(clamp(player.x + (Math.random() - .5) * 1.0, -7.2, 7.2), .72, clamp(player.z + 1.35, -4.8, -1.6));
       const solved = solveBallisticVelocity(launchFrom, target, .42, 0);
       ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
       state.cpuSetUp = 0;
@@ -1595,7 +1598,11 @@ function sendBall(from, type = 'receive', opts = {}) {
   // dipping into the court instead of floating through the back line.
   ballState.curveX = from === 'you' ? (opts.curve ?? ((type === 'spike' || type === 'setterDump') ? clamp(aimState.dir.x * 3.2, -3.8, 3.8) : 0)) : 0;
   ballState.topspin = from === 'you' ? (opts.topspin ?? (type === 'spike' ? 2.7 : type === 'setterDump' ? 1.6 : 0)) : 0;
-  ballState.bounces = 0; ballState.netLock = .22; state.lastTouch = from; state.rally++; state.roundRally++;
+  ballState.bounces = 0;
+  // A roof block is already at the tape and must be allowed to resolve the
+  // real net crossing. The normal touch lockout remains for every other hit.
+  ballState.netLock = type === 'block' ? .01 : .22;
+  state.lastTouch = from; state.rally++; state.roundRally++;
   // Any planned partner touch gets a short reaction window. A ball sent over
   // the net keeps the normal defender lockout.
   // Player attacks need a short read window so the front defender can
@@ -1654,7 +1661,7 @@ function tryTouch(type) {
   const basis = getLookBasis(look.yaw, 0);
   const hand = v(
     player.x + basis.flatForward.x * .35,
-    player.y + (shotType === 'spike' ? 2.30 : shotType === 'set' ? 1.85 : 1.18),
+    player.y + (shotType === 'spike' ? 2.48 : shotType === 'set' ? 1.85 : 1.18),
     player.z + basis.flatForward.z * (shotType === 'spike' ? .24 : .35)
   );
   const dist = ballGroup.position.distanceTo(hand);
@@ -1677,7 +1684,7 @@ function tryTouch(type) {
   player.actionTimer = player.actionDuration * (shotType === 'spike' ? .50 : .44);
   const contactPoint = v(
     player.x + basis.flatForward.x * (shotType === 'spike' ? .24 : .48),
-    player.y + (shotType === 'spike' ? 2.30 : 1.35),
+    player.y + (shotType === 'spike' ? 2.48 : 1.35),
     player.z + basis.flatForward.z * (shotType === 'spike' ? .24 : .48)
   );
   glideBallToContact(contactPoint);
@@ -2333,15 +2340,16 @@ function updateBall(dt) {
     // valid block immediately struck the tape on its way back.
     const facingX = blocker ? Math.sin(blocker.facing || 0) : 0;
     const facingZ = blocker ? Math.cos(blocker.facing || 0) : -1;
-    const blockContactZ = blocker ? clamp(blocker.z + facingZ * 1.02, .08, 1.05) : Infinity;
-    const blockContactY = blocker ? Math.max(ballGroup.position.y, NET_TOP_Y + .12) : Infinity;
+    const blockReach = .68;
+    const blockContactZ = blocker ? clamp(blocker.z + facingZ * blockReach, .12, 1.05) : Infinity;
+    const blockContactY = blocker ? Math.max(ballGroup.position.y, NET_TOP_Y + .22) : Infinity;
     const blockContact = blocker ? Math.hypot(ballGroup.position.x - (blocker.x + facingX * .55), ballGroup.position.z - blockContactZ, ballGroup.position.y - blockContactY) : Infinity;
     if (blocker && blocker.y > .55 && blockContact < 1.55) {
       state.cpuBlockAttemptRally = state.roundRally;
       const blockChance = clamp(tier.save * .34 + (1 - blockContact / 1.55) * .24, .16, .62);
       if (Math.random() < blockChance) {
         blocker.action = 'block'; blocker.actionDuration = .4; blocker.actionTimer = .4;
-        glideBallToContact(v(blocker.x + facingX * 1.02, blockContactY, blockContactZ));
+        glideBallToContact(v(blocker.x + facingX * blockReach, blockContactY, blockContactZ));
         sendBall(blocker === cpuMate ? 'cpuMate' : 'cpu', 'block');
         state.setUpSpike = false; state.cpuCooldown = .72;
         setMessage('roof block · change the angle');
@@ -2712,8 +2720,10 @@ function poseAvatar(a, t, dt = .016) {
   const handFromBall = (target, anchor) => {
     const hand = target.clone();
     const away = hand.clone().sub(anchor);
-    const len = away.length();
-    if (len > .001) hand.addScaledVector(away, -Math.min(.215, len * .34));
+    // The contact target is the ball centre. Normalize the separation before
+    // offsetting so every frame keeps the ball outside the glossy hand shell,
+    // even when the target is close to the shoulder during a fast spike.
+    if (away.lengthSq() > .000001) hand.addScaledVector(away.normalize(), -.27);
     return hand;
   };
   if (isSpike && actionProg > .22 && contactDistance < 3.0) {
