@@ -2494,9 +2494,14 @@ function updateBall(dt) {
     // Defenders commit only when the ball is descending through their playable hand window.
     // High floating sets stay readable overhead instead of causing an early dive.
     const naturalRead = cpuPlay.touches > 0 || ballGroup.position.y < 2.15 || (ballState.vy < 0 && ballGroup.position.y <= readHeight + .18);
+    // Grounded digs commit only when the descending ball is in the low playable
+    // window. A high set can still be contested by a jumper near the tape, but
+    // a defender on the floor must never burn its one read on a 2.8m lob.
+    const playableHeight = defender && defender.y > .25 ? NET_TOP_Y + .65 : 2.15;
+    const inPlayableWindow = !!defender && ballGroup.position.y <= playableHeight;
     // Touch the ball where it passes closest instead of pulling it in from the edge of the reach.
     const closing = defender && (defender.x + Math.sin(defender.facing || 0) * .42 - ballGroup.position.x) * ballState.vx + (readHeight - .35 - ballGroup.position.y) * ballState.vy + (defender.z + Math.cos(defender.facing || 0) * .42 - ballGroup.position.z) * ballState.vz > 0;
-    const canAttempt = state.cpuSaveAttemptRally !== state.roundRally && naturalRead && (ballGroup.position.y <= readHeight + .18 || (ballGroup.position.y < 2.15 && ballState.vy < -.25)) && (bestContact < .45 || !closing);
+    const canAttempt = state.cpuSaveAttemptRally !== state.roundRally && naturalRead && inPlayableWindow && (ballGroup.position.y <= readHeight + .18 || (ballGroup.position.y < 2.15 && ballState.vy < -.25)) && (bestContact < .45 || !closing);
     // Fast balls are harder to dig, so a set-up spike beats a floated receive.
     // A spike straight off the serve or a CPU return is read early, so it keeps the normal dig chance.
     const heat = state.setUpSpike ? clamp((Math.hypot(ballState.vx, ballState.vy, ballState.vz) - 12) / 8, 0, 1) * .30 : 0;
