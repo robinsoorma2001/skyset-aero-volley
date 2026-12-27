@@ -141,8 +141,8 @@ const RIG = {
   hipLocal: { x: .135, y: -.06, z: 0 },
   // The reels use long, loose noodle arms that can reach above the head
   // without turning the torso into a bulky capsule.
-  armUpperLen: .48,
-  armLowerLen: .46,
+  armUpperLen: .33,
+  armLowerLen: .32,
   legUpperLen: .39,
   legLowerLen: .38,
   armR0: .042, armR1: .066,
@@ -1575,7 +1575,7 @@ function sendBall(from, type = 'receive', opts = {}) {
       // the roof block down on the player's court. The short flight preserves
       // a real net crossing instead of a hidden teleport through the mesh.
       const target = v(clamp(player.x + (Math.random() - .5) * 1.0, -7.2, 7.2), .72, clamp(player.z + 1.35, -4.8, -1.6));
-      const solved = solveBallisticVelocity(launchFrom, target, .42, 0);
+      const solved = solveBallisticVelocity(launchFrom, target, .42, NET_TOP_Y + .34);
       ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
       state.cpuSetUp = 0;
     } else {
