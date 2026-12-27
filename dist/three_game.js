@@ -1961,6 +1961,10 @@ function updateMate(dt) {
       mate.actionDuration = .38;
       mate.actionTimer = .38;
     }
+    if (assisting && contact < 2.9) {
+      const aimDx = ballGroup.position.x - mate.x, aimDz = ballGroup.position.z - mate.z;
+      if (aimDx * aimDx + aimDz * aimDz > .04) mate.facing = dampAngle(mate.facing, Math.atan2(aimDx, aimDz), 14, dt);
+    }
     if (assisting && contact < (mate.y > .3 ? 2.05 : 1.7) && ballGroup.position.y < 4.9) {
       const assistType = ballGroup.position.y > 2.9 ? 'set' : 'receive';
       mate.action = assistType;
@@ -1977,7 +1981,7 @@ function updateMate(dt) {
       if (assistType === 'set') {
         const setDx = ballGroup.position.x - mate.x, setDz = ballGroup.position.z - mate.z;
         if (setDx * setDx + setDz * setDz > .04) mate.facing = Math.atan2(setDx, setDz);
-        glideBallToContact(v(mate.x, mate.y + 2.32, mate.z + .34), .042);
+        glideBallToContact(v(mate.x + Math.sin(mate.facing) * .34, mate.y + 2.32, mate.z + Math.cos(mate.facing) * .34), .042);
       }
       else {
         const digX = ballGroup.position.x - mate.x, digZ = ballGroup.position.z - mate.z, digLen = Math.max(.001, Math.hypot(digX, digZ));
