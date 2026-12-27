@@ -2438,9 +2438,9 @@ function driveCpu(a, partner, dt) {
 
 function cpuTier() {
   const tiers = [
-    { name: 'rookie', speed: 5.0, anticipation: .30, reach: 1.70, jump: 8.0, save: .50 },
-    { name: 'pro', speed: 6.0, anticipation: .58, reach: 1.85, jump: 9.0, save: .60 },
-    { name: 'aero', speed: 7.0, anticipation: .82, reach: 2.05, jump: 10.0, save: .74 }
+    { name: 'rookie', speed: 5.0, anticipation: .30, reach: 1.70, jump: 8.0, save: .56 },
+    { name: 'pro', speed: 6.0, anticipation: .58, reach: 1.85, jump: 9.0, save: .66 },
+    { name: 'aero', speed: 7.0, anticipation: .82, reach: 2.05, jump: 10.0, save: .76 }
   ];
   // Keep the default in the playable middle. Fractional tiers make the CPU
   // readable and beatable without the binary jump from a passive rookie to a
@@ -2662,7 +2662,7 @@ function updateBall(dt) {
       const horizontal = Math.hypot(ballGroup.position.x - handX, ballGroup.position.z - handZ);
       const vertical = Math.abs(ballGroup.position.y - handY);
       if (vertical > 1.05) continue;
-      const reach = candidate.y > .25 ? 1.42 : 1.30;
+      const reach = candidate.y > .25 ? 1.58 : 1.46;
       const contact = Math.hypot(horizontal, vertical);
       if (contact < bestContact) { bestContact = contact; bestHorizontal = horizontal; bestReach = reach; defender = candidate; }
       if (contact < reach) break;
