@@ -1958,7 +1958,7 @@ function updateMate(dt) {
       // Resolve the touch at the teammate's actual hand envelope so the set
       // reads as a body contact instead of a ball that changes direction a
       // metre away from the mannequin.
-      glideBallToContact(v(mate.x, mate.y + (assistType === 'set' ? 2.32 : 1.18), mate.z + .34), assistType === 'set' ? .042 : .062);
+      glideBallToContact(v(mate.x, mate.y + (assistType === 'set' ? 2.32 : 1.02), mate.z + .58), assistType === 'set' ? .042 : .062);
       sendBall('mate', assistType);
       mate.actionTimer = mate.actionDuration * .46;
       mate.assistCooldown = 1.45;
@@ -2495,7 +2495,7 @@ function updateBall(dt) {
       defender.actionDuration = .4;
       defender.actionTimer = .4;
     }
-    const readHeight = defender ? defender.y + (ballGroup.position.y > 2.25 ? 1.95 : 1.28) + .35 : 0;
+    const readHeight = defender ? defender.y + (ballGroup.position.y > 2.25 ? 1.95 : 1.08) + .35 : 0;
     // Defenders commit only when the ball is descending through their playable hand window.
     // High floating sets stay readable overhead instead of causing an early dive.
     const naturalRead = cpuPlay.touches > 0 || ballGroup.position.y < 2.15 || (ballState.vy < 0 && ballGroup.position.y <= readHeight + .18);
@@ -2516,13 +2516,13 @@ function updateBall(dt) {
       // high first dig still reads as RECEIVE before the setter callout.
       const action = cpuPlay.touches === 0 ? 'receive' : 'set';
       defender.action = action; defender.actionDuration = .4; defender.actionTimer = .4;
-      const handY = defender.y + (ballGroup.position.y > 2.25 ? 1.95 : 1.28);
+      const handY = defender.y + (ballGroup.position.y > 2.25 ? 1.95 : 1.08);
       // Place the visible hand envelope on the actual defender-to-ball line.
       // Using facing here pulled the ball sideways when a defender arrived from
       // a diagonal, which read as a small teleport instead of a physical dig.
       const toBallX = ballGroup.position.x - defender.x, toBallZ = ballGroup.position.z - defender.z;
       const toBallLen = Math.max(.001, Math.hypot(toBallX, toBallZ));
-      glideBallToContact(v(defender.x + toBallX / toBallLen * .42, handY, defender.z + toBallZ / toBallLen * .42));
+      glideBallToContact(v(defender.x + toBallX / toBallLen * .58, handY, defender.z + toBallZ / toBallLen * .58));
       sendBall(defender === cpuMate ? 'cpuMate' : 'cpu', action);
       defender.actionTimer = defender.actionDuration * .48;
       setMessage(action === 'set' ? 'cpu set · close the hitter' : defender === cpuMate ? 'cpu mate return · zone covered' : 'cpu return · body contact');
