@@ -1862,7 +1862,7 @@ function updateMate(dt) {
 function updateWing(a, goldSide, dt) {
   if (a.ragdoll?.active || state.screen !== 'live') return;
   const landing = estimateBallLanding(ballGroup.position, ballState);
-  const threat = state.userActed && state.roundRally > 0 && ballState.vz > .1;
+  const threat = state.userActed && state.roundRally > 0 && (goldSide ? ballState.vz < -.1 : ballState.vz > .1);
   const zHome = goldSide ? -6.6 : 6.6;
   const zTarget = threat ? clamp(landing.z + (goldSide ? -.35 : .35), goldSide ? -7.4 : 5.2, goldSide ? -4.7 : 7.7) : zHome;
   const xTarget = threat ? clamp(landing.x * .62 + (goldSide ? -1.0 : 1.0), -7.0, 7.0) : (goldSide ? -5.1 : 5.1);
