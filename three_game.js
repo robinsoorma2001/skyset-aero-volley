@@ -1148,7 +1148,9 @@ function createAvatar(color, accent, name) {
 }
 
 const player = createAvatar(0xffb400, 0xff7c12, 'you'); player.x = -2.1; player.z = -5.4;
-const mate = createAvatar(0xff8418, 0xfff27a, 'mate'); mate.x = 1.7; mate.z = -5.8;
+// Keep the partner one lane ahead of the player, where the source game's
+// over-shoulder shot can read the full receive -> set silhouette.
+const mate = createAvatar(0xff8418, 0xfff27a, 'mate'); mate.x = -.25; mate.z = -3.85;
 // AEROSET reads as a three-lane team sport in the reels. The wing players are
 // supporting bodies rather than extra scripted contacts, which keeps the MVP
 // readable while giving every court the intended 3v3 silhouette.
@@ -1442,8 +1444,13 @@ function computePlayerShotFromLookRay(type, fromPos, pace = 1) {
 }
 
 function setMessage(text) {
+  // Action prompts should be event cues, not a constantly refreshed subtitle.
+  // Repeated simulation branches can call setMessage every frame, so keep the
+  // current cue's original expiry instead of pinning it on screen.
+  if (state.screen === 'live' && state.message === text && state.messageTimer > .20) return;
   state.message = text;
-  state.messageTimer = state.screen === 'live' ? 1.15 : 0;
+  const inRally = state.screen === 'live' && (state.roundRally > 0 || state.userActed || state.engaged);
+  state.messageTimer = inRally ? 1.15 : 0;
   ui.message.textContent = text;
   ui.message.classList.toggle('message-live', state.messageTimer > 0);
 }
@@ -1659,7 +1666,7 @@ function resetGame() {
   look.yaw = 0; look.pitch = .04; look.dragging = false;
   if (document.pointerLockElement === canvas) document.exitPointerLock?.();
   player.x = -2.1; player.z = -5.4; player.y = 0; player.vx = player.vz = player.vy = 0; player.facing = 0;
-  mate.x = 1.7; mate.z = -5.8; mate.y = 0; mate.launchT = 0; mate.launchHit = false; mate.launchCooldown = 0;
+  mate.x = -.25; mate.z = -3.85; mate.y = 0; mate.launchT = 0; mate.launchHit = false; mate.launchCooldown = 0;
   mateWing.x = -6.9; mateWing.z = -7.8; mateWing.y = 0;
   cpu.x = 3.2; cpu.z = 5.3; cpu.y = 0;
   cpuMate.x = -3.2; cpuMate.z = 5.8;
@@ -2138,8 +2145,8 @@ function updateMate(dt) {
     // into an unavoidable CPU loss.
     const assisting = state.userActed && (ballIncoming || playerCalledSet) && mate.assistCooldown <= 0 && state.touchCooldown <= 0 && mateDistance < 8.5 && (playerDistance > 2.2 || playerCalledSet);
     const setterCall = playerCalledSet && state.lastTouch === 'you' && state.mateSetSpot;
-    const desiredX = setterCall ? clamp(state.mateSetSpot.x, -8.6, 8.6) : assisting ? clamp(landing.x, -9.2, 9.2) : clamp(player.x + 2.35, -10.5, 10.5);
-    const desiredZ = setterCall ? clamp(state.mateSetSpot.z, -6.9, -1.2) : assisting ? clamp(landing.z, -7.4, -1.2) : -5.55;
+    const desiredX = setterCall ? clamp(state.mateSetSpot.x, -8.6, 8.6) : assisting ? clamp(landing.x, -9.2, 9.2) : clamp(player.x + 1.85, -10.5, 10.5);
+    const desiredZ = setterCall ? clamp(state.mateSetSpot.z, -6.9, -1.2) : assisting ? clamp(landing.z, -7.4, -1.2) : -3.85;
     const moveRate = setterCall ? 9.0 : assisting ? 7.4 : 3.5;
     const maxMove = moveRate * dt;
     const moveX = clamp(desiredX - mate.x, -maxMove, maxMove);
@@ -2928,7 +2935,9 @@ function solveArm(shoulder, elbowHint, handTarget, k = 1) {
 // True while the player is in the air under a teammate's set and free to swing.
 function spikeWindUp(a) {
   const up = ballGroup.position.y - a.y;
-  return a.y > .05 && (state.lastTouch === 'mate' || state.lastTouch === 'you') && ['idle', 'jump', 'launch', 'run', 'ready'].includes(a.action)
+  const humanSet = state.lastTouch === 'mate' || (state.lastTouch === 'you' && ballState.vz < -.25);
+  const cpuReturn = (state.lastTouch === 'cpu' || state.lastTouch === 'cpuMate') && ballState.vz < -.25;
+  return a.y > .05 && (humanSet || cpuReturn) && ['idle', 'jump', 'launch', 'run', 'ready'].includes(a.action)
     && up > 1.5 && up < 6 && Math.hypot(ballGroup.position.x - a.x, ballGroup.position.z - a.z) < 2.4;
 }
 function poseAvatar(a, t, dt = .016) {
@@ -3000,7 +3009,9 @@ function poseAvatar(a, t, dt = .016) {
   const cockDx = ballGroup.position.x - a.x, cockDz = ballGroup.position.z - a.z, cockUp = ballGroup.position.y - a.y;
   const attackableHighBall = ballGroup.position.y > 2.25 && cockUp > 1.35 && cockUp < 6.5
     && Math.hypot(cockDx, cockDz) < 2.65
-    && (state.lastTouch === 'mate' || (state.lastTouch === 'you' && ballState.vz < -.25));
+    && (state.lastTouch === 'mate'
+      || (state.lastTouch === 'you' && ballState.vz < -.25)
+      || ((state.lastTouch === 'cpu' || state.lastTouch === 'cpuMate') && ballState.vz < -.25));
   const cocked = a === player && airborne && !isSpike && !isReceive && !isSet && !isBlock && !isDive && !isTrick && !isCelebrate && attackableHighBall;
   if (cocked && a.cockSide == null) a.cockSide = cockDx * Math.cos(look.yaw) - cockDz * Math.sin(look.yaw) >= -.05 ? 1 : -1;
   if (!airborne) a.cockSide = null;
