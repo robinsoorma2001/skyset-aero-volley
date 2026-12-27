@@ -70,7 +70,7 @@ const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), .04).texture;
 // Keep the glassy highlight language while leaving enough directional contrast
 // for the contact shadows and saturated AEROSET silhouettes to read.
-scene.environmentIntensity = .68;
+scene.environmentIntensity = .38;
 
 scene.add(new THREE.HemisphereLight(0xd8fbff, 0x0a1d6e, 1.25));
 const sun = new THREE.DirectionalLight(0xfff0d8, 3.8); sun.position.set(-6, 15, -5); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.camera.left = -20; sun.shadow.camera.right = 20; sun.shadow.camera.top = 18; sun.shadow.camera.bottom = -18; sun.shadow.camera.near = .5; sun.shadow.camera.far = 48; sun.shadow.bias = -.00035; sun.shadow.radius = 4; scene.add(sun);
@@ -82,7 +82,7 @@ function mat(color, opts = {}) { return new THREE.MeshPhysicalMaterial({ color, 
 const floorMat = mat(0x075ac4, { roughness: .44, metalness: .01, clearcoat: .24 });
 // Keep the court lightweight while giving it the wet, polished gel-glass read
 // from the source clips.
-floorMat.envMapIntensity = .52; floorMat.specularIntensity = .78; floorMat.roughness = .16; floorMat.clearcoat = .72; floorMat.clearcoatRoughness = .035;
+floorMat.envMapIntensity = .34; floorMat.specularIntensity = .56; floorMat.roughness = .22; floorMat.clearcoat = .46; floorMat.clearcoatRoughness = .05;
 const frameMat = mat(0x052e87, { roughness: .18, metalness: .45, clearcoat: .86 });
 const glassMat = mat(0x28c6f1, { roughness: .05, transparent: true, opacity: .07, side: THREE.DoubleSide });
 const whiteMat = mat(0xe9ffff, { roughness: .16, clearcoat: 1 });
@@ -934,8 +934,8 @@ function createAvatar(color, accent, name) {
   const body = mat(color, { roughness: .13, metalness: .02, clearcoat: 1, clearcoatRoughness: .035, emissive: color, emissiveIntensity: .06 });
   const shell = createAeroShellMaterial();
   const root = new THREE.Group();
-  const torso = new THREE.Mesh(createPearGeometry(), body); torso.scale.set(.80, 1.02, .70); root.add(torso);
-  const torsoShell = new THREE.Mesh(createPearGeometry(), shell); torsoShell.scale.set(.86, 1.07, .76); root.add(torsoShell);
+  const torso = new THREE.Mesh(createPearGeometry(), body); torso.scale.set(.86, 1.02, .75); root.add(torso);
+  const torsoShell = new THREE.Mesh(createPearGeometry(), shell); torsoShell.scale.set(.92, 1.07, .82); root.add(torsoShell);
   const head = new THREE.Mesh(new THREE.SphereGeometry(.155, 22, 16), body); root.add(head);
   const headShell = new THREE.Mesh(new THREE.SphereGeometry(.192, 22, 16), shell); root.add(headShell);
   const armL = createNoodleLimb(body, shell, RIG.armR0), armR = createNoodleLimb(body, shell, RIG.armR0);
@@ -1497,6 +1497,11 @@ function finishPoint(winner, reason) {
 }
 
 function sendBall(from, type = 'receive', opts = {}) {
+  // CPU and teammate touches glide the ball into the visible hand envelope.
+  // Solve the outgoing trajectory from that same contact point, rather than
+  // from the pre-glide frame, or a high spike can be calculated as a moonball
+  // and die into the tape.
+  const launchFrom = ballState.contactTarget ? ballState.contactTarget.clone() : ballGroup.position.clone();
   if (from === 'you' || from === 'mate') {
     cpuPlay.touches = 0; cpuPlay.next = null; cpuPlay.gap = Infinity;
   } else if (from === 'cpu' || from === 'cpuMate') {
@@ -1517,7 +1522,7 @@ function sendBall(from, type = 'receive', opts = {}) {
   }
   if (from === 'you') {
     state.playerTouched = true; state.userActed = true;
-    const shot = computePlayerShotFromLookRay(type, ballGroup.position, opts.charged ? 1.3 : opts.parry ? 1.25 : 1);
+    const shot = computePlayerShotFromLookRay(type, launchFrom, opts.charged ? 1.3 : opts.parry ? 1.25 : 1);
     ballState.vx = shot.vx;
     ballState.vy = shot.vy;
     ballState.vz = shot.vz;
@@ -1541,7 +1546,7 @@ function sendBall(from, type = 'receive', opts = {}) {
     const target = isAssistSet
       ? v(clamp(lerp(mate.x, player.x, .5), -8.2, 8.2), 2.55, -1.6)
       : v(clamp(ballGroup.position.x + (cpu.x >= 0 ? -3.2 : 3.2), -8.2, 8.2), .27, 5.6);
-    const solved = solveBallisticVelocity(ballGroup.position, target, isAssistSet ? 1.05 : .72, isAssistSet ? 3.7 : 3.65);
+    const solved = solveBallisticVelocity(launchFrom, target, isAssistSet ? 1.05 : .72, isAssistSet ? 3.7 : 3.65);
     ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
     mate.assistCount += isAssistSet ? 1 : 0;
   } else if (from === 'cpu' || from === 'cpuMate') {
@@ -1553,12 +1558,12 @@ function sendBall(from, type = 'receive', opts = {}) {
       const targetX = isCpuSpike ? clamp(openCourtX + (Math.random() - .5) * 1.6, -7.2, 7.2) : clamp(player.x * .65 + (Math.random() - .5) * 3.0, -7.2, 7.2);
       const targetZ = isCpuSpike ? -5.85 : clamp(player.z * .85 + (Math.random() - .5) * 1.4, -6.8, -3.2);
       const flight = isCpuSpike ? .58 : 1.15;
-      const solved = solveBallisticVelocity(ballGroup.position, v(targetX, isCpuSpike ? .34 : 1.35, targetZ), flight, isCpuSpike ? 3.85 : 3.85);
+      const solved = solveBallisticVelocity(launchFrom, v(targetX, isCpuSpike ? .34 : 1.35, targetZ), flight, isCpuSpike ? 3.85 : 3.85);
       ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
     } else if (type === 'block') {
       // A clean roof block is a short, downward stuff into the open gold lane.
       const target = v(clamp(player.x + (Math.random() - .5) * 1.0, -7.2, 7.2), .24, clamp(player.z + 1.7, -4.8, -1.8));
-      const solved = solveBallisticVelocity(ballGroup.position, target, .42, 0);
+      const solved = solveBallisticVelocity(launchFrom, target, .42, 0);
       ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
       state.cpuSetUp = 0;
     } else {
@@ -1571,7 +1576,7 @@ function sendBall(from, type = 'receive', opts = {}) {
           ? v(clamp(partner.x, -7.2, 7.2), 2.72, clamp(partner.z - .55, 1.25, 6.2))
           : v(clamp(partner.x + (Math.random() - .5) * .55, -7.2, 7.2), 3.25, clamp(partner.z - .95, 1.25, 5.6));
       const flight = isCpuSpike || touch >= 3 ? .58 : touch === 1 ? 1.0 : .82;
-      const solved = solveBallisticVelocity(ballGroup.position, target, flight, isCpuSpike || touch >= 3 ? 3.75 : 0);
+      const solved = solveBallisticVelocity(launchFrom, target, flight, isCpuSpike || touch >= 3 ? 3.75 : 0);
       ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
       state.cpuSetUp = !isCpuSpike && touch === 2 ? solved.flightTime + .55 : 0;
     }
@@ -1597,6 +1602,14 @@ function sendBall(from, type = 'receive', opts = {}) {
   state.maxRally = Math.max(state.maxRally, state.roundRally);
   recordReplayEvent('touch', { from, type, shotType: type, rally: state.roundRally, x: ballGroup.position.x, y: ballGroup.position.y, z: ballGroup.position.z });
   aeroTone(type === 'spike' ? 620 : type === 'set' ? 480 : 340, type === 'spike' ? .13 : .07, type === 'spike' ? .042 : .022, type === 'spike' ? 'sawtooth' : 'sine');
+  if (from === 'mate' || from === 'cpu' || from === 'cpuMate') {
+    // Every physical touch gets a tiny readable impact beat. Specials layer
+    // their longer slow-mo on top, while ordinary receives stay responsive.
+    state.hitstop = Math.max(state.hitstop, type === 'spike' || type === 'block' ? .07 : .035);
+    if (type === 'spike' || type === 'block') triggerSlowMo(.12, .42);
+    const impactPos = ballState.contactTarget || ballGroup.position;
+    impactRing(impactPos, from === 'mate' ? 0xfff078 : 0xff82c5);
+  }
 }
 
 function tryTouch(type) {
@@ -1616,7 +1629,6 @@ function tryTouch(type) {
     player.action = 'block';
     player.actionDuration = .34;
     player.actionTimer = player.actionDuration;
-    ballGroup.position.y = Math.max(ballGroup.position.y, player.y + 1.55);
     state.hitstop = .08; triggerSlowMo(.24, .24);
     state.styleMeter = clamp(state.styleMeter + 16, 0, 100);
   } else {
@@ -1648,9 +1660,12 @@ function tryTouch(type) {
   // resolves immediately, while the mannequin should already be in its
   // committed contact pose rather than beginning a stale wind-up.
   player.actionTimer = player.actionDuration * (shotType === 'spike' ? .50 : .44);
-  ballGroup.position.x = lerp(ballGroup.position.x, player.x + basis.flatForward.x * .48, .28);
-  ballGroup.position.z = lerp(ballGroup.position.z, player.z + basis.flatForward.z * .48, .28);
-  ballGroup.position.y = Math.max(ballGroup.position.y, player.y + (shotType === 'spike' ? 1.85 : 1.35));
+  const contactPoint = v(
+    player.x + basis.flatForward.x * .48,
+    player.y + (shotType === 'spike' ? 1.85 : 1.35),
+    player.z + basis.flatForward.z * .48
+  );
+  glideBallToContact(contactPoint);
   // Punchy active-ragdoll secondary spring recoil on hit without freezing player control.
   player.spring.headVelY += shotType === 'spike' ? -3.4 : 2.2;
   player.spring.pitch += shotType === 'spike' ? .42 : shotType === 'set' ? -.22 : .24;
@@ -1678,6 +1693,7 @@ function tryLocalCpuTouch(type = 'receive') {
   const contact = Math.hypot(ballGroup.position.x - cpu.x, ballGroup.position.z - cpu.z, ballGroup.position.y - handY);
   if (contact > (type === 'spike' ? 2.55 : 2.95)) { setMessage('rose player · move under the ball'); return; }
   cpu.action = type; cpu.actionDuration = type === 'spike' ? .4 : .42; cpu.actionTimer = cpu.actionDuration;
+  glideBallToContact(v(cpu.x, handY, cpu.z + (type === 'spike' ? -.42 : -.28)));
   sendBall('cpu', type);
 }
 
@@ -2231,7 +2247,8 @@ function glideBallToContact(target) {
 
 function updateBall(dt) {
   if (state.screen !== 'live') return;
-  if (state.hitstop > 0) return;
+  const glidingToContact = ballState.contactTimer > 0 && ballState.contactTarget;
+  if (state.hitstop > 0 && !glidingToContact) return;
   state.roundTime += dt;
   state.grace = Math.max(0, state.grace - dt);
   state.touchCooldown = Math.max(0, state.touchCooldown - dt);
@@ -2247,6 +2264,7 @@ function updateBall(dt) {
     ballGroup.position.copy(ballState.contactTarget);
     ballState.contactTarget = null;
   }
+  if (state.hitstop > 0) return;
   // Curvature is a gentle lateral acceleration, while topspin bleeds vertical
   // velocity into a readable dive. Both decay so every touch remains finite.
   ballState.vx += ballState.curveX * dt;
@@ -2293,7 +2311,8 @@ function updateBall(dt) {
       const blockChance = clamp(tier.save * .28 + (1 - blockContact / 1.3) * .2, .12, .5);
       if (Math.random() < blockChance) {
         blocker.action = 'block'; blocker.actionDuration = .4; blocker.actionTimer = .4;
-        ballGroup.position.y = Math.max(ballGroup.position.y, blocker.y + 1.78);
+        const facingX = Math.sin(blocker.facing || 0), facingZ = Math.cos(blocker.facing || 0);
+        glideBallToContact(v(blocker.x + facingX * .42, blocker.y + 2.05, blocker.z + facingZ * .42));
         sendBall(blocker === cpuMate ? 'cpuMate' : 'cpu', 'block');
         state.setUpSpike = false; state.cpuCooldown = .72;
         setMessage('roof block · change the angle');
@@ -2418,6 +2437,9 @@ function updateBall(dt) {
       defender.vx = clamp((ballGroup.position.x - defender.x) * 3.4, -8.5, 8.5);
       defender.vz = clamp((ballGroup.position.z - defender.z) * 3.4, -8.5, 8.5);
       if (lungeSuccess && bestContact < lungeReach) {
+        const toBallX = ballGroup.position.x - defender.x, toBallZ = ballGroup.position.z - defender.z;
+        const toBallLen = Math.max(.001, Math.hypot(toBallX, toBallZ));
+        glideBallToContact(v(defender.x + toBallX / toBallLen * .42, defender.y + .78, defender.z + toBallZ / toBallLen * .42));
         sendBall(defender === cpuMate ? 'cpuMate' : 'cpu', 'receive');
         state.cpuCooldown = .82;
         setMessage(defender === cpuMate ? 'cpu mate dug the corner' : 'cpu dug the corner');
@@ -2575,7 +2597,7 @@ function poseAvatar(a, t, dt = .016) {
   if (action === 'trick') torsoQ.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI * 2 * smoothstep(actionProg)));
 
   // Floating head perched above tilted torso with visible air gap + inertial lag.
-  const headPos = v(0, .64, 0).applyQuaternion(torsoQ).add(torsoPos);
+  const headPos = v(0, .58, 0).applyQuaternion(torsoQ).add(torsoPos);
   headPos.x += sp.headLagX;
   headPos.y += sp.headLagY + (isSpike ? .04 : 0);
   headPos.z += sp.headLagZ;
@@ -2656,13 +2678,14 @@ function poseAvatar(a, t, dt = .016) {
     const dx = world.x - a.x, dz = world.z - a.z;
     return v(dx * Math.cos(yaw) - dz * Math.sin(yaw), world.y - a.y, dx * Math.sin(yaw) + dz * Math.cos(yaw));
   };
-  const contactDistance = Math.hypot(ballGroup.position.x - a.x, ballGroup.position.y - (a.y + 1.5), ballGroup.position.z - a.z);
+  const liveContact = ballState.contactTarget || ballGroup.position;
+  const contactDistance = Math.hypot(liveContact.x - a.x, liveContact.y - (a.y + 1.5), liveContact.z - a.z);
   if (isSpike && actionProg > .22 && contactDistance < 3.0) {
-    const target = contactLocal(ballGroup.position);
+    const target = contactLocal(liveContact);
     elbowR = shoulderR.clone().lerp(target, .48).add(v(.08, .03, -.04));
     handR = target.clone().add(v(-.035, .015, .035));
   } else if ((isReceive || isSet) && actionProg > .16 && contactDistance < 2.7) {
-    const target = contactLocal(ballGroup.position);
+    const target = contactLocal(liveContact);
     const spread = isReceive ? .045 : .11;
     elbowL = shoulderL.clone().lerp(target, .44).add(v(-.07, .02, 0));
     elbowR = shoulderR.clone().lerp(target, .44).add(v(.07, .02, 0));
