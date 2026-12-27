@@ -2260,8 +2260,11 @@ function updateAvatar(a, dt, input = false) {
     // camera remains free to aim the ball. This makes A/D strafes read as a
     // turn through space instead of a sideways slide.
     const contactAction = a === player && ['receive', 'set', 'spike', 'block'].includes(a.action);
-    const moveHeading = contactAction ? look.yaw : (Math.hypot(a.vx, a.vz) > .18 ? Math.atan2(a.vx, a.vz) : look.yaw);
-    a.facing = dampAngle(a.facing, moveHeading, contactAction ? 28 : 18, dt);
+    // Square up to the net while hanging under a teammate's set, so the one-arm
+    // wind-up reads from behind instead of showing the run-up's side profile.
+    const squareUp = a === player && spikeWindUp(a);
+    const moveHeading = contactAction || squareUp ? look.yaw : (Math.hypot(a.vx, a.vz) > .18 ? Math.atan2(a.vx, a.vz) : look.yaw);
+    a.facing = dampAngle(a.facing, moveHeading, contactAction || squareUp ? 28 : 18, dt);
   }
   else if (Math.hypot(a.vx, a.vz) > .15) a.facing = Math.atan2(a.vx, a.vz);
   a.energy = clamp(a.energy + dt * 18, 0, 100);
@@ -2764,6 +2767,12 @@ function solveArm(shoulder, elbowHint, handTarget, k = 1) {
   ];
 }
 
+// True while the player is in the air under a teammate's set and free to swing.
+function spikeWindUp(a) {
+  const up = ballGroup.position.y - a.y;
+  return a.y > .05 && state.lastTouch === 'mate' && ['idle', 'jump', 'launch', 'run', 'ready'].includes(a.action)
+    && up > 1.5 && up < 6 && Math.hypot(ballGroup.position.x - a.x, ballGroup.position.z - a.z) < 2.4;
+}
 function poseAvatar(a, t, dt = .016) {
   const root = a.root;
   const p = a.parts;
@@ -2832,7 +2841,7 @@ function poseAvatar(a, t, dt = .016) {
   const cockDx = ballGroup.position.x - a.x, cockDz = ballGroup.position.z - a.z, cockUp = ballGroup.position.y - a.y;
   const cocked = a === player && airborne && !isSpike && !isReceive && !isSet && !isBlock && !isDive && !isTrick && !isCelebrate
     && state.lastTouch === 'mate' && Math.hypot(cockDx, cockDz) < 2.4 && cockUp > 1.5 && cockUp < 6;
-  if (cocked && a.cockSide == null) a.cockSide = cockDx * Math.cos(yaw) - cockDz * Math.sin(yaw) >= -.05 ? 1 : -1;
+  if (cocked && a.cockSide == null) a.cockSide = cockDx * Math.cos(look.yaw) - cockDz * Math.sin(look.yaw) >= -.05 ? 1 : -1;
   if (!airborne) a.cockSide = null;
   const targetPitch = clamp(localFwd * .034 + accelFwd * .005 + readyLean + (isReceive ? .32 : isSet ? -.08 : isSpike ? lerp(-.28, .38, smoothstep(actionProg)) : cocked ? -.24 : isDive ? 1.36 : isTrick ? .42 * trickWave : 0), -.70, isDive ? 1.36 : .86);
   const targetRoll = clamp(-localRight * .032 - accelRight * .004 + (a.wallRun ? -a.wallSide * .48 : 0), -.62, .62);
@@ -2951,8 +2960,8 @@ function poseAvatar(a, t, dt = .016) {
     handR = elbowR.clone().add(v(.20 + trick * .12, -.02 + trick * .22, -.18));
   } else if (cocked) {
     const side = a.cockSide, hitS = side > 0 ? shoulderR : shoulderL, offS = side > 0 ? shoulderL : shoulderR;
-    const hitE = hitS.clone().add(v(side * .10, .34, -.24)), hitH = hitE.clone().add(v(-side * .06, .16, -.30));
-    const offE = offS.clone().add(v(-side * .06, .24, .22)), offH = offE.clone().add(v(0, .20, .26));
+    const hitE = hitS.clone().add(v(side * .28, .22, -.20)), hitH = hitE.clone().add(v(-side * .12, .30, -.16));
+    const offE = offS.clone().add(v(-side * .02, .10, .30)), offH = offE.clone().add(v(side * .04, .18, .28));
     if (side > 0) { elbowR = hitE; handR = hitH; elbowL = offE; handL = offH; } else { elbowL = hitE; handL = hitH; elbowR = offE; handR = offH; }
   } else if (airborne) {
     // Dynamic mid-air balance: rising sweeps arms up, falling lifts arms gently outward.
