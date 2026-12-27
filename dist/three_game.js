@@ -78,7 +78,7 @@ const cyanLight = new THREE.PointLight(0x26dbff, 3.8, 32, 2); cyanLight.position
 const pinkLight = new THREE.PointLight(0xff4fa7, .65, 28, 2); pinkLight.position.set(10, 5, 6); scene.add(pinkLight);
 const goldLight = new THREE.PointLight(0xffbb31, 2, 22, 2); goldLight.position.set(-5, 4, -6); scene.add(goldLight);
 
-function mat(color, opts = {}) { return new THREE.MeshPhysicalMaterial({ color, roughness: opts.roughness ?? .16, metalness: opts.metalness ?? .05, clearcoat: opts.clearcoat ?? .92, clearcoatRoughness: opts.clearcoatRoughness ?? .06, emissive: opts.emissive ?? 0, emissiveIntensity: opts.emissiveIntensity ?? 0, transparent: opts.transparent ?? false, opacity: opts.opacity ?? 1, side: opts.side ?? THREE.FrontSide }); }
+function mat(color, opts = {}) { return new THREE.MeshPhysicalMaterial({ color, roughness: opts.roughness ?? .16, metalness: opts.metalness ?? .05, clearcoat: opts.clearcoat ?? .92, clearcoatRoughness: opts.clearcoatRoughness ?? .06, transmission: opts.transmission ?? 0, thickness: opts.thickness ?? .1, ior: opts.ior ?? 1.45, emissive: opts.emissive ?? 0, emissiveIntensity: opts.emissiveIntensity ?? 0, transparent: opts.transparent ?? false, opacity: opts.opacity ?? 1, side: opts.side ?? THREE.FrontSide }); }
 const floorMat = mat(0x075ac4, { roughness: .62, metalness: .01, clearcoat: 0 });
 // The mirror pass supplies the wet look. Clearcoat here only adds a pale glare patch in front of the camera.
 floorMat.specularIntensity = .23;
@@ -968,11 +968,11 @@ const shadowMaterial = new THREE.MeshBasicMaterial({ map: shadowTexture, transpa
 
 function createAvatar(color, accent, name) {
   // Sleek AEROSET stickman: slender tapered pear torso, compact floating head, thin continuous noodle limbs with crisp air gaps.
-  const body = mat(color, { roughness: .13, metalness: .02, clearcoat: 1, clearcoatRoughness: .035, emissive: color, emissiveIntensity: .06 });
+  const body = mat(color, { roughness: .09, metalness: .01, clearcoat: 1, clearcoatRoughness: .022, transmission: .08, thickness: .18, transparent: true, opacity: .96, emissive: color, emissiveIntensity: .045 });
   const shell = createAeroShellMaterial();
   const root = new THREE.Group();
-  const torso = new THREE.Mesh(createPearGeometry(), body); torso.scale.set(.98, 1.0, .82); root.add(torso);
-  const torsoShell = new THREE.Mesh(createPearGeometry(), shell); torsoShell.scale.set(1.05, 1.05, .89); root.add(torsoShell);
+  const torso = new THREE.Mesh(createPearGeometry(), body); torso.scale.set(.86, 1.0, .73); root.add(torso);
+  const torsoShell = new THREE.Mesh(createPearGeometry(), shell); torsoShell.scale.set(.93, 1.05, .80); root.add(torsoShell);
   const head = new THREE.Mesh(new THREE.SphereGeometry(.155, 22, 16), body); root.add(head);
   const headShellMaterial = shell.clone(); headShellMaterial.opacity = .16;
   const headShell = new THREE.Mesh(new THREE.SphereGeometry(.178, 22, 16), headShellMaterial); root.add(headShell);
@@ -3339,6 +3339,7 @@ document.addEventListener('pointerlockchange', () => { look.locked = document.po
 window.addEventListener('pointerup', e => { if (e.button === 0 && !look.locked) { look.dragging = false; try { canvas.releasePointerCapture?.(e.pointerId); } catch {} } });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 document.querySelectorAll('.mode').forEach(b => b.addEventListener('click', () => { state.mode = b.dataset.mode; document.querySelectorAll('.mode').forEach(x => x.classList.toggle('active', x === b)); }));
+document.querySelectorAll('.difficulty-choice').forEach(b => b.addEventListener('click', () => { state.cpuDifficulty = clamp(Number(b.dataset.difficulty) || 1.5, 1, 3); document.querySelectorAll('.difficulty-choice').forEach(x => x.classList.toggle('active', x === b)); }));
 document.querySelectorAll('.map-choice').forEach(b => b.addEventListener('click', () => { applyMap(b.dataset.map); }));
 document.getElementById('start-btn').addEventListener('click', resetGame);
 document.getElementById('again-btn').addEventListener('click', resetGame);
