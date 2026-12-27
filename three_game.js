@@ -2774,8 +2774,8 @@ function poseAvatar(a, t, dt = .016) {
     const load = 1 - smoothstep(clamp(actionProg / .30, 0, 1));
     const snap = smoothstep(clamp((actionProg - .18) / .42, 0, 1));
     const follow = smoothstep(clamp((actionProg - .64) / .36, 0, 1));
-    elbowL = shoulderL.clone().add(v(-.12, lerp(.08, -.26, snap), lerp(.16, -.16, snap) - follow * .12));
-    handL = elbowL.clone().add(v(-.06, lerp(.12, -.28, snap), lerp(.14, -.18, snap) - follow * .16));
+    elbowL = shoulderL.clone().add(v(-.14, lerp(.14, -.28, snap), lerp(.18, -.22, snap) - follow * .18));
+    handL = elbowL.clone().add(v(-.10, lerp(.08, -.16, snap), lerp(.18, -.44, snap) - follow * .22));
     elbowR = shoulderR.clone().add(v(.08, lerp(.42, .10, snap), lerp(-.24, .22, snap) + follow * .10));
     handR = elbowR.clone().add(v(-.04, lerp(.44, -.18, snap) - follow * .20, lerp(-.20, .36, snap) + follow * .22));
   } else if (isTrick) {
@@ -3131,7 +3131,11 @@ function update(dt, t) {
       updateMate(simDt);
       updateWing(mateWing, true, simDt);
       updateWing(cpuWing, false, simDt);
-      faceAvatarToBall(mate); faceAvatarToBall(mateWing); faceAvatarToBall(cpu); faceAvatarToBall(cpuMate); faceAvatarToBall(cpuWing);
+      // Only the mannequin that just touched should snap its chest toward
+      // the contact. Teammates keep their lane-facing posture, which avoids
+      // the whole foreground team rotating together around a single ball.
+      const touchAvatar = ({ you: player, mate, cpu, cpuMate })[state.lastTouch];
+      if (touchAvatar) faceAvatarToBall(touchAvatar);
       // The world is frozen during hitstop, but a contact glide still needs
       // real wall-clock time to carry the ball into the hand. Keep all other
       // ball physics on simDt so the freeze remains a true gameplay pause.
