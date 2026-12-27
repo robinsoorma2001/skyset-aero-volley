@@ -1376,7 +1376,9 @@ function updateAimReticle() {
     const flatLen = Math.hypot(dir.x, dir.z) || 1;
     const fx = dir.x / flatLen, fz = dir.z / flatLen;
     const pitch = Math.asin(clamp(dir.y, -.92, .92));
-    const dist = clamp(10.5 - pitch * 4.5, 4.5, 13.5);
+    // Match the X/set solver's level-look fallback so the ring authors the
+    // same playable destination instead of advertising a generic long pass.
+    const dist = clamp(6.4 - pitch * 4.8, 2.2, 10.5);
     aimState.target.set(
       clamp(player.x + fx * dist, -9.4, 9.4),
       .27,
