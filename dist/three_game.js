@@ -677,7 +677,7 @@ function applyMap(mapId = 'atrium') {
     // visible from the court camera where a texture-only sky longitude can be
     // hidden by the hall's green horizon mesh.
     const cloudBand = new THREE.Group();
-    const cloudPuffMat = new THREE.MeshBasicMaterial({ color: 0xf4ffff, depthWrite: true });
+    const cloudPuffMat = new THREE.MeshBasicMaterial({ color: 0xf4ffff, transparent: true, opacity: .74, depthWrite: false });
     for (const [x, y, s] of [[-9, 4.55, 1.2], [-4, 4.35, .82], [1.5, 4.7, 1.05], [7, 4.45, 1.35], [11.5, 4.8, .72]]) {
       const cluster = new THREE.Group(); cluster.position.set(x, y, 18.4); cloudBand.add(cluster);
       for (const [ox, oy, oz, os, sy, sz] of [[-.72, 0, 0, 1, .42, .38], [0, .16, 0, 1.24, .48, .42], [.72, .02, 0, .86, .36, .34], [-.28, .27, .04, .78, .34, .3], [.34, -.16, -.03, .72, .30, .28]]) {
@@ -1125,7 +1125,7 @@ function createAvatar(color, accent, name) {
 }
 
 const player = createAvatar(0xffb400, 0xff7c12, 'you'); player.x = -2.1; player.z = -5.4;
-const mate = createAvatar(0xff8418, 0xfff27a, 'mate'); mate.x = 2.3; mate.z = -5.8;
+const mate = createAvatar(0xff8418, 0xfff27a, 'mate'); mate.x = 1.7; mate.z = -5.8;
 // AEROSET reads as a three-lane team sport in the reels. The wing players are
 // supporting bodies rather than extra scripted contacts, which keeps the MVP
 // readable while giving every court the intended 3v3 silhouette.
@@ -1187,7 +1187,7 @@ function updateBallTrail() {
   ballHistory.unshift(ballGroup.position.clone()); ballHistory.pop();
   ballTrail.forEach((m, i) => { const p = ballHistory[i]; m.position.copy(p); m.material.opacity = .48 - i * .055; m.scale.setScalar(1 - i * .08); });
   ballTrail.forEach(m => { m.visible = false; });
-  const colorOffset = state.lastTouch === 'you' ? .05 : .54;
+  const specialTrail = state.lastTouch === 'you' && (ballState.topspin > .8 || state.setUpSpike || state.slowMo > 0);
   const cameraView = camera.position.clone();
   for (let i = 0; i < 16; i++) {
     const p = ballHistory[Math.min(i, ballHistory.length - 1)];
@@ -1200,7 +1200,10 @@ function updateBallTrail() {
     const w = .065 * Math.pow(Math.max(0, 1 - i / 16), 1.6), a = i * 2 * 3, b = a + 3;
     trailRibbonPositions[a] = p.x + side.x * w; trailRibbonPositions[a + 1] = p.y + side.y * w; trailRibbonPositions[a + 2] = p.z + side.z * w;
     trailRibbonPositions[b] = p.x - side.x * w; trailRibbonPositions[b + 1] = p.y - side.y * w; trailRibbonPositions[b + 2] = p.z - side.z * w;
-    const c = new THREE.Color(0xffffff).lerp(new THREE.Color(0x42dfff), i / 15); c.multiplyScalar(.92 - i * .025);
+    const c = specialTrail
+      ? new THREE.Color().setHSL((.52 + i / 15 * .42) % 1, .86, .68)
+      : new THREE.Color(0xffffff).lerp(new THREE.Color(0x42dfff), i / 15);
+    c.multiplyScalar(.92 - i * .025);
     trailRibbonColors[a] = trailRibbonColors[b] = c.r; trailRibbonColors[a + 1] = trailRibbonColors[b + 1] = c.g; trailRibbonColors[a + 2] = trailRibbonColors[b + 2] = c.b;
   }
   trailRibbonGeometry.attributes.position.needsUpdate = true;
@@ -1628,7 +1631,7 @@ function resetGame() {
   look.yaw = 0; look.pitch = .04; look.dragging = false;
   if (document.pointerLockElement === canvas) document.exitPointerLock?.();
   player.x = -2.1; player.z = -5.4; player.y = 0; player.vx = player.vz = player.vy = 0; player.facing = 0;
-  mate.x = 2.3; mate.z = -5.8; mate.y = 0; mate.launchT = 0; mate.launchHit = false; mate.launchCooldown = 0;
+  mate.x = 1.7; mate.z = -5.8; mate.y = 0; mate.launchT = 0; mate.launchHit = false; mate.launchCooldown = 0;
   mateWing.x = -6.9; mateWing.z = -7.8; mateWing.y = 0;
   cpu.x = 3.2; cpu.z = 5.3; cpu.y = 0;
   cpuMate.x = -3.2; cpuMate.z = 5.8;
@@ -3284,7 +3287,7 @@ function poseAvatar(a, t, dt = .016) {
   root.rotation.z = damp(root.rotation.z, clamp(localRight * .014 + (a.wallRun ? -a.wallSide * .48 : 0), -.58, .58), 12, dt);
   a.ring.position.set(a.x, .035, a.z);
   a.ring.scale.setScalar(1 + (action === 'launch' ? .2 : 0) + Math.sin(t * 7) * .025);
-  a.ring.material.opacity = a === player ? .28 : .32;
+  a.ring.material.opacity = a === player ? .42 : .32;
   a.shadow.position.set(a.x, .022, a.z);
   a.shadow.scale.set(1 + a.y * .1, 1 / (1 + a.y * .1), 1);
   syncRagdollPose(a);
