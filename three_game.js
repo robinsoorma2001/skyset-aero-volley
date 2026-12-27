@@ -1398,7 +1398,7 @@ function solveBallisticVelocity(fromPos, targetPos, baseTime, minNetClearY = 0, 
 // Fly the solved shot with the live ball's own forces (wind, look curve,
 // topspin, updraft): drives land on their target, lofted balls stay in court.
 function landOnTarget(shot, from, target, topspin, driven) {
-  for (let pass = 0; pass < (driven ? 14 : 3); pass++) {
+  for (let pass = 0; pass < (driven ? 6 : 3); pass++) {
     let { x, y, z } = from, { vx, vy, vz } = shot, t = 0;
     let curve = driven ? clamp(aimState.dir.x * 3.2, -3.8, 3.8) : 0, spin = topspin, low = Infinity, lowT = 1;
     const step = 1 / 60;
