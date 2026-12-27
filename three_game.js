@@ -70,7 +70,7 @@ const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), .04).texture;
 // Keep the glassy highlight language while leaving enough directional contrast
 // for the contact shadows and saturated AEROSET silhouettes to read.
-scene.environmentIntensity = .38;
+scene.environmentIntensity = .68;
 
 scene.add(new THREE.HemisphereLight(0xd8fbff, 0x0a1d6e, 1.25));
 const sun = new THREE.DirectionalLight(0xfff0d8, 3.8); sun.position.set(-6, 15, -5); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.camera.left = -20; sun.shadow.camera.right = 20; sun.shadow.camera.top = 18; sun.shadow.camera.bottom = -18; sun.shadow.camera.near = .5; sun.shadow.camera.far = 48; sun.shadow.bias = -.00035; sun.shadow.radius = 4; scene.add(sun);
@@ -82,7 +82,7 @@ function mat(color, opts = {}) { return new THREE.MeshPhysicalMaterial({ color, 
 const floorMat = mat(0x075ac4, { roughness: .44, metalness: .01, clearcoat: .24 });
 // Keep the court lightweight while giving it the wet, polished gel-glass read
 // from the source clips.
-floorMat.envMapIntensity = .16; floorMat.specularIntensity = .42; floorMat.roughness = .34; floorMat.clearcoat = .22;
+floorMat.envMapIntensity = .52; floorMat.specularIntensity = .78; floorMat.roughness = .16; floorMat.clearcoat = .72; floorMat.clearcoatRoughness = .035;
 const frameMat = mat(0x052e87, { roughness: .18, metalness: .45, clearcoat: .86 });
 const glassMat = mat(0x28c6f1, { roughness: .05, transparent: true, opacity: .07, side: THREE.DoubleSide });
 const whiteMat = mat(0xe9ffff, { roughness: .16, clearcoat: 1 });
@@ -318,6 +318,8 @@ function ragdollImpulse(a, impulse, duration = 1.05, opts = {}) {
   r.recoverAction = opts.recoverAction ?? null;
   a.action = 'ragdoll';
   a.actionTimer = duration;
+  a.poseCache = null;
+  a.poseTargetCache = null;
 
   const ix = clamp(impulse.x || 0, -14, 14);
   const iy = clamp(impulse.y || 0, -6, 12);
@@ -356,7 +358,7 @@ function ragdollImpulse(a, impulse, duration = 1.05, opts = {}) {
 function endRagdollToRecover(a) {
   const r = a.ragdoll;
   if (!r || !r.active) return;
-  const bounds = a === cpu || a === cpuMate ? [0.75, 8.25] : [-8.25, -.75];
+  const bounds = a === cpu || a === cpuMate || a === cpuWing ? [0.75, 8.25] : [-8.25, -.75];
   const tPos = r.bodies.torso.translation();
   const tVel = r.bodies.torso.linvel();
   a.x = clamp(tPos.x, -12.1, 12.1);
@@ -375,6 +377,8 @@ function endRagdollToRecover(a) {
   r.recoverSnap = captureRagdollSnapshot(a);
   r.active = false;
   r.mode = 'recover';
+  a.poseCache = null;
+  a.poseTargetCache = null;
   r.timer = 0;
   r.recoverTimer = r.recoverDuration;
   a.action = r.recoverAction ?? 'idle';
@@ -584,7 +588,7 @@ const hill = new THREE.Mesh(new THREE.SphereGeometry(12, 32, 12, 0, Math.PI * 2,
 const aeroBubbles = [];
 const bubbleMat = new THREE.MeshPhysicalMaterial({ color: 0x9cfaff, transparent: true, opacity: .24, roughness: .05, metalness: .05, clearcoat: 1, depthWrite: false });
 for (let i = 0; i < 20; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(.08 + (i % 4) * .035, 12, 8), bubbleMat.clone()); b.position.set((Math.random() - .5) * 30, 1.2 + Math.random() * 8, -12 + Math.random() * 26); b.userData.phase = Math.random() * 6.28; b.userData.speed = .08 + Math.random() * .12; scene.add(b); aeroBubbles.push(b); }
-const scoreCanvas = document.createElement('canvas'); scoreCanvas.width = 640; scoreCanvas.height = 170; const scoreCtx = scoreCanvas.getContext('2d'); scoreCtx.fillStyle = '#052367'; scoreCtx.fillRect(0, 0, 640, 170); scoreCtx.strokeStyle = '#7cf7ff'; scoreCtx.lineWidth = 8; scoreCtx.strokeRect(6, 6, 628, 158); scoreCtx.fillStyle = '#bbffff'; scoreCtx.font = '900 82px ui-monospace, monospace'; scoreCtx.textAlign = 'center'; scoreCtx.fillText('00  00', 320, 112); const scoreTexture = new THREE.CanvasTexture(scoreCanvas); const scorePanel = new THREE.Mesh(new THREE.PlaneGeometry(6.1, 1.62), new THREE.MeshBasicMaterial({ map: scoreTexture, transparent: true, side: THREE.DoubleSide })); scorePanel.position.set(0, 8.2, 14.32); scorePanel.rotation.y = Math.PI; scene.add(scorePanel);
+const scoreCanvas = document.createElement('canvas'); scoreCanvas.width = 640; scoreCanvas.height = 170; const scoreCtx = scoreCanvas.getContext('2d'); scoreCtx.fillStyle = '#052367'; scoreCtx.fillRect(0, 0, 640, 170); scoreCtx.strokeStyle = '#7cf7ff'; scoreCtx.lineWidth = 8; scoreCtx.strokeRect(6, 6, 628, 158); scoreCtx.fillStyle = '#bbffff'; scoreCtx.font = '900 82px ui-monospace, monospace'; scoreCtx.textAlign = 'center'; scoreCtx.fillText('00  00', 320, 112); const scoreTexture = new THREE.CanvasTexture(scoreCanvas); const scorePanel = new THREE.Mesh(new THREE.PlaneGeometry(6.1, 1.62), new THREE.MeshBasicMaterial({ map: scoreTexture, transparent: true, side: THREE.DoubleSide })); scorePanel.position.set(0, 8.2, 14.32); scorePanel.rotation.y = Math.PI; hall.add(scorePanel);
 for (const x of [-2.6, 2.6]) box([.14, 9, .14], [x, 4.5, 14.45], frameMat);
 let worldScoreKey = '';
 function updateWorldScore() {
@@ -598,7 +602,7 @@ function updateWorldScore() {
 const vineMat = mat(0x1dbe66, { roughness: .32, clearcoat: .35 });
 for (const [x, z, len] of [[-13, 13.5, 2.5], [-6, 13.8, 1.7], [0, 13.95, 3.15], [8, 13.7, 2.2], [14, 13.3, 1.3]]) { const g = new THREE.Group(); g.position.set(x, 11.2, z); const stem = new THREE.Mesh(new THREE.CylinderGeometry(.035, .05, len, 8), vineMat); stem.position.y = -len / 2; g.add(stem); for (let i = 0; i < 4; i++) { const leaf = new THREE.Mesh(new THREE.SphereGeometry(.13, 8, 6), vineMat); leaf.scale.set(.65, .22, 1); leaf.position.set(Math.sin(i * 2.1) * .22, -len * (.2 + i * .18), Math.cos(i) * .08); g.add(leaf); } hall.add(g); }
 // AERO trick course accents. Cyan wall rails and floating hoops make the glass hall read as a playable movement space.
-const trickCourse = new THREE.Group(); scene.add(trickCourse);
+const trickCourse = new THREE.Group(); hall.add(trickCourse);
 const railMat = new THREE.MeshBasicMaterial({ color: 0x65f5ff, transparent: true, opacity: .42, depthWrite: false });
 const railHotMat = new THREE.MeshBasicMaterial({ color: 0xfff06a, transparent: true, opacity: .68, depthWrite: false });
 for (const side of [-1, 1]) {
@@ -758,7 +762,7 @@ box([.16, 3.4, .16], [-13.25, 1.7, 0], whiteMat); box([.16, 3.4, .16], [13.25, 1
 const netCurtain = new THREE.Mesh(new THREE.PlaneGeometry(26.2, 3.05), new THREE.MeshBasicMaterial({ color: 0xbfffff, transparent: true, opacity: .055, side: THREE.DoubleSide, depthWrite: false }));
 netCurtain.position.set(0, 1.78, .012); scene.add(netCurtain);
 for (let x = -13; x <= 13; x += .5) line(v(x, .3, 0), v(x, 3.35, 0), new THREE.LineBasicMaterial({ color: 0xd9ffff, transparent: true, opacity: .43 }));
-for (const y of [1, 2, 3]) line(v(-13.25, y, 0), v(13.25, y, 0), new THREE.LineBasicMaterial({ color: 0xd9ffff, transparent: true, opacity: .43 }));
+for (let y = .55; y <= 3.25; y += .30) line(v(-13.25, y, 0), v(13.25, y, 0), new THREE.LineBasicMaterial({ color: 0xd9ffff, transparent: true, opacity: .43 }));
 
 const particles = [];
 function burst(pos, color, count = 12) { for (let i = 0; i < count; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(.04 + Math.random() * .05, 7, 6), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 1 })); m.position.copy(pos); m.userData.life = .55 + Math.random() * .45; m.userData.v = v((Math.random() - .5) * 5, Math.random() * 4 + 1, (Math.random() - .5) * 4); scene.add(m); particles.push(m); } }
@@ -958,6 +962,7 @@ function createAvatar(color, accent, name) {
       landDip: 0
     },
     poseCache: null,
+    poseTargetCache: null,
     launchT: 0, launchFrom: v(), launchTarget: v(), launchHit: false, launchCooldown: 0, assistCooldown: 0, assistCount: 0, wallRun: false, wallSide: 0, wallTimer: 0, wallCooldown: 0, trickName: '', trickChargeTimer: 0, trickCharge: 0, divePending: null, diveCooldown: 0
   };
   root.traverse(o => { if (o.isMesh) { o.castShadow = o.material !== shell; o.receiveShadow = true; } });
@@ -1185,7 +1190,7 @@ function computePlayerShotFromLookRay(type, fromPos, pace = 1) {
     // Steep downward spikes from high above the net drive hard straight along the look ray.
     const speed = fromPos.y > 3.1 ? 18.2 : 15.4;
     flightTime = clamp(horizDist / speed, .30, .92);
-    minNetClearY = 3.86;
+    minNetClearY = fromPos.y > 2.8 ? 3.52 : 3.68;
   } else if (type === 'setterDump') {
     // A setter dump is a fast, short touch over the tape. It keeps the user's
     // look ray as the target while forcing a low trajectory that the defender
@@ -1348,6 +1353,8 @@ function resetAvatarRagdoll(a) {
   a.wallCooldown = 0;
   a.divePending = null;
   a.diveCooldown = 0;
+  a.poseCache = null;
+  a.poseTargetCache = null;
 }
 function resetPracticeState() {
   state.screen = 'practice'; state.scoreYou = 0; state.scoreCpu = 0; state.rally = 0;
@@ -1910,7 +1917,7 @@ function updateAvatar(a, dt, input = false) {
       // Travel continuously while the stretched pose is visible. Steering is
       // deliberately paused until recovery so the launch never snaps.
       a.vy -= 17.5 * dt;
-      const diveBounds = a === cpu || a === cpuMate ? [0.75, 8.25] : [-8.25, -.75];
+      const diveBounds = a === cpu || a === cpuMate || a === cpuWing ? [0.75, 8.25] : [-8.25, -.75];
       a.x = clamp(a.x + a.vx * dt, -12.1, 12.1);
       a.z = clamp(a.z + a.vz * dt, diveBounds[0], diveBounds[1]);
       a.y = Math.max(0, a.y + a.vy * dt);
@@ -1960,7 +1967,8 @@ function updateAvatar(a, dt, input = false) {
     // Side-wall run. The cyan rails mark a forgiving parkour lane on either court wall.
     a.wallTimer = Math.max(0, (a.wallTimer || 0) - dt);
     a.wallCooldown = Math.max(0, (a.wallCooldown || 0) - dt);
-    const nearWall = Math.abs(a.x) > 11.25 && a.y > .22 && a.y < 4.2;
+    const wallMap = state.map === 'atrium' || state.map === 'skyrail';
+    const nearWall = wallMap && Math.abs(a.x) > 11.25 && a.y > .22 && a.y < 4.2;
     if (!a.wallRun && a.wallCooldown <= 0 && nearWall && inputLength > 0) {
       a.wallRun = true;
       a.wallSide = a.x >= 0 ? 1 : -1;
@@ -2048,7 +2056,7 @@ function updateAvatar(a, dt, input = false) {
     }
     a.y = 0; a.vy = 0;
   }
-  const bounds = a === cpu || a === cpuMate ? [0.75, 8.25] : [-8.25, -.75];
+  const bounds = a === cpu || a === cpuMate || a === cpuWing ? [0.75, 8.25] : [-8.25, -.75];
   const previousX = a.x, previousZ = a.z;
   a.x = clamp(a.x, -12.1, 12.1); a.z = clamp(a.z, bounds[0], bounds[1]);
   if (a.x !== previousX) a.vx = 0;
@@ -2057,8 +2065,9 @@ function updateAvatar(a, dt, input = false) {
     // Movement direction drives the mannequin's hips and shoulders while the
     // camera remains free to aim the ball. This makes A/D strafes read as a
     // turn through space instead of a sideways slide.
-    const moveHeading = Math.hypot(a.vx, a.vz) > .18 ? Math.atan2(a.vx, a.vz) : look.yaw;
-    a.facing = dampAngle(a.facing, moveHeading, 18, dt);
+    const contactAction = a === player && ['receive', 'set', 'spike', 'block'].includes(a.action);
+    const moveHeading = contactAction ? look.yaw : (Math.hypot(a.vx, a.vz) > .18 ? Math.atan2(a.vx, a.vz) : look.yaw);
+    a.facing = dampAngle(a.facing, moveHeading, contactAction ? 28 : 18, dt);
   }
   else if (Math.hypot(a.vx, a.vz) > .15) a.facing = Math.atan2(a.vx, a.vz);
   a.energy = clamp(a.energy + dt * 18, 0, 100);
@@ -2657,6 +2666,20 @@ function poseAvatar(a, t, dt = .016) {
     handR = target.clone().add(v(spread, 0, .02));
   }
 
+  // Smooth the arm targets before solving the two-bone chains. Smoothing the
+  // already-solved points shortens the limb through the torso during a fast
+  // spike, which is exactly the soft pop the source animation avoids.
+  const targetCache = a.poseTargetCache || (a.poseTargetCache = {});
+  const targetBlend = targetCache.ready ? 1 - Math.exp(-dt * 30) : 1;
+  const smoothTarget = (key, target) => {
+    if (!targetCache[key]) targetCache[key] = target.clone();
+    else targetCache[key].lerp(target, targetBlend);
+    return targetCache[key].clone();
+  };
+  targetCache.ready = true;
+  elbowL = smoothTarget('elbowL', elbowL); handL = smoothTarget('handL', handL);
+  elbowR = smoothTarget('elbowR', elbowR); handR = smoothTarget('handR', handR);
+
   // Every pose above is only a target: keep both arms at one constant length.
   [elbowL, handL] = solveArm(shoulderL, elbowL, handL);
   [elbowR, handR] = solveArm(shoulderR, elbowR, handR);
@@ -2685,6 +2708,8 @@ function poseAvatar(a, t, dt = .016) {
     kneeL = hipL.clone().lerp(footL, .50).add(v(-.01, -.015 + strideLiftL * .08, .12 + bendCrouch + Math.max(0, stepZL) * .35));
     kneeR = hipR.clone().lerp(footR, .50).add(v(.01, -.015 + strideLiftR * .08, .12 + bendCrouch + Math.max(0, stepZR) * .35));
   }
+  kneeL = smoothTarget('kneeL', kneeL); footL = smoothTarget('footL', footL);
+  kneeR = smoothTarget('kneeR', kneeR); footR = smoothTarget('footR', footR);
 
   // Smooth stand-up blend from settled Rapier ragdoll pose!
   let finalTorso = torsoPos, finalTorsoQ = torsoQ, finalHead = headPos;
@@ -2713,18 +2738,15 @@ function poseAvatar(a, t, dt = .016) {
   // of snapping on the contact frame. This is visual smoothing only, so the
   // gameplay hit window remains deterministic.
   const cache = a.poseCache || (a.poseCache = {});
-  const poseBlend = cache.torso ? 1 - Math.exp(-dt * 12.5) : 1;
+  const poseBlend = cache.torso ? 1 - Math.exp(-dt * 30) : 1;
   const smoothPoint = (key, target) => {
     if (!cache[key]) cache[key] = target.clone();
     else cache[key].lerp(target, poseBlend);
     return cache[key].clone();
   };
-  const smoothLimb = (key, limb) => limb.map((point, i) => smoothPoint(`${key}${i}`, point));
   finalTorso = smoothPoint('torso', finalTorso);
   finalTorsoQ = cache.torsoQ ? cache.torsoQ.slerp(finalTorsoQ, poseBlend).clone() : (cache.torsoQ = finalTorsoQ.clone());
   finalHead = smoothPoint('head', finalHead);
-  aL = smoothLimb('armL', aL); aR = smoothLimb('armR', aR);
-  lL = smoothLimb('legL', lL); lR = smoothLimb('legR', lR);
   const smoothPelvis = smoothPoint('pelvis', pelvisPos);
 
   p.torso.position.copy(finalTorso);
@@ -2791,9 +2813,14 @@ function updateCamera(dt) {
   const cinematicPull = state.hitstop > 0 ? .58 : state.slowMo > 0 ? .34 : 0;
   const desiredDistance = player.ragdoll?.active || player.action === 'dive' ? 3.6 : player.action === 'spike' ? 3.6 : 4.0;
   // Step back along the look ray while a high ball hangs on the player's side.
-  const highBall = state.screen === 'live' && !practice.active && ballGroup.position.z < 1 ? clamp((ballGroup.position.y - 3.2) / 1.6, 0, 1) : 0;
-  const targetDistance = clipCameraDistance(pivot, back, desiredDistance - cinematicPull + highBall * 1.8);
-  cameraDistance = targetDistance < cameraDistance ? targetDistance : damp(cameraDistance, targetDistance, 10, dt);
+  // Ramp the high-ball pull over the net approach instead of stepping when
+  // the ball crosses a single z plane. This keeps the shoulder camera glued to
+  // the player through spikes, lobs, and hitstop.
+  const highBand = state.screen === 'live' && !practice.active ? clamp((2.5 - ballGroup.position.z) / 3.0, 0, 1) : 0;
+  const highBall = highBand * clamp((ballGroup.position.y - 3.0) / 1.8, 0, 1);
+  const portraitPull = camera.aspect < 1 ? lerp(1, 1.16, clamp((1 - camera.aspect) / .5, 0, 1)) : 1;
+  const targetDistance = clipCameraDistance(pivot, back, desiredDistance * portraitPull - cinematicPull + highBall * 1.8);
+  cameraDistance = Math.min(targetDistance, damp(cameraDistance, targetDistance, 10, dt));
   camera.position.copy(pivot).addScaledVector(back, cameraDistance);
   // Never let the over-shoulder camera pass through the floor when the player
   // looks sharply upward. Preserve the distance and raise the eye line instead.
@@ -2818,7 +2845,11 @@ function updateCamera(dt) {
   camera.updateMatrixWorld();
   updateAimReticle();
   if (state.screenShake > 0) { const s = state.screenShake; camera.position.x += (Math.random() - .5) * s; camera.position.y += (Math.random() - .5) * s * .55; camera.position.z += (Math.random() - .5) * s; }
-  const fov = (practice.active ? 59 : 59 + clamp(ballGroup.position.y * .22, 0, 4) + (player.action === 'spike' ? 6 : 0)) - (state.hitstop > 0 ? 5 : state.slowMo > 0 ? 2 : 0);
+  const baseFov = (practice.active ? 59 : 59 + clamp(ballGroup.position.y * .22, 0, 4) + (player.action === 'spike' ? 6 : 0));
+  // Portrait reels need a wider vertical field to preserve the court width and
+  // keep the incoming ball and supporting player in the same composition.
+  const portraitFov = camera.aspect < 1 ? Math.max(baseFov, 2 * Math.atan(Math.tan(24 * Math.PI / 180) / Math.max(.25, camera.aspect)) * 180 / Math.PI) : baseFov;
+  const fov = portraitFov - (state.hitstop > 0 ? 5 : state.slowMo > 0 ? 2 : 0);
   camera.fov = damp(camera.fov, fov, 8, dt);
   camera.updateProjectionMatrix();
   // Keep the crosshair on the aim ray while the picture is tilted.
@@ -2978,7 +3009,7 @@ function update(dt, t) {
       r.timer -= simDt;
       // Stop a slide at the edge of the walkable area; standing up used to
       // snap the body (and the camera) back inside from metres away.
-      const at = r.bodies.torso.translation(), zEdge = a === cpu || a === cpuMate ? [.75, 8.25] : [-8.25, -.75];
+      const at = r.bodies.torso.translation(), zEdge = a === cpu || a === cpuMate || a === cpuWing ? [.75, 8.25] : [-8.25, -.75];
       const stopX = at.x < -12.1 ? -1 : at.x > 12.1 ? 1 : 0, stopZ = at.z < zEdge[0] ? -1 : at.z > zEdge[1] ? 1 : 0;
       if (stopX || stopZ) for (const body of Object.values(r.bodies)) {
         const lv = body.linvel();
