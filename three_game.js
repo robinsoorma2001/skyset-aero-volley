@@ -650,13 +650,17 @@ trickHoops.forEach(hoop => { hoop.visible = false; });
 // Map variants keep the same readable AEROSET court footprint while changing
 // the colour grade, set dressing and one restrained flight rule.
 const mapSetGroup = new THREE.Group(); scene.add(mapSetGroup);
+const mapSetCache = new Map();
 function applyMap(mapId = 'atrium') {
   const cfg = MAPS[mapId] || MAPS.atrium;
   state.map = mapId in MAPS ? mapId : 'atrium';
   floorMat.color.setHex(0xffffff); frameMat.color.setHex(cfg.frame); glassMat.color.setHex(cfg.glass);
   // Solar Matrix has a bright cyan floor, so its court geometry needs the
   // source-style cobalt edge contrast to survive the bloom and landing rings.
-  courtLineMat.color.setHex(state.map === 'arcade' || state.map === 'beach' ? 0x16458f : 0xe9ffff);
+  // Tideglass uses warm white/turquoise court marks like the reels. Keeping
+  // the deep arcade blue here made the near baseline read as a dark bar at the
+  // bottom of the over-shoulder viewport.
+  courtLineMat.color.setHex(state.map === 'arcade' ? 0x16458f : state.map === 'beach' ? 0xfff1bd : 0xe9ffff);
   scene.background.setHex(cfg.bg); scene.fog.color.set(WORLDS[state.map].sky[2]); scene.fog.near = 45; scene.fog.far = 135;
   redrawSky(state.map); redrawLand(state.map); redrawFloor(state.map);
   hill.material.color.setHex(state.map === 'pool' ? 0x3bd8a1 : state.map === 'beach' ? 0x55c98c : state.map === 'arcade' ? 0x7f54c8 : 0x4cc56b);
@@ -671,7 +675,17 @@ function applyMap(mapId = 'atrium') {
   cyanLight.color.setHex(state.map === 'arcade' ? 0x7f8cff : 0x26dbff);
   pinkLight.color.setHex(state.map === 'pool' ? 0x55fff0 : 0xff4fa7);
   goldLight.color.setHex(state.map === 'skyrail' ? 0xfff06a : 0xffbb31);
-  mapSetGroup.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); mapSetGroup.clear();
+  // Map dressing is built once and then reparented from a cache. Rebuilding
+  // every mesh on a map click was the source of the cold 60–180 ms hitch that
+  // could steal a serve beat after switching courts.
+  const cachedSet = mapSetCache.get(state.map);
+  mapSetGroup.clear();
+  if (cachedSet) {
+    mapSetGroup.add(cachedSet);
+    if (ui.mapDetail) ui.mapDetail.textContent = `${cfg.title} · ${cfg.detail}`;
+    document.querySelectorAll('.map-choice').forEach(button => button.classList.toggle('active', button.dataset.map === state.map));
+    return;
+  }
   const glow = color => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .72, depthWrite: false });
   if (state.map === 'atrium') {
     // Fluorescent roof strips are a major part of the reference camera read.
@@ -769,13 +783,13 @@ function applyMap(mapId = 'atrium') {
     for (const side of [-1, 1]) box([3.2, .05, 28], [side * 14.35, .05, 0], sandMat, mapSetGroup);
     for (const x of [-13.7, 13.7]) {
       const palm = new THREE.Group(); palm.position.set(x, .1, 9.5); mapSetGroup.add(palm);
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(.09, .16, 3.8, 8), glow(0xa96e3b)); trunk.position.y = 1.9; trunk.rotation.z = x < 0 ? -.08 : .08; palm.add(trunk);
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(.15, .24, 3.8, 8), glow(0xa96e3b)); trunk.position.y = 1.9; trunk.rotation.z = x < 0 ? -.08 : .08; palm.add(trunk);
       const leafMat = mat(0x47d784, { roughness: .55, clearcoat: .14 });
       for (let i = 0; i < 6; i++) {
         const angle = i * Math.PI / 3;
-        const points = [v(0, 3.8, 0), v(Math.cos(angle) * .45, 3.98, Math.sin(angle) * .45), v(Math.cos(angle) * 1.02, 3.82, Math.sin(angle) * 1.02)];
+        const points = [v(0, 3.8, 0), v(Math.cos(angle) * .62, 4.03, Math.sin(angle) * .62), v(Math.cos(angle) * 1.42, 3.78, Math.sin(angle) * 1.42)];
         const curve = new THREE.CatmullRomCurve3(points);
-        const leaf = new THREE.Mesh(new THREE.TubeGeometry(curve, 8, .045, 5, false), leafMat); palm.add(leaf);
+        const leaf = new THREE.Mesh(new THREE.TubeGeometry(curve, 8, .075, 5, false), leafMat); palm.add(leaf);
       }
     }
     // Low sculpted dunes and shell markers add depth to the sand map while
@@ -802,8 +816,11 @@ function applyMap(mapId = 'atrium') {
     const tideLine = box([29.4, .025, .08], [0, .14, -12.72], glow(0x7ff5eb), mapSetGroup); tideLine.material.opacity = .42;
     const oceanMat = mat(0x31d8e6, { roughness: .18, clearcoat: .7, emissive: 0x0a8493, emissiveIntensity: .12 });
     const ocean = box([140, .06, 42], [0, .17, 37], oceanMat, mapSetGroup);
-    const headland = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI * .5), mat(0x49a96a, { roughness: .88, clearcoat: 0 }));
-    headland.scale.set(6.8, 3.1, 2.1); headland.position.set(-11.5, -.03, 24.5); mapSetGroup.add(headland);
+    const headlandMat = mat(0x49a96a, { roughness: .88, clearcoat: 0 });
+    const headland = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.18, 1, 7), headlandMat);
+    headland.scale.set(6.8, 2.25, 2.1); headland.position.set(-11.5, .02, 24.5); headland.rotation.y = .18; mapSetGroup.add(headland);
+    const headlandStep = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.12, 1, 6), headlandMat);
+    headlandStep.scale.set(4.2, 1.35, 1.45); headlandStep.position.set(-7.7, .02, 27.2); headlandStep.rotation.y = -.22; mapSetGroup.add(headlandStep);
   } else if (state.map === 'skyrail') {
     const hexMat = glow(0x9d8cff);
     for (const side of [-1, 1]) for (const y of [1.8, 4.4, 7.0]) for (const z of [-7.5, -2.5, 2.5, 7.5, 12.5]) {
@@ -870,6 +887,10 @@ function applyMap(mapId = 'atrium') {
   // gives the open courts the layered depth visible in the reels instead of a
   // flat colour card behind the playable rectangle.
   mapSetGroup.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  const builtSet = new THREE.Group();
+  while (mapSetGroup.children.length) builtSet.add(mapSetGroup.children[0]);
+  mapSetCache.set(state.map, builtSet);
+  mapSetGroup.add(builtSet);
   if (ui.mapDetail) ui.mapDetail.textContent = `${cfg.title} · ${cfg.detail}`;
   document.querySelectorAll('.map-choice').forEach(button => button.classList.toggle('active', button.dataset.map === state.map));
 }
@@ -2345,7 +2366,7 @@ function updateWing(a, goldSide, dt) {
       glideBallToContact(v(a.x + Math.sin(a.facing) * .46, a.y + 1.86, a.z + Math.cos(a.facing) * .46), .048);
       sendBall(goldSide ? 'mateWing' : 'cpuWing', 'spike');
       showCallout(goldSide ? 'WING FINISH' : 'CPU WING', goldSide ? 'receive → set → third touch' : 'three-player rotation', goldSide ? '#fff36a' : '#ff82c5');
-      showMateLabel(goldSide ? 'WING FINISH' : 'CPU WING', goldSide ? '#fff36e' : '#ff9bd3');
+      if (goldSide) showMateLabel('WING FINISH', '#fff36e');
       setMessage(goldSide ? 'wing finish · cover the return' : 'cpu wing finish · find the next seam');
       // Keep the physical hand envelope visible for the full contact glide.
       // The old synchronous ragdoll impulse made poseAvatar bail out on the
@@ -3888,6 +3909,16 @@ document.getElementById('practice-exit')?.addEventListener('click', e => { e.cur
 document.querySelectorAll('[data-practice-adjust]').forEach(button => button.addEventListener('click', () => { button.blur(); adjustPractice(button.dataset.practiceAdjust, Number(button.dataset.delta)); }));
 
 applyMap(state.map);
+// Build and compile every court while the start deck is still visible. The
+// cache keeps map switches out of the active rally frame budget, while the
+// final restore leaves the player's chosen opening court selected.
+try {
+  const bootMap = state.map;
+  for (const mapId of Object.keys(MAPS)) {
+    if (!mapSetCache.has(mapId)) { applyMap(mapId); renderer.compile?.(scene, camera); }
+  }
+  if (state.map !== bootMap) applyMap(bootMap);
+} catch {}
 resetRound();
 poseAvatar(player, 0); poseAvatar(mate, 0); poseAvatar(cpu, 0); poseAvatar(cpuMate, 0);
 updateCamera(.016);
