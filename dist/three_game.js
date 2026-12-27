@@ -1240,7 +1240,7 @@ function updateBallTrail() {
   trailRibbonGeometry.attributes.color.needsUpdate = true;
 }
 
-const state = { screen: 'menu', mode: 'cpu', map: 'atrium', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, still: false, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', messageTimer: 0, messageCooldown: 0, cpuCooldown: .6, cpuSetUp: 0, setUpSpike: false, mateComboReady: 0, mateSetSpot: null, mateSetAssist: false, mateSetAssistRally: -1, touchCooldown: 0, lastTouch: 'cpu', playerTouched: false, userActed: false, serveTossed: false, cpuSaveAttemptRally: -1, cpuBlockAttemptRally: -1, bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 1.5 };
+const state = { screen: 'menu', mode: 'cpu', map: 'atrium', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, still: false, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', messageTimer: 0, messageCooldown: 0, cpuCooldown: .6, cpuSetUp: 0, setUpSpike: false, mateComboReady: 0, mateSetSpot: null, mateSetAssist: false, mateSetAssistRally: -1, touchCooldown: 0, lastTouch: 'cpu', playerTouched: false, userActed: false, serveTossed: false, serveOwner: 'you', cpuServe: false, cpuSaveAttemptRally: -1, cpuBlockAttemptRally: -1, bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 1.5 };
 const MAPS = {
   atrium: { title: 'SUN DECK', detail: 'open sky · balanced flight', gravity: 17.5, wind: 0, jumpMult: 1, accelMult: 1, brakeMult: 1, wallTimer: .9, netUpdraft: 0, styleBonus: 0, floor: 0x075ac4, frame: 0x052e87, glass: 0x28c6f1, bg: 0x0879ce, accent: 0xffe238 },
   pool: { title: 'BLISS MEADOW', detail: 'emerald waterlight · slow loft · ripple lanes', gravity: 15.8, wind: .16, jumpMult: 1, accelMult: .86, brakeMult: .78, wallTimer: .9, netUpdraft: 2.4, styleBonus: 2, floor: 0x0a9b9a, frame: 0x06438d, glass: 0x3be7f0, bg: 0x13b7d3, accent: 0x8efaff },
@@ -1654,21 +1654,31 @@ window.__aeroDebugDive = () => {
 };
 
 function resetRound() {
-  state.roundTime = 0; state.roundRally = 0; state.grace = 7.0; state.cpuCooldown = .8; state.touchCooldown = .4; state.lastTouch = 'cpu'; state.playerTouched = false; state.userActed = false; state.serveTossed = false; state.engaged = false; state.cpuSaveAttemptRally = -1; state.cpuBlockAttemptRally = -1;
+  const cpuServe = state.mode === 'cpu' && state.serveOwner === 'cpu';
+  state.roundTime = 0; state.roundRally = cpuServe ? 1 : 0; state.grace = 7.0; state.cpuCooldown = .8; state.touchCooldown = .4; state.lastTouch = 'cpu'; state.playerTouched = false; state.userActed = false; state.serveTossed = false; state.cpuServe = cpuServe; state.engaged = false; state.cpuSaveAttemptRally = -1; state.cpuBlockAttemptRally = -1;
   cpuPlay.touches = 0; cpuPlay.next = null; cpuPlay.gap = Infinity; cpuPlay.blocker = null;
   player.swingLock = 0; player.airSwing = false; player.missedSpike = false;
   trailReady = false;
   state.callout = 0; frame.classList.remove('callout');
   state.hitstop = 0; state.slowMo = 0; state.cpuSetUp = 0; state.setUpSpike = false; state.mateComboReady = 0; state.mateSetSpot = null; state.mateSetAssist = false; state.mateSetAssistRally = -1; frame.classList.remove('slowmo'); ballState.bounces = 0; ballState.netLock = 0; ballState.curveX = 0; ballState.topspin = 0; ballState.contactTarget = null; ballState.contactStart = null; ballState.contactElapsed = 0; ballState.contactTimer = 0; ballState.contactDuration = .075; ballState.beat = null; ballState.fx = null; ballState.wind = activeMap().wind * (Math.random() < .5 ? -1 : 1);
   for (const avatar of [player, mate, mateWing, cpu, cpuMate, cpuWing]) { avatar.vy = 0; avatar.action = 'idle'; avatar.actionTimer = 0; avatar.wallRun = false; avatar.wallSide = 0; }
-  ballGroup.position.set(clamp(player.x * .2, -2.5, 2.5), 3.25, -1.15);
-  ballState.vx = (Math.random() - .5) * .9; ballState.vy = 4.2; ballState.vz = -2.8;
-  setMessage('serve incoming · move under it');
+  if (cpuServe) {
+    const launch = v(cpu.x + (Math.random() - .5) * .16, 2.08, cpu.z - .24);
+    const target = v(clamp(player.x + (Math.random() - .5) * 2.4, -8.6, 8.6), .32, -5.85);
+    const solved = solveBallisticVelocity(launch, target, .98, NET_TOP_Y + .22, true, 1.25);
+    ballGroup.position.copy(launch); ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz; ballState.netLock = .02;
+    cpu.action = 'serve'; cpu.actionDuration = .3; cpu.actionTimer = .3; cpu.facing = Math.atan2(target.x - cpu.x, target.z - cpu.z);
+    showCallout('GOLD SERVE', 'read the drop · move under it', '#ff82c5'); setMessage('gold serve · move under it');
+  } else {
+    ballGroup.position.set(clamp(player.x * .2, -2.5, 2.5), 3.25, -1.15);
+    ballState.vx = (Math.random() - .5) * .9; ballState.vy = 4.2; ballState.vz = -2.8;
+    setMessage('serve incoming · move under it');
+  }
 }
 
 function resetGame() {
   if (practice.active) { resetPracticeState(); updateHud(); return; }
-  state.scoreYou = 0; state.scoreCpu = 0; state.set = 1; state.rally = 0; state.roundRally = 0; state.maxRally = 0; state.boosts = 0; state.trickSpikes = 0; state.wipeouts = 0; state.styleMeter = 0; state.matchGrade = 'B'; state.screen = 'live'; state.pointTimer = 0; replayBuffer.events.length = 0;
+  state.scoreYou = 0; state.scoreCpu = 0; state.set = 1; state.rally = 0; state.roundRally = 0; state.maxRally = 0; state.boosts = 0; state.trickSpikes = 0; state.wipeouts = 0; state.styleMeter = 0; state.matchGrade = 'B'; state.serveOwner = 'you'; state.cpuServe = false; state.screen = 'live'; state.pointTimer = 0; replayBuffer.events.length = 0;
   look.yaw = 0; look.pitch = .04; look.dragging = false;
   if (document.pointerLockElement === canvas) document.exitPointerLock?.();
   player.x = -2.1; player.z = -5.4; player.y = 0; player.vx = player.vz = player.vy = 0; player.facing = 0;
@@ -1687,6 +1697,9 @@ function finishPoint(winner, reason) {
   if (state.screen !== 'live') return;
   if (winner === 'you') { state.scoreYou++; state.styleMeter = clamp(state.styleMeter + activeMap().styleBonus, 0, 100); setMessage(reason || 'clean finish'); }
   else { state.scoreCpu++; setMessage(reason || 'ball down'); }
+  // Rally scoring hands the next serve to the point winner. The first run
+  // still belongs to the player, while later points follow the rally result.
+  state.serveOwner = winner === 'you' ? 'you' : 'cpu';
   const winnerAvatar = winner === 'you' ? player : cpu;
   if (!winnerAvatar.ragdoll?.active && !winnerAvatar.divePending) { winnerAvatar.vy = 6.4; winnerAvatar.action = 'celebrate'; winnerAvatar.actionDuration = .62; winnerAvatar.actionTimer = .62; }
   state.screen = 'point'; state.pointTimer = 1.35; state.screenShake = .46; triggerSlowMo(.45, .30);
@@ -2894,6 +2907,13 @@ function updateBall(dt) {
     // Respawn it cleanly instead of letting the teammate or a second bounce
     // turn an idle launch into an unavoidable match loss.
     if (!state.userActed) {
+      if (state.cpuServe) {
+        // A CPU serve is a real point attempt. It cannot end before the ball
+        // reaches the player's court, but an untouched landing is immediately
+        // awarded to the serving side instead of silently respawning forever.
+        if (ballGroup.position.z < .2) finishPoint('cpu', 'serve landed · move under it');
+        return;
+      }
       // Never end a fresh run while the player is still reading the court.
       // Once they engage, an untouched serve costs the point when the clock ends.
       if (state.grace <= 0) {
