@@ -2187,6 +2187,12 @@ function faceAvatarToBall(a) {
   if (dx * dx + dz * dz > .04) a.facing = Math.atan2(dx, dz);
 }
 
+function ballwardImpulse(a, strength = 3.2, lift = 2.4) {
+  const dx = ballGroup.position.x - a.x, dz = ballGroup.position.z - a.z;
+  const len = Math.max(.001, Math.hypot(dx, dz));
+  return { x: dx / len * strength, y: lift, z: dz / len * strength };
+}
+
 function updateBall(dt) {
   if (state.screen !== 'live') return;
   if (state.hitstop > 0) return;
@@ -2276,7 +2282,7 @@ function updateBall(dt) {
       impactRing(ballGroup.position, 0xff82c5);
     } else if (contact < reach) {
       hitter.action = 'dive'; hitter.actionDuration = .42; hitter.actionTimer = .42;
-      ragdollImpulse(hitter, { x: (ballGroup.position.x - hitter.x) * 1.1, y: 2.2, z: -1.6 }, .58, { activeStrength: .08 });
+      ragdollImpulse(hitter, ballwardImpulse(hitter, 2.2, 2.2), .58, { activeStrength: .08 });
       state.cpuSetUp = 0; state.cpuCooldown = .55;
       setMessage('cpu mistimed the finish · punish the gap');
     }
@@ -2327,7 +2333,7 @@ function updateBall(dt) {
       state.cpuCooldown = .42;
       if (bestHorizontal < 3.7 && ballGroup.position.y < 2.25) {
         defender.action = 'dive'; defender.actionTimer = .5;
-        ragdollImpulse(defender, { x: (ballGroup.position.x - defender.x) * 1.2, y: 2.4, z: -1.8 }, .62, { activeStrength: .1 });
+        ragdollImpulse(defender, ballwardImpulse(defender, 3.6, 2.4), .62, { activeStrength: .1 });
         setMessage(defender === cpuMate ? 'cpu mate mistimed the read' : 'cpu mistimed the read · punish the gap');
       } else {
         // A late read is a committed physical lunge. The defender travels
@@ -2360,7 +2366,7 @@ function updateBall(dt) {
         showCallout('CPU DIG', 'late read · keep the rally alive', '#ff82c5');
         impactRing(ballGroup.position, 0xff82c5);
       } else {
-        ragdollImpulse(defender, { x: (ballGroup.position.x - defender.x) * 1.35, y: 2.5, z: -1.8 }, .62, { activeStrength: .1 });
+        ragdollImpulse(defender, ballwardImpulse(defender, 3.8, 2.5), .62, { activeStrength: .1 });
         state.cpuCooldown = .42;
         setMessage(defender === cpuMate ? 'cpu mate lunged late' : 'cpu lunged late · punish the gap');
       }
