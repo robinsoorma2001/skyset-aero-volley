@@ -79,10 +79,9 @@ const pinkLight = new THREE.PointLight(0xff4fa7, 2.0, 28, 2); pinkLight.position
 const goldLight = new THREE.PointLight(0xffbb31, 2, 22, 2); goldLight.position.set(-5, 4, -6); scene.add(goldLight);
 
 function mat(color, opts = {}) { return new THREE.MeshPhysicalMaterial({ color, roughness: opts.roughness ?? .16, metalness: opts.metalness ?? .05, clearcoat: opts.clearcoat ?? .92, clearcoatRoughness: opts.clearcoatRoughness ?? .06, emissive: opts.emissive ?? 0, emissiveIntensity: opts.emissiveIntensity ?? 0, transparent: opts.transparent ?? false, opacity: opts.opacity ?? 1, side: opts.side ?? THREE.FrontSide }); }
-const floorMat = mat(0x075ac4, { roughness: .44, metalness: .01, clearcoat: .24 });
-// Keep the court lightweight while giving it the wet, polished gel-glass read
-// from the source clips.
-floorMat.envMapIntensity = .10; floorMat.specularIntensity = .23; floorMat.roughness = .62; floorMat.clearcoat = 0; floorMat.clearcoatRoughness = .08;
+const floorMat = mat(0x075ac4, { roughness: .40, metalness: .01, clearcoat: .34 });
+// Controlled wet-cobalt sheen. It keeps the court reflective without the old blown hotspot.
+floorMat.envMapIntensity = .18; floorMat.specularIntensity = .34; floorMat.roughness = .40; floorMat.clearcoat = .34; floorMat.clearcoatRoughness = .08;
 const frameMat = mat(0x052e87, { roughness: .18, metalness: .45, clearcoat: .86 });
 const glassMat = mat(0x28c6f1, { roughness: .05, transparent: true, opacity: .07, side: THREE.DoubleSide });
 const whiteMat = mat(0xe9ffff, { roughness: .16, clearcoat: 1 });
@@ -137,16 +136,16 @@ const RIG = {
   torsoY: 1.24,
   headY: 1.88,
   pelvisY: .84,
-  shoulderLocal: { x: .255, y: .27, z: 0 },
-  hipLocal: { x: .135, y: -.02, z: 0 },
+  shoulderLocal: { x: .215, y: .27, z: 0 },
+  hipLocal: { x: .12, y: -.02, z: 0 },
   // The reels use long, loose noodle arms that can reach above the head
   // without turning the torso into a bulky capsule.
   armUpperLen: .34,
   armLowerLen: .31,
   legUpperLen: .39,
   legLowerLen: .38,
-  armR0: .066, armR1: .084,
-  legR0: .084, legR1: .110
+  armR0: .048, armR1: .060,
+  legR0: .060, legR1: .078
 };
 
 const ragdollKeys = ['torso', 'pelvis', 'head', 'upperL', 'lowerL', 'upperR', 'lowerR', 'thighL', 'shinL', 'thighR', 'shinR'];
@@ -155,14 +154,14 @@ const RAGDOLL_REST = {
   torso:  v(0, 1.24, 0),
   pelvis: v(0, 0.84, 0),
   head:   v(0, 1.88, 0),
-  upperL: v(-0.235, 1.32, 0),
-  lowerL: v(-0.235, 0.98, 0),
-  upperR: v(0.235, 1.32, 0),
-  lowerR: v(0.235, 0.98, 0),
-  thighL: v(-0.135, 0.54, 0),
-  shinL:  v(-0.135, 0.16, 0),
-  thighR: v(0.135, 0.54, 0),
-  shinR:  v(0.135, 0.16, 0)
+  upperL: v(-0.195, 1.32, 0),
+  lowerL: v(-0.195, 0.98, 0),
+  upperR: v(0.195, 1.32, 0),
+  lowerR: v(0.195, 0.98, 0),
+  thighL: v(-0.12, 0.54, 0),
+  shinL:  v(-0.12, 0.16, 0),
+  thighR: v(0.12, 0.54, 0),
+  shinR:  v(0.12, 0.16, 0)
 };
 
 function makeRagdollRig(a) {
@@ -972,10 +971,10 @@ function createAvatar(color, accent, name) {
   const body = mat(color, { roughness: .13, metalness: .02, clearcoat: 1, clearcoatRoughness: .035, emissive: color, emissiveIntensity: .06 });
   const shell = createAeroShellMaterial();
   const root = new THREE.Group();
-  const torso = new THREE.Mesh(createPearGeometry(), body); torso.scale.set(.98, 1.0, .82); root.add(torso);
-  const torsoShell = new THREE.Mesh(createPearGeometry(), shell); torsoShell.scale.set(1.05, 1.05, .89); root.add(torsoShell);
+  const torso = new THREE.Mesh(createPearGeometry(), body); torso.scale.set(.92, .98, .76); root.add(torso);
+  const torsoShell = new THREE.Mesh(createPearGeometry(), shell); torsoShell.scale.set(.99, 1.03, .83); root.add(torsoShell);
   const head = new THREE.Mesh(new THREE.SphereGeometry(.155, 22, 16), body); root.add(head);
-  const headShell = new THREE.Mesh(new THREE.SphereGeometry(.21, 22, 16), shell); root.add(headShell);
+  const headShell = new THREE.Mesh(new THREE.SphereGeometry(.178, 22, 16), shell); headShell.material.opacity = .16; root.add(headShell);
   const armL = createNoodleLimb(body, shell, RIG.armR0), armR = createNoodleLimb(body, shell, RIG.armR0);
   const legL = createNoodleLimb(body, shell, RIG.legR0), legR = createNoodleLimb(body, shell, RIG.legR0);
   for (const limb of [armL, armR, legL, legR]) { root.add(limb.core, limb.shell); limb.core.castShadow = true; }
@@ -1066,7 +1065,7 @@ trailRibbonGeometry.setAttribute('color', new THREE.BufferAttribute(trailRibbonC
 const trailRibbonIndices = [];
 for (let i = 0; i < 15; i++) trailRibbonIndices.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
 trailRibbonGeometry.setIndex(trailRibbonIndices);
-const trailRibbon = new THREE.Mesh(trailRibbonGeometry, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: .62, side: THREE.DoubleSide, depthWrite: false }));
+const trailRibbon = new THREE.Mesh(trailRibbonGeometry, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: .48, side: THREE.DoubleSide, depthWrite: false }));
 scene.add(trailRibbon);
 function updateBallTrail() {
   if (state?.hitstop > 0) return;
@@ -1084,7 +1083,7 @@ function updateBallTrail() {
     const view = cameraView.clone().sub(p).normalize();
     const side = tangent.clone().cross(view);
     if (side.lengthSq() < 1e-6) side.set(1, 0, 0); else side.normalize();
-    const w = .09 * Math.pow(Math.max(0, 1 - i / 16), 1.35), a = i * 2 * 3, b = a + 3;
+    const w = .065 * Math.pow(Math.max(0, 1 - i / 16), 1.6), a = i * 2 * 3, b = a + 3;
     trailRibbonPositions[a] = p.x + side.x * w; trailRibbonPositions[a + 1] = p.y + side.y * w; trailRibbonPositions[a + 2] = p.z + side.z * w;
     trailRibbonPositions[b] = p.x - side.x * w; trailRibbonPositions[b + 1] = p.y - side.y * w; trailRibbonPositions[b + 2] = p.z - side.z * w;
     const c = new THREE.Color(0xffffff).lerp(new THREE.Color(0x42dfff), i / 15); c.multiplyScalar(.92 - i * .025);
@@ -2329,7 +2328,8 @@ function updateBall(dt) {
   // A teammate or CPU touch travels into the hand envelope over a few frames.
   // This preserves the readable contact without a one-frame ball teleport.
   if (ballState.contactTimer > 0 && ballState.contactTarget) {
-    ballGroup.position.lerp(ballState.contactTarget, clamp(dt / Math.max(.001, ballState.contactTimer), 0, 1));
+    // Linear arrival preserves a true hand-to-ball glide and removes the last-frame snap.
+    ballGroup.position.lerp(ballState.contactTarget, clamp(dt / Math.max(.001, ballState.contactDuration), 0, 1));
     ballState.contactTimer -= dt;
     ballGroup.rotation.x += dt * 4.4;
     ballGroup.rotation.z += dt * 3.5;
@@ -2466,10 +2466,12 @@ function updateBall(dt) {
       defender.actionTimer = .4;
     }
     const readHeight = defender ? defender.y + (ballGroup.position.y > 2.25 ? 1.95 : 1.28) + .35 : 0;
-    const naturalRead = cpuPlay.touches > 0 || ballState.vy < 0 || ballGroup.position.y < 2.15;
+    // Defenders commit only when the ball is descending through their playable hand window.
+    // High floating sets stay readable overhead instead of causing an early dive.
+    const naturalRead = cpuPlay.touches > 0 || ballGroup.position.y < 2.15 || (ballState.vy < 0 && ballGroup.position.y <= readHeight + .18);
     // Touch the ball where it passes closest instead of pulling it in from the edge of the reach.
     const closing = defender && (defender.x + Math.sin(defender.facing || 0) * .42 - ballGroup.position.x) * ballState.vx + (readHeight - .35 - ballGroup.position.y) * ballState.vy + (defender.z + Math.cos(defender.facing || 0) * .42 - ballGroup.position.z) * ballState.vz > 0;
-    const canAttempt = state.cpuSaveAttemptRally !== state.roundRally && naturalRead && (ballGroup.position.y <= readHeight || ballState.vy < -.25) && (bestContact < .45 || !closing);
+    const canAttempt = state.cpuSaveAttemptRally !== state.roundRally && naturalRead && (ballGroup.position.y <= readHeight + .18 || (ballGroup.position.y < 2.15 && ballState.vy < -.25)) && (bestContact < .45 || !closing);
     // Fast balls are harder to dig, so a set-up spike beats a floated receive.
     // A spike straight off the serve or a CPU return is read early, so it keeps the normal dig chance.
     const heat = state.setUpSpike ? clamp((Math.hypot(ballState.vx, ballState.vy, ballState.vz) - 12) / 8, 0, 1) * .55 : 0;
