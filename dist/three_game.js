@@ -2266,31 +2266,34 @@ function updateMate(dt) {
     const moveZ = clamp(desiredZ - mate.z, -maxMove, maxMove);
     mate.x += moveX; mate.z += moveZ;
     mate.vx = moveX / Math.max(dt, .001); mate.vz = moveZ / Math.max(dt, .001);
-    if (assisting && ballGroup.position.y > 2.25 && ballState.vy <= -3 && mate.y <= .03 && Math.hypot(ballGroup.position.x - mate.x, ballGroup.position.z - mate.z) < 2.25) {
+    const underPass = setterCall && Math.hypot(ballGroup.position.x - mate.x, ballGroup.position.z - mate.z) < .75;
+    if (assisting && !underPass && ballGroup.position.y > 2.25 && ballState.vy <= -3 && mate.y <= .03 && Math.hypot(ballGroup.position.x - mate.x, ballGroup.position.z - mate.z) < 2.25) {
       mate.vy = 10.8;
       mate.action = 'jump'; mate.actionDuration = .42; mate.actionTimer = .42;
     }
     mate.vy -= (mate.vy > 0 ? 26 : 32) * dt;
     mate.y += mate.vy * dt;
     if (mate.y < 0) { mate.y = 0; mate.vy = 0; }
-    const mateContactY = ballGroup.position.y > 3.15 ? mate.y + 1.86 : mate.y + 1.25;
+    const mateContactY = ballGroup.position.y > (setterCall ? 2.45 : 3.15) ? mate.y + 1.86 : mate.y + 1.25;
     const contact = Math.hypot(ballGroup.position.x - mate.x, ballGroup.position.z - mate.z, ballGroup.position.y - mateContactY);
     // Begin the platform before the final contact frame. This short visual
     // preparation makes a receive read as an athletic play instead of an
     // avatar changing pose only after the ball has already moved.
     const mateSpikeWindow = mateSetFinish && ballGroup.position.y > 2.65 && state.roundRally > 1;
-    if (assisting && contact < 2.9 && ballGroup.position.y < 4.9 && mate.action !== 'receive' && mate.action !== 'set' && mate.action !== 'spike') {
-      mate.action = mateSpikeWindow ? 'spike' : (ballGroup.position.y > 2.9 ? 'set' : 'receive');
-      mate.actionDuration = .38;
-      mate.actionTimer = .38;
+    if (assisting && (!setterCall || ballState.vy <= .5) && contact < 2.9 && ballGroup.position.y < 4.9) {
+      if (mate.action !== 'receive' && mate.action !== 'set' && mate.action !== 'spike') {
+        mate.action = mateSpikeWindow ? 'spike' : (ballGroup.position.y > (setterCall ? 2.45 : 2.9) ? 'set' : 'receive');
+        mate.actionDuration = .38;
+        mate.actionTimer = .38;
+      } else if (setterCall) mate.actionTimer = Math.max(mate.actionTimer, .2);
     }
     if (assisting && contact < 2.9) {
       const aimDx = ballGroup.position.x - mate.x, aimDz = ballGroup.position.z - mate.z;
       if (aimDx * aimDx + aimDz * aimDz > .04) mate.facing = dampAngle(mate.facing, Math.atan2(aimDx, aimDz), 14, dt);
     }
     // Let the player's own pass finish its arc: take it on the way down, never while it is still rising.
-    if (assisting && (!setterCall || ballState.vy <= 0) && contact < (mate.y > .3 ? 2.05 : 1.7) && ballGroup.position.y < 4.9) {
-      const assistType = mateSpikeWindow ? 'spike' : (ballGroup.position.y > 2.9 ? 'set' : 'receive');
+    if (assisting && (!setterCall || ballState.vy <= 0) && contact < (mate.y > .3 ? 2.05 : underPass ? 1.1 : 1.7) && ballGroup.position.y < 4.9) {
+      const assistType = mateSpikeWindow ? 'spike' : (ballGroup.position.y > (setterCall ? 2.45 : 2.9) ? 'set' : 'receive');
       mate.action = assistType;
       mate.actionDuration = .48;
       mate.actionTimer = mate.actionDuration;
