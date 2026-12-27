@@ -2741,7 +2741,7 @@ function poseAvatar(a, t, dt = .016) {
     return v(dx * Math.cos(yaw) - dz * Math.sin(yaw), world.y - a.y, dx * Math.sin(yaw) + dz * Math.cos(yaw));
   };
   // During the short glide the hand goes to the arrival point and meets the ball there.
-  const liveContact = ballState.contactTarget || ballGroup.position;
+  const liveContact = ballState.contactTimer > 0 && ballState.contactTarget ? ballGroup.position : (ballState.contactTarget || ballGroup.position);
   const contactDistance = Math.hypot(liveContact.x - a.x, liveContact.y - (a.y + 1.5), liveContact.z - a.z);
   const handFromBall = (target, anchor) => {
     const hand = target.clone();
@@ -2752,16 +2752,11 @@ function poseAvatar(a, t, dt = .016) {
     if (away.lengthSq() > .000001) hand.addScaledVector(away.normalize(), -.25);
     return hand;
   };
-  const touching = a === { you: player, mate, cpu, cpuMate }[state.lastTouch] && (ballState.contactTarget || state.hitstop > 0) && (isSpike || isReceive || isSet || isBlock) && contactDistance < 3;
+  const touching = a === { you: player, mate, cpu, cpuMate }[state.lastTouch] && ((ballState.contactTarget && ballState.contactTimer <= 0) || state.hitstop > 0) && (isSpike || isReceive || isSet || isBlock) && contactDistance < 3;
   if (isSpike && (touching || actionProg > .22) && contactDistance < 3.0) {
     const target = contactLocal(liveContact);
-    // The camera reads screen-right as local -X. Choose the nearer arm so the
-    // spike never crosses the throat when the aim ray moves across center.
-    const hitLeft = target.x < 0;
-    const shoulder = hitLeft ? shoulderL : shoulderR;
-    const elbow = shoulder.clone().lerp(target, .48).add(v(hitLeft ? -.08 : .08, .03, -.04));
-    const hand = handFromBall(target, shoulder).add(v(hitLeft ? .035 : -.035, .015, .035));
-    if (hitLeft) { elbowL = elbow; handL = hand; } else { elbowR = elbow; handR = hand; }
+    elbowR = shoulderR.clone().lerp(target, .48).add(v(.08, .03, -.04));
+    handR = handFromBall(target, shoulderR).add(v(-.035, .015, .035));
   } else if ((isReceive || isSet) && (touching || actionProg > .16) && contactDistance < 2.7) {
     const target = contactLocal(liveContact);
     const spread = isReceive ? .045 : .11;
