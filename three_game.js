@@ -1360,47 +1360,62 @@ function spikeSpot(px, pz, dir) {
 function updateAimReticle() {
   const { origin, dir } = computeLookRay(_tmpV, _tmpV2);
   aimState.dir.copy(dir);
-  let hit = false;
-  if (dir.y < -0.025) {
+  const flatLen = Math.hypot(dir.x, dir.z) || 1;
+  const fx = dir.x / flatLen, fz = dir.z / flatLen;
+  const pitch = Math.asin(clamp(dir.y, -.92, .92));
+
+  // Resolve one candidate floor point with the same ahead-of-player gate as
+  // the shot solver. This prevents the preview from snapping to a point behind
+  // the player when the camera crosses the downward pitch threshold.
+  let floorPoint = null;
+  if (dir.y < -.03) {
     const t = (.27 - origin.y) / dir.y;
     if (t > .8 && t < 48) {
-      const hx = origin.x + dir.x * t;
-      const hz = origin.z + dir.z * t;
-      if (Math.abs(hx) <= 13.5 && Math.abs(hz) <= 9.5) {
-        aimState.target.set(clamp(hx, -9.4, 9.4), .27, clamp(hz, -6.8, 6.8));
-        hit = true;
+      const px = origin.x + dir.x * t;
+      const pz = origin.z + dir.z * t;
+      if ((px - player.x) * fx + (pz - player.z) * fz > .6) {
+        floorPoint = v(clamp(px, -9.4, 9.4), .27, clamp(pz, -6.8, 6.8));
       }
     }
   }
-  if (!hit) {
-    const flatLen = Math.hypot(dir.x, dir.z) || 1;
-    const fx = dir.x / flatLen, fz = dir.z / flatLen;
-    const pitch = Math.asin(clamp(dir.y, -.92, .92));
-    // Match the X/set solver's level-look fallback so the ring authors the
-    // same playable destination instead of advertising a generic long pass.
-    const dist = clamp(6.4 - pitch * 4.8, 2.2, 10.5);
-    aimState.target.set(
-      clamp(player.x + fx * dist, -9.4, 9.4),
+
+  // X previews the set solver. C keeps its longer spike reach unless the
+  // downward-forward floor ray is actually valid, matching spikeSpot exactly.
+  const ringTarget = v();
+  if (floorPoint && Math.hypot(floorPoint.x - player.x, floorPoint.z - player.z) < 11.5) {
+    ringTarget.copy(floorPoint);
+  } else {
+    const setDist = clamp(6.4 - pitch * 4.8, 2.2, 10.5);
+    ringTarget.set(
+      clamp(player.x + fx * setDist, -9.4, 9.4),
       .27,
-      clamp(player.z + fz * dist, -6.8, 6.8)
+      clamp(player.z + fz * setDist, -6.8, 6.8)
     );
   }
-  // Two spots, both always shown, so no marker has to jump: the pale ring is
-  // where X sends the ball, the bright dot is where C lands.
-  aimRingHalo.position.set(aimState.target.x, .046, aimState.target.z);
-  aimRing.position.set(aimState.target.x, .048, aimState.target.z);
-  if (dir.y < -.03 && dir.z > .3) {
-    const t = (.27 - origin.y) / dir.y;
-    if (t > .8 && t < 48) { aimState.target.copy(spikeSpot(origin.x + dir.x * t, origin.z + dir.z * t, dir)); hit = true; }
+
+  const dotTarget = v();
+  if (floorPoint && dir.y < -.03 && dir.z > .3) {
+    dotTarget.copy(spikeSpot(floorPoint.x, floorPoint.z, dir));
+  } else {
+    const spikeDist = clamp(12.2 + pitch * 6.0, 8.0, 15.5);
+    dotTarget.set(
+      clamp(player.x + fx * spikeDist, -9.4, 9.4),
+      .27,
+      clamp(player.z + fz * spikeDist, -6.4, 6.4)
+    );
   }
-  aimState.floorHit = hit;
+
+  aimState.target.copy(dotTarget);
+  aimState.floorHit = !!floorPoint;
   const showAim = state.screen === 'live';
   aimRingHalo.visible = showAim;
   aimRing.visible = showAim;
   aimDotHalo.visible = showAim;
   aimDot.visible = showAim;
-  aimDotHalo.position.set(aimState.target.x, .05, aimState.target.z);
-  aimDot.position.set(aimState.target.x, .052, aimState.target.z);
+  aimRingHalo.position.set(ringTarget.x, .046, ringTarget.z);
+  aimRing.position.set(ringTarget.x, .048, ringTarget.z);
+  aimDotHalo.position.set(dotTarget.x, .05, dotTarget.z);
+  aimDot.position.set(dotTarget.x, .052, dotTarget.z);
 }
 
 function solveBallisticVelocity(fromPos, targetPos, baseTime, minNetClearY = 0, compensateWind = true, spin = 0) {
