@@ -3440,7 +3440,7 @@ function update(dt, t) {
     else { p.position.addScaledVector(p.userData.v, simDt); p.userData.v.y -= 8 * simDt; }
     p.material.opacity = clamp(p.userData.life / (p.userData.ring ? .30 : 1), 0, 1);
   }
-  for (let i = particles.length - 1; i >= 0; i--) if (particles[i].userData.life <= 0) { scene.remove(particles[i]); particles.splice(i, 1); }
+  for (let i = particles.length - 1; i >= 0; i--) if (particles[i].userData.life <= 0) { const fx = particles[i]; scene.remove(fx); fx.geometry?.dispose?.(); fx.material?.dispose?.(); particles.splice(i, 1); }
   if (state.callout > 0) { state.callout -= dt; if (state.callout <= 0) frame.classList.remove('callout'); }
 
   // Fixed-timestep Rapier stepping (120Hz substeps for crisp, stable jointed ragdoll contacts).
