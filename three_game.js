@@ -1367,6 +1367,9 @@ function updateAimReticle() {
   const flatLen = Math.hypot(dir.x, dir.z) || 1;
   const fx = dir.x / flatLen, fz = dir.z / flatLen;
   const pitch = Math.asin(clamp(dir.y, -.92, .92));
+  // The contact point is slightly ahead of the mannequin. Author previews
+  // from that same point so the marker sits on the ball's actual launch line.
+  const fromX = player.x + fx * .48, fromZ = player.z + fz * .48;
 
   // Resolve one candidate floor point with the same ahead-of-player gate as
   // the shot solver. This prevents the preview from snapping to a point behind
@@ -1377,7 +1380,7 @@ function updateAimReticle() {
     if (t > .8 && t < 48) {
       const px = origin.x + dir.x * t;
       const pz = origin.z + dir.z * t;
-      if ((px - player.x) * fx + (pz - player.z) * fz > .6) {
+      if ((px - fromX) * fx + (pz - fromZ) * fz > .6) {
         // Keep both forms. Set/receive previews use the court-clamped point,
         // while spikeSpot must receive the raw ray hit to preserve diagonal
         // back-line intersection exactly like the shot solver.
@@ -1392,10 +1395,10 @@ function updateAimReticle() {
   // downward-forward floor ray is actually valid, matching spikeSpot exactly.
   const ringTarget = _aimRingTarget;
   const setDist = clamp(6.4 - pitch * 4.8, 2.2, 10.5);
-  const fallbackX = clamp(player.x + fx * setDist, -9.4, 9.4);
-  const fallbackZ = clamp(player.z + fz * setDist, -6.8, 6.8);
+  const fallbackX = clamp(fromX + fx * setDist, -9.4, 9.4);
+  const fallbackZ = clamp(fromZ + fz * setDist, -6.8, 6.8);
   if (floorHit) {
-    const floorDist = Math.hypot(_aimRawFloor.x - player.x, _aimRawFloor.z - player.z);
+    const floorDist = Math.hypot(_aimRawFloor.x - fromX, _aimRawFloor.z - fromZ);
     // Blend over a wide band instead of switching at 11.5 m. The old hard
     // gate made the ring jump several metres as a shallow look crossed it.
     const floorBlend = smoothstep((15.5 - floorDist) / 6.0);
@@ -1418,9 +1421,9 @@ function updateAimReticle() {
   } else {
     const spikeDist = clamp(12.2 + pitch * 6.0, 8.0, 15.5);
     dotTarget.set(
-      clamp(player.x + fx * spikeDist, -9.4, 9.4),
+      clamp(fromX + fx * spikeDist, -9.4, 9.4),
       .27,
-      clamp(player.z + fz * spikeDist, -6.4, 6.4)
+      clamp(fromZ + fz * spikeDist, -6.4, 6.4)
     );
   }
 
