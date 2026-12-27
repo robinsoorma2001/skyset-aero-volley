@@ -927,7 +927,7 @@ function starFlash(pos, size = 1.5) {
   // first few frames of the hitstop beat.
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: starTexture, transparent: true, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending }));
   s.position.copy(pos); s.scale.setScalar(size * .82); s.renderOrder = 8;
-  s.userData.life = .14; s.userData.star = size; scene.add(s); particles.push(s);
+  s.userData.life = .14; s.userData.star = size * .82; scene.add(s); particles.push(s);
 }
 function wallRipple(side, y, z) {
   const r = new THREE.Mesh(wallRippleGeometry, new THREE.MeshBasicMaterial({ color: 0x8efaff, transparent: true, opacity: .9, depthWrite: false }));
@@ -3773,4 +3773,10 @@ resize();
 // moves the first Sun Deck shader hitch out of the opening rally instead of
 // charging it to the first contact frame.
 try { renderer.compile?.(scene, camera); } catch {}
+// Warm the glass reflection target while the start deck is visible. The
+// reflection shader otherwise waits until the first active Sun Deck frame and
+// creates a one-time hitch that players experience as a dropped serve beat.
+try {
+  if (MIRROR[state.map]) { mirrorFrame = 1; renderMirror(camera); }
+} catch {}
 loop(performance.now());
