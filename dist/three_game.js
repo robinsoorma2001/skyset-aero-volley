@@ -139,8 +139,10 @@ const RIG = {
   pelvisY: .84,
   shoulderLocal: { x: .235, y: .27, z: 0 },
   hipLocal: { x: .135, y: -.06, z: 0 },
-  armUpperLen: .33,
-  armLowerLen: .32,
+  // The reels use long, loose noodle arms that can reach above the head
+  // without turning the torso into a bulky capsule.
+  armUpperLen: .44,
+  armLowerLen: .42,
   legUpperLen: .39,
   legLowerLen: .38,
   armR0: .042, armR1: .066,
@@ -1566,8 +1568,10 @@ function sendBall(from, type = 'receive', opts = {}) {
       const solved = solveBallisticVelocity(launchFrom, v(targetX, isCpuSpike ? .34 : 1.35, targetZ), flight, isCpuSpike ? 3.72 : 3.85);
       ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
     } else if (type === 'block') {
-      // A clean roof block is a short, downward stuff into the open gold lane.
-      const target = v(clamp(player.x + (Math.random() - .5) * 1.0, -7.2, 7.2), .24, clamp(player.z + 1.7, -4.8, -1.8));
+      // A roof block leaves from the tape plane. Keeping the source close to
+      // z=0 preserves clearance over the net instead of launching from the
+      // blocker's backcourt position where the ball intersects the tape.
+      const target = v(clamp(player.x + (Math.random() - .5) * 1.0, -7.2, 7.2), .46, clamp(player.z + 1.35, -4.8, -1.6));
       const solved = solveBallisticVelocity(launchFrom, target, .42, 0);
       ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
       state.cpuSetUp = 0;
@@ -1650,8 +1654,8 @@ function tryTouch(type) {
   const basis = getLookBasis(look.yaw, 0);
   const hand = v(
     player.x + basis.flatForward.x * .35,
-    player.y + (shotType === 'spike' ? 2.10 : shotType === 'set' ? 1.85 : 1.18),
-    player.z + basis.flatForward.z * .35
+    player.y + (shotType === 'spike' ? 2.16 : shotType === 'set' ? 1.85 : 1.18),
+    player.z + basis.flatForward.z * (shotType === 'spike' ? .24 : .35)
   );
   const dist = ballGroup.position.distanceTo(hand);
   if (dist > (shotType === 'spike' ? 2.45 : 2.85)) {
@@ -1672,9 +1676,9 @@ function tryTouch(type) {
   // committed contact pose rather than beginning a stale wind-up.
   player.actionTimer = player.actionDuration * (shotType === 'spike' ? .50 : .44);
   const contactPoint = v(
-    player.x + basis.flatForward.x * .48,
-    player.y + (shotType === 'spike' ? 2.08 : 1.35),
-    player.z + basis.flatForward.z * .48
+    player.x + basis.flatForward.x * (shotType === 'spike' ? .24 : .48),
+    player.y + (shotType === 'spike' ? 2.16 : 1.35),
+    player.z + basis.flatForward.z * (shotType === 'spike' ? .24 : .48)
   );
   glideBallToContact(contactPoint);
   // Punchy active-ragdoll secondary spring recoil on hit without freezing player control.
@@ -2321,18 +2325,20 @@ function updateBall(dt) {
     const tier = cpuTier();
     const blockers = [cpu, cpuMate].filter(a => !a.ragdoll?.active);
     const blocker = blockers.sort((a, b) => Math.hypot(ballGroup.position.x - a.x, ballGroup.position.z - (a.z - .32)) - Math.hypot(ballGroup.position.x - b.x, ballGroup.position.z - (b.z - .32)))[0];
-    // Wait for the blocker to visibly rise before resolving the stuff. The
-    // block pose's hands sit about 2.4m above the root, so using a grounded
-    // 2.05m target made the ball strike below the tape or the avatar's chest.
-    const blockHandY = blocker ? blocker.y + 2.4 : Infinity;
-    const blockContact = blocker ? Math.hypot(ballGroup.position.x - blocker.x, ballGroup.position.z - (blocker.z - .32), ballGroup.position.y - blockHandY) : Infinity;
-    if (blocker && blocker.y > .72 && blockContact < 1.3) {
+    // Resolve the hands at the actual tape plane, in front of the blocker.
+    // The old root-relative point was almost a metre behind the net, so a
+    // valid block immediately struck the tape on its way back.
+    const facingX = blocker ? Math.sin(blocker.facing || 0) : 0;
+    const facingZ = blocker ? Math.cos(blocker.facing || 0) : -1;
+    const blockContactZ = blocker ? clamp(blocker.z + facingZ * 1.02, .08, 1.05) : Infinity;
+    const blockContactY = blocker ? Math.max(ballGroup.position.y, NET_TOP_Y + .12) : Infinity;
+    const blockContact = blocker ? Math.hypot(ballGroup.position.x - (blocker.x + facingX * .55), ballGroup.position.z - blockContactZ, ballGroup.position.y - blockContactY) : Infinity;
+    if (blocker && blocker.y > .92 && blockContact < 1.3) {
       state.cpuBlockAttemptRally = state.roundRally;
       const blockChance = clamp(tier.save * .28 + (1 - blockContact / 1.3) * .2, .12, .5);
       if (Math.random() < blockChance) {
         blocker.action = 'block'; blocker.actionDuration = .4; blocker.actionTimer = .4;
-        const facingX = Math.sin(blocker.facing || 0), facingZ = Math.cos(blocker.facing || 0);
-        glideBallToContact(v(blocker.x + facingX * .42, blockHandY, blocker.z + facingZ * .42));
+        glideBallToContact(v(blocker.x + facingX * 1.02, blockContactY, blockContactZ));
         sendBall(blocker === cpuMate ? 'cpuMate' : 'cpu', 'block');
         state.setUpSpike = false; state.cpuCooldown = .72;
         setMessage('roof block · change the angle');
@@ -2700,23 +2706,30 @@ function poseAvatar(a, t, dt = .016) {
   };
   const liveContact = ballState.contactTarget || ballGroup.position;
   const contactDistance = Math.hypot(liveContact.x - a.x, liveContact.y - (a.y + 1.5), liveContact.z - a.z);
+  const handFromBall = (target, anchor) => {
+    const hand = target.clone();
+    const away = hand.clone().sub(anchor);
+    const len = away.length();
+    if (len > .001) hand.addScaledVector(away, -Math.min(.215, len * .34));
+    return hand;
+  };
   if (isSpike && actionProg > .22 && contactDistance < 3.0) {
     const target = contactLocal(liveContact);
     elbowR = shoulderR.clone().lerp(target, .48).add(v(.08, .03, -.04));
-    handR = target.clone().add(v(-.035, .015, .035));
+    handR = handFromBall(target, shoulderR).add(v(-.035, .015, .035));
   } else if ((isReceive || isSet) && actionProg > .16 && contactDistance < 2.7) {
     const target = contactLocal(liveContact);
     const spread = isReceive ? .045 : .11;
     elbowL = shoulderL.clone().lerp(target, .44).add(v(-.07, .02, 0));
     elbowR = shoulderR.clone().lerp(target, .44).add(v(.07, .02, 0));
-    handL = target.clone().add(v(-spread, 0, .02));
-    handR = target.clone().add(v(spread, 0, .02));
+    handL = handFromBall(target, shoulderL).add(v(-spread, 0, .02));
+    handR = handFromBall(target, shoulderR).add(v(spread, 0, .02));
   } else if (isBlock && actionProg > .10 && contactDistance < 2.8) {
     const target = contactLocal(liveContact);
     elbowL = shoulderL.clone().lerp(target, .42).add(v(-.10, .04, 0));
     elbowR = shoulderR.clone().lerp(target, .42).add(v(.10, .04, 0));
-    handL = target.clone().add(v(-.12, .015, .02));
-    handR = target.clone().add(v(.12, .015, .02));
+    handL = handFromBall(target, shoulderL).add(v(-.12, .015, .02));
+    handR = handFromBall(target, shoulderR).add(v(.12, .015, .02));
   }
 
   // Smooth the arm targets before solving the two-bone chains. Smoothing the
