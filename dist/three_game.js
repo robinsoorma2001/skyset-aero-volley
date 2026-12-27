@@ -74,15 +74,15 @@ scene.environmentIntensity = .38;
 
 scene.add(new THREE.HemisphereLight(0xd8fbff, 0x0a1d6e, 1.25));
 const sun = new THREE.DirectionalLight(0xfff0d8, 3.8); sun.position.set(-6, 15, -5); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.camera.left = -20; sun.shadow.camera.right = 20; sun.shadow.camera.top = 18; sun.shadow.camera.bottom = -18; sun.shadow.camera.near = .5; sun.shadow.camera.far = 48; sun.shadow.bias = -.00035; sun.shadow.radius = 4; scene.add(sun);
-const cyanLight = new THREE.PointLight(0x26dbff, 7, 32, 2); cyanLight.position.set(-8, 6, -1); scene.add(cyanLight);
-const pinkLight = new THREE.PointLight(0xff4fa7, 3.5, 28, 2); pinkLight.position.set(10, 5, 6); scene.add(pinkLight);
+const cyanLight = new THREE.PointLight(0x26dbff, 4.8, 32, 2); cyanLight.position.set(-8, 6, -1); scene.add(cyanLight);
+const pinkLight = new THREE.PointLight(0xff4fa7, 2.0, 28, 2); pinkLight.position.set(10, 5, 6); scene.add(pinkLight);
 const goldLight = new THREE.PointLight(0xffbb31, 2, 22, 2); goldLight.position.set(-5, 4, -6); scene.add(goldLight);
 
 function mat(color, opts = {}) { return new THREE.MeshPhysicalMaterial({ color, roughness: opts.roughness ?? .16, metalness: opts.metalness ?? .05, clearcoat: opts.clearcoat ?? .92, clearcoatRoughness: opts.clearcoatRoughness ?? .06, emissive: opts.emissive ?? 0, emissiveIntensity: opts.emissiveIntensity ?? 0, transparent: opts.transparent ?? false, opacity: opts.opacity ?? 1, side: opts.side ?? THREE.FrontSide }); }
 const floorMat = mat(0x075ac4, { roughness: .44, metalness: .01, clearcoat: .24 });
 // Keep the court lightweight while giving it the wet, polished gel-glass read
 // from the source clips.
-floorMat.envMapIntensity = .18; floorMat.specularIntensity = .34; floorMat.roughness = .62; floorMat.clearcoat = 0; floorMat.clearcoatRoughness = .08;
+floorMat.envMapIntensity = .28; floorMat.specularIntensity = .46; floorMat.roughness = .30; floorMat.clearcoat = .42; floorMat.clearcoatRoughness = .06;
 const frameMat = mat(0x052e87, { roughness: .18, metalness: .45, clearcoat: .86 });
 const glassMat = mat(0x28c6f1, { roughness: .05, transparent: true, opacity: .07, side: THREE.DoubleSide });
 const whiteMat = mat(0xe9ffff, { roughness: .16, clearcoat: 1 });
@@ -137,16 +137,16 @@ const RIG = {
   torsoY: 1.24,
   headY: 1.88,
   pelvisY: .84,
-  shoulderLocal: { x: .235, y: .27, z: 0 },
-  hipLocal: { x: .135, y: -.06, z: 0 },
+  shoulderLocal: { x: .20, y: .27, z: 0 },
+  hipLocal: { x: .12, y: -.02, z: 0 },
   // The reels use long, loose noodle arms that can reach above the head
   // without turning the torso into a bulky capsule.
   armUpperLen: .34,
   armLowerLen: .31,
   legUpperLen: .39,
   legLowerLen: .38,
-  armR0: .042, armR1: .066,
-  legR0: .064, legR1: .096
+  armR0: .040, armR1: .052,
+  legR0: .056, legR1: .070
 };
 
 const ragdollKeys = ['torso', 'pelvis', 'head', 'upperL', 'lowerL', 'upperR', 'lowerR', 'thighL', 'shinL', 'thighR', 'shinR'];
@@ -591,7 +591,7 @@ const aeroBubbles = [];
 const bubbleMat = new THREE.MeshPhysicalMaterial({ color: 0x9cfaff, transparent: true, opacity: .24, roughness: .05, metalness: .05, clearcoat: 1, depthWrite: false });
 for (let i = 0; i < 20; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(.08 + (i % 4) * .035, 12, 8), bubbleMat.clone()); b.position.set((Math.random() - .5) * 30, 1.2 + Math.random() * 8, -12 + Math.random() * 26); b.userData.phase = Math.random() * 6.28; b.userData.speed = .08 + Math.random() * .12; scene.add(b); aeroBubbles.push(b); }
 const scoreCanvas = document.createElement('canvas'); scoreCanvas.width = 640; scoreCanvas.height = 170; const scoreCtx = scoreCanvas.getContext('2d'); scoreCtx.fillStyle = '#052367'; scoreCtx.fillRect(0, 0, 640, 170); scoreCtx.strokeStyle = '#7cf7ff'; scoreCtx.lineWidth = 8; scoreCtx.strokeRect(6, 6, 628, 158); scoreCtx.fillStyle = '#bbffff'; scoreCtx.font = '900 82px ui-monospace, monospace'; scoreCtx.textAlign = 'center'; scoreCtx.fillText('00  00', 320, 112); const scoreTexture = new THREE.CanvasTexture(scoreCanvas); const scorePanel = new THREE.Mesh(new THREE.PlaneGeometry(6.1, 1.62), new THREE.MeshBasicMaterial({ map: scoreTexture, transparent: true, side: THREE.DoubleSide })); scorePanel.position.set(0, 8.2, 14.32); scorePanel.rotation.y = Math.PI; hall.add(scorePanel);
-for (const x of [-2.6, 2.6]) box([.14, 9, .14], [x, 4.5, 14.45], frameMat);
+for (const x of [-2.6, 2.6]) box([.14, 9, .14], [x, 4.5, 14.45], frameMat, hall);
 let worldScoreKey = '';
 function updateWorldScore() {
   if (!scoreCtx || !scoreTexture) return;
@@ -962,10 +962,10 @@ function createAvatar(color, accent, name) {
   const body = mat(color, { roughness: .13, metalness: .02, clearcoat: 1, clearcoatRoughness: .035, emissive: color, emissiveIntensity: .06 });
   const shell = createAeroShellMaterial();
   const root = new THREE.Group();
-  const torso = new THREE.Mesh(createPearGeometry(), body); torso.scale.set(.86, 1.02, .75); root.add(torso);
-  const torsoShell = new THREE.Mesh(createPearGeometry(), shell); torsoShell.scale.set(.92, 1.07, .82); root.add(torsoShell);
+  const torso = new THREE.Mesh(createPearGeometry(), body); torso.scale.set(.74, .99, .64); root.add(torso);
+  const torsoShell = new THREE.Mesh(createPearGeometry(), shell); torsoShell.scale.set(.80, 1.04, .70); root.add(torsoShell);
   const head = new THREE.Mesh(new THREE.SphereGeometry(.155, 22, 16), body); root.add(head);
-  const headShell = new THREE.Mesh(new THREE.SphereGeometry(.192, 22, 16), shell); root.add(headShell);
+  const headShell = new THREE.Mesh(new THREE.SphereGeometry(.166, 22, 16), shell.clone()); headShell.material.opacity = .16; root.add(headShell);
   const armL = createNoodleLimb(body, shell, RIG.armR0), armR = createNoodleLimb(body, shell, RIG.armR0);
   const legL = createNoodleLimb(body, shell, RIG.legR0), legR = createNoodleLimb(body, shell, RIG.legR0);
   for (const limb of [armL, armR, legL, legR]) { root.add(limb.core, limb.shell); limb.core.castShadow = true; }
@@ -979,7 +979,7 @@ function createAvatar(color, accent, name) {
     thighL: proxy('thighL'), shinL: proxy('shinL'), thighR: proxy('thighR'), shinR: proxy('shinR'),
     handL: proxy('handL'), handR: proxy('handR'), footL: proxy('footL'), footR: proxy('footR')
   };
-  const ring = torus(.5, .024, new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: .78 })); ring.rotation.x = -Math.PI / 2; ring.position.y = .03; scene.add(ring);
+  const ring = torus(.46, .024, new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: name === 'you' ? .28 : .62 })); ring.rotation.x = -Math.PI / 2; ring.position.y = .03; scene.add(ring);
   const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1.08, .72), shadowMaterial.clone()); shadow.rotation.x = -Math.PI / 2; shadow.position.y = .018; scene.add(shadow);
   root.userData = {
     root, parts, ring, shadow, name, color, accent,
@@ -1066,10 +1066,10 @@ function updateBallTrail() {
     const view = cameraView.clone().sub(p).normalize();
     const side = tangent.clone().cross(view);
     if (side.lengthSq() < 1e-6) side.set(1, 0, 0); else side.normalize();
-    const w = .18 * (1 - i / 18), a = i * 2 * 3, b = a + 3;
+    const w = .09 * Math.pow(Math.max(0, 1 - i / 16), 1.35), a = i * 2 * 3, b = a + 3;
     trailRibbonPositions[a] = p.x + side.x * w; trailRibbonPositions[a + 1] = p.y + side.y * w; trailRibbonPositions[a + 2] = p.z + side.z * w;
     trailRibbonPositions[b] = p.x - side.x * w; trailRibbonPositions[b + 1] = p.y - side.y * w; trailRibbonPositions[b + 2] = p.z - side.z * w;
-    const c = new THREE.Color().setHSL((colorOffset + i * .075) % 1, .86, .70 - i * .012);
+    const c = new THREE.Color(0xffffff).lerp(new THREE.Color(0x42dfff), i / 15); c.multiplyScalar(.92 - i * .025);
     trailRibbonColors[a] = trailRibbonColors[b] = c.r; trailRibbonColors[a + 1] = trailRibbonColors[b + 1] = c.g; trailRibbonColors[a + 2] = trailRibbonColors[b + 2] = c.b;
   }
   trailRibbonGeometry.attributes.position.needsUpdate = true;
@@ -1566,7 +1566,8 @@ function sendBall(from, type = 'receive', opts = {}) {
     if (opts.parry) {
       state.hitstop = .18; state.styleMeter = clamp(state.styleMeter + 18, 0, 100); triggerSlowMo(.30, .22);
     } else if (type === 'spike' && !opts.charged) {
-      state.hitstop = .10; triggerSlowMo(.18, .34);
+      if (ballState.contactTarget) ballState.beat = [Math.max(state.hitstop, .10), .34];
+      else { state.hitstop = .10; triggerSlowMo(.18, .34); }
     }
   } else if (from === 'mate') {
     // The teammate can save a bad ball with a high cooperative set, or finish a launch with a spike.
@@ -2309,7 +2310,7 @@ function updateBall(dt) {
   // A teammate or CPU touch travels into the hand envelope over a few frames.
   // This preserves the readable contact without a one-frame ball teleport.
   if (ballState.contactTimer > 0 && ballState.contactTarget) {
-    ballGroup.position.lerp(ballState.contactTarget, clamp(dt / Math.max(.001, ballState.contactDuration), 0, 1));
+    ballGroup.position.lerp(ballState.contactTarget, clamp(dt / Math.max(.001, ballState.contactTimer), 0, 1));
     ballState.contactTimer -= dt;
     ballGroup.rotation.x += dt * 4.4;
     ballGroup.rotation.z += dt * 3.5;
@@ -2445,8 +2446,9 @@ function updateBall(dt) {
       defender.actionDuration = .4;
       defender.actionTimer = .4;
     }
-    const naturalRead = cpuPlay.touches > 0 || ballState.vy < 0 || ballGroup.position.y < 2.35;
-    const canAttempt = state.cpuSaveAttemptRally !== state.roundRally && naturalRead;
+    const readHeight = defender ? defender.y + (ballGroup.position.y > 2.25 ? 1.95 : 1.28) + .35 : 0;
+    const naturalRead = cpuPlay.touches > 0 || ballState.vy < 0 || ballGroup.position.y < 2.15;
+    const canAttempt = state.cpuSaveAttemptRally !== state.roundRally && naturalRead && (ballGroup.position.y <= readHeight || ballState.vy < -.25);
     // Fast balls are harder to dig, so a set-up spike beats a floated receive.
     // A spike straight off the serve or a CPU return is read early, so it keeps the normal dig chance.
     const heat = state.setUpSpike ? clamp((Math.hypot(ballState.vx, ballState.vy, ballState.vz) - 12) / 8, 0, 1) * .55 : 0;
@@ -2487,7 +2489,7 @@ function updateBall(dt) {
         defender.action = 'dive'; defender.actionDuration = .24; defender.actionTimer = .24;
         setMessage(defender === cpuMate ? 'cpu mate lunged late' : 'cpu lunged late · punish the gap');
       }
-    } else if (defender && bestHorizontal < 4.45 && ballGroup.position.y < 2.15 && canAttempt) {
+    } else if (defender && bestHorizontal > 1.35 && bestHorizontal < 4.45 && ballGroup.position.y < 1.35 && canAttempt) {
       // A late lunge is a visible, physical contest. It gets one bounded
       // success window when the defender is close enough, otherwise the same
       // impulse hands off to the Rapier ragdoll instead of teleporting a save.
@@ -2753,8 +2755,13 @@ function poseAvatar(a, t, dt = .016) {
   const touching = a === { you: player, mate, cpu, cpuMate }[state.lastTouch] && (ballState.contactTarget || state.hitstop > 0) && (isSpike || isReceive || isSet || isBlock) && contactDistance < 3;
   if (isSpike && (touching || actionProg > .22) && contactDistance < 3.0) {
     const target = contactLocal(liveContact);
-    elbowR = shoulderR.clone().lerp(target, .48).add(v(.08, .03, -.04));
-    handR = handFromBall(target, shoulderR).add(v(-.035, .015, .035));
+    // The camera reads screen-right as local -X. Choose the nearer arm so the
+    // spike never crosses the throat when the aim ray moves across center.
+    const hitLeft = target.x < 0;
+    const shoulder = hitLeft ? shoulderL : shoulderR;
+    const elbow = shoulder.clone().lerp(target, .48).add(v(hitLeft ? -.08 : .08, .03, -.04));
+    const hand = handFromBall(target, shoulder).add(v(hitLeft ? .035 : -.035, .015, .035));
+    if (hitLeft) { elbowL = elbow; handL = hand; } else { elbowR = elbow; handR = hand; }
   } else if ((isReceive || isSet) && (touching || actionProg > .16) && contactDistance < 2.7) {
     const target = contactLocal(liveContact);
     const spread = isReceive ? .045 : .11;
