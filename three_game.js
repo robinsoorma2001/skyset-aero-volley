@@ -82,7 +82,7 @@ function mat(color, opts = {}) { return new THREE.MeshPhysicalMaterial({ color, 
 const floorMat = mat(0x075ac4, { roughness: .44, metalness: .01, clearcoat: .24 });
 // Keep the court lightweight while giving it the wet, polished gel-glass read
 // from the source clips.
-floorMat.envMapIntensity = .14; floorMat.specularIntensity = .32; floorMat.roughness = .42; floorMat.clearcoat = .22; floorMat.clearcoatRoughness = .08;
+floorMat.envMapIntensity = .10; floorMat.specularIntensity = .23; floorMat.roughness = .50; floorMat.clearcoat = .14; floorMat.clearcoatRoughness = .08;
 const frameMat = mat(0x052e87, { roughness: .18, metalness: .45, clearcoat: .86 });
 const glassMat = mat(0x28c6f1, { roughness: .05, transparent: true, opacity: .07, side: THREE.DoubleSide });
 const whiteMat = mat(0xe9ffff, { roughness: .16, clearcoat: 1 });
@@ -2890,7 +2890,7 @@ function poseAvatar(a, t, dt = .016) {
   root.rotation.z = damp(root.rotation.z, clamp(localRight * .014 + (a.wallRun ? -a.wallSide * .48 : 0), -.58, .58), 12, dt);
   a.ring.position.set(a.x, .035, a.z);
   a.ring.scale.setScalar(1 + (action === 'launch' ? .2 : 0) + Math.sin(t * 7) * .025);
-  a.ring.material.opacity = a === player ? .8 : .32;
+  a.ring.material.opacity = a === player ? .28 : .32;
   a.shadow.position.set(a.x, .022, a.z);
   a.shadow.scale.set(1 + a.y * .1, 1 / (1 + a.y * .1), 1);
   syncRagdollPose(a);
