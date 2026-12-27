@@ -1729,7 +1729,7 @@ function resetRound() {
   const cpuServe = state.mode === 'cpu' && state.serveOwner === 'cpu';
   state.roundTime = 0; state.roundRally = cpuServe ? 1 : 0; state.grace = 7.0; state.cpuCooldown = .8; state.touchCooldown = .4; state.lastTouch = 'cpu'; state.playerTouched = false; state.userActed = false; state.serveTossed = false; state.cpuServe = cpuServe; state.engaged = false; state.cpuSaveAttemptRally = -1; state.cpuBlockAttemptRally = -1;
   cpuPlay.touches = 0; cpuPlay.next = null; cpuPlay.gap = Infinity; cpuPlay.blocker = null;
-  player.swingLock = 0; player.airSwing = false; player.missedSpike = false;
+  player.swingLock = 0; player.airSwing = false; player.missedSpike = false; player.jumpBuffer = 0; for (const key of Object.keys(inputBuffer)) delete inputBuffer[key];
   trailReady = false;
   state.callout = 0; frame.classList.remove('callout');
   state.hitstop = 0; state.slowMo = 0; state.cpuSetUp = 0; state.setUpSpike = false; state.mateComboReady = 0; state.mateSetSpot = null; state.mateSetAssist = false; state.mateSetAssistRally = -1; state.mateWingAssistRally = -1; state.mateWingAssistDelay = 0; state.cpuWingAssistRally = -1; state.cpuWingAssistDelay = 0; frame.classList.remove('slowmo'); ballState.bounces = 0; ballState.netLock = 0; ballState.curveX = 0; ballState.topspin = 0; ballState.contactTarget = null; ballState.contactStart = null; ballState.contactElapsed = 0; ballState.contactTimer = 0; ballState.contactDuration = .075; ballState.beat = null; ballState.fx = null; ballState.wind = activeMap().wind * (Math.random() < .5 ? -1 : 1);
