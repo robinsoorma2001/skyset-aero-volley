@@ -3711,6 +3711,7 @@ function update(dt, t) {
     // Keep the staging walk as the only horizontal integrator for the server.
     // Without this reset, the previous rally velocity is integrated once by
     // updateAvatar and once again by the grounded staging step.
+    const stagedVx = cpu.vx, stagedVz = cpu.vz;
     if (stageCpuServe) { cpu.vx = 0; cpu.vz = 0; }
     updateAvatar(player, simDt, false);
     updateAvatar(cpu, simDt, false);
@@ -3718,18 +3719,24 @@ function update(dt, t) {
     // Stage the next CPU server during the point pause. Wait for the winner's
     // celebration hop to land, then move with bounded ground velocity so the
     // retreat reads as a run rather than an airborne drift.
+    const serveGapX = clamp(cpu.x, -4.5, 4.5) - cpu.x, serveGapZ = 7.4 - cpu.z, serveGap = Math.hypot(serveGapX, serveGapZ);
     if (stageCpuServe && cpu.y <= .02) {
-      const serveStepX = clamp((clamp(cpu.x, -4.5, 4.5) - cpu.x) * 6.0, -7.0, 7.0);
-      const serveStepZ = clamp((7.4 - cpu.z) * 6.0, -7.0, 7.0);
-      cpu.prevVx = cpu.vx; cpu.prevVz = cpu.vz;
-      cpu.vx = serveStepX; cpu.vz = serveStepZ;
-      cpu.x = clamp(cpu.x + serveStepX * simDt, -12.1, 12.1);
-      cpu.z = clamp(cpu.z + serveStepZ * simDt, .75, 8.25);
-      cpu.action = Math.hypot(serveStepX, serveStepZ) > .12 ? 'run' : 'idle';
+      // One speed cap for the whole move, and keep the last staged velocity so
+      // the pose does not read every frame as a hard start.
+      const pace = Math.min(7, serveGap * 6) / Math.max(serveGap, .001);
+      cpu.prevVx = stagedVx; cpu.prevVz = stagedVz;
+      cpu.vx = serveGapX * pace; cpu.vz = serveGapZ * pace;
+      cpu.x = clamp(cpu.x + cpu.vx * simDt, -12.1, 12.1);
+      cpu.z = clamp(cpu.z + cpu.vz * simDt, .75, 8.25);
+      // Run facing the way it travels, then turn to the net for the serve.
+      cpu.facing = serveGap > .6 ? Math.atan2(cpu.vx, cpu.vz) : dampAngle(cpu.facing, Math.PI, 14, simDt);
+      cpu.action = Math.hypot(cpu.vx, cpu.vz) > .12 ? 'run' : 'idle';
       cpu.actionTimer = Math.max(cpu.actionTimer, .12);
     }
     updateMate(simDt);
-    if (state.pointTimer <= 0) {
+    // Hold the serve until the server is on the line, for at most one more second.
+    const serverReady = !stageCpuServe || state.scoreCpu >= 5 || serveGap < .1 || state.pointTimer < -1;
+    if (state.pointTimer <= 0 && serverReady) {
       if (state.scoreYou >= 5 || state.scoreCpu >= 5) {
         if (document.pointerLockElement === canvas) document.exitPointerLock?.();
         state.screen = 'end';
