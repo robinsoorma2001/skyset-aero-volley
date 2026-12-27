@@ -1773,6 +1773,26 @@ function sendBall(from, type = 'receive', opts = {}) {
   }
 }
 
+// Optional player opening serve. The reels start from a deliberate toss and
+// this gives the player authorship of the first arc instead of waiting for an
+// AI launch. Enter/R on the fresh serve uses the current look ray laterally.
+function playerServe() {
+  if (state.screen !== 'live' || state.roundRally > 0 || player.ragdoll?.active) return false;
+  state.userActed = true; state.engaged = true; state.grace = 99;
+  const basis = getLookBasis(look.yaw, look.pitch);
+  const launch = v(player.x + basis.flatForward.x * .32, 1.58, player.z + basis.flatForward.z * .32);
+  const target = v(clamp(player.x + basis.flatForward.x * 7.0, -8.8, 8.8), .32, 5.9);
+  const solved = solveBallisticVelocity(launch, target, .98, 3.82, true, 1.25);
+  ballGroup.position.copy(launch); ballState.contactTarget = null; ballState.contactTimer = 0;
+  ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
+  ballState.curveX = clamp(basis.right.x * 1.6, -2.2, 2.2); ballState.topspin = 1.4; ballState.netLock = .02;
+  state.lastTouch = 'you'; state.playerTouched = true; state.rally++; state.roundRally = 1; state.touchCooldown = .22; state.cpuCooldown = .08;
+  player.action = 'receive'; player.actionDuration = .42; player.actionTimer = .22; player.facing = look.yaw;
+  showCallout('SERVE', 'aim the opening line', '#fff36a'); setMessage('serve away · read the return');
+  starFlash(launch, 1.85); burst(launch, 0xffef52, 12); aeroTone(520, .10, .03, 'triangle');
+  return true;
+}
+
 function tryTouch(type) {
   if (state.screen !== 'live' || state.touchCooldown > 0 || player.ragdoll?.active) return;
   let shotType = type;
@@ -3550,6 +3570,7 @@ window.addEventListener('keydown', e => {
   if ([' ', 'space', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
   if (k === 'escape' && document.pointerLockElement === canvas) document.exitPointerLock?.();
   if (k === 'p' && !e.repeat && (state.screen === 'menu' || practice.active)) { setPracticeMode(!practice.active); return; }
+  if (!e.repeat && k === 'enter' && state.screen === 'live' && state.roundRally === 0) { playerServe(); return; }
   if (!e.repeat && k === 'r') resetGame();
   if (!e.repeat && k === 't' && practice.active) {
     const basis = getLookBasis(look.yaw, 0);
