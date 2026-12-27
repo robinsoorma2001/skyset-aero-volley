@@ -642,7 +642,7 @@ function applyMap(mapId = 'atrium') {
   const cfg = MAPS[mapId] || MAPS.atrium;
   state.map = mapId in MAPS ? mapId : 'atrium';
   floorMat.color.setHex(0xffffff); frameMat.color.setHex(cfg.frame); glassMat.color.setHex(cfg.glass);
-  courtLineMat.color.setHex(state.map === 'pool' || state.map === 'beach' || state.map === 'arcade' ? 0x06215d : 0xe9ffff);
+  courtLineMat.color.setHex(0xe9ffff);
   scene.background.setHex(cfg.bg); scene.fog.color.set(WORLDS[state.map].sky[2]); scene.fog.near = 45; scene.fog.far = 135;
   redrawSky(state.map); redrawLand(state.map); redrawFloor(state.map);
   hill.material.color.setHex(state.map === 'pool' ? 0x3bd8a1 : state.map === 'beach' ? 0x55c98c : state.map === 'arcade' ? 0x7f54c8 : 0x4cc56b);
@@ -852,11 +852,18 @@ const netCurtain = new THREE.Mesh(new THREE.PlaneGeometry(26.5, 3.12), new THREE
 netCurtain.position.set(0, 1.81, .012); scene.add(netCurtain);
 
 const particles = [];
+// Reuse the heavy transient geometries. Per-hit materials still carry their
+// own opacity and colour, while these immutable buffers stay resident.
+const burstGeometry = new THREE.SphereGeometry(1, 7, 6);
+const burstSpecialGeometry = new THREE.SphereGeometry(1, 8, 7);
+const impactRingGeometry = new THREE.TorusGeometry(.28, .007, 6, 48);
+const wallRippleGeometry = new THREE.TorusGeometry(.18, .018, 8, 24);
 function burst(pos, color, count = 12) {
   const special = count >= 18;
   for (let i = 0; i < count; i++) {
     const radius = special ? .055 + Math.random() * .10 : .04 + Math.random() * .05;
-    const m = new THREE.Mesh(new THREE.SphereGeometry(radius, special ? 8 : 7, special ? 7 : 6), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 1, blending: special ? THREE.AdditiveBlending : THREE.NormalBlending }));
+    const m = new THREE.Mesh(special ? burstSpecialGeometry : burstGeometry, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 1, blending: special ? THREE.AdditiveBlending : THREE.NormalBlending }));
+    m.scale.setScalar(radius); m.userData.sharedGeometry = true;
     m.position.copy(pos); m.userData.life = special ? .42 + Math.random() * .42 : .55 + Math.random() * .45;
     const spread = special ? 7.5 : 5;
     m.userData.v = v((Math.random() - .5) * spread, Math.random() * (special ? 6.5 : 4) + 1, (Math.random() - .5) * spread);
@@ -864,7 +871,8 @@ function burst(pos, color, count = 12) {
   }
 }
 function impactRing(pos, color = 0x9cffff) {
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(.28, .007, 6, 48), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).lerp(new THREE.Color(0xffffff), .7), transparent: true, opacity: .95, depthWrite: false }));
+  const ring = new THREE.Mesh(impactRingGeometry, new THREE.MeshBasicMaterial({ color: new THREE.Color(color).lerp(new THREE.Color(0xffffff), .7), transparent: true, opacity: .95, depthWrite: false }));
+  ring.userData.sharedGeometry = true;
   ring.position.copy(pos);
   // Ground rings stay horizontal. Contact rings need to face the camera so a
   // freeze-frame reads as an impact halo instead of a one-pixel cyan bar.
@@ -893,7 +901,7 @@ function starFlash(pos, size = 1.5) {
   s.position.copy(pos); s.scale.setScalar(size); s.renderOrder = 20;
   s.userData.life = .14; s.userData.star = size; scene.add(s); particles.push(s);
 }
-function wallRipple(side, y, z) { const r = new THREE.Mesh(new THREE.TorusGeometry(.18, .018, 8, 24), new THREE.MeshBasicMaterial({ color: 0x8efaff, transparent: true, opacity: .9, depthWrite: false })); r.position.set(side * 12.65, y, z); r.rotation.y = Math.PI / 2; r.userData.life = .34; r.userData.v = v(0, 0, 0); r.userData.ring = true; r.userData.wall = true; scene.add(r); particles.push(r); }
+function wallRipple(side, y, z) { const r = new THREE.Mesh(wallRippleGeometry, new THREE.MeshBasicMaterial({ color: 0x8efaff, transparent: true, opacity: .9, depthWrite: false })); r.position.set(side * 12.65, y, z); r.rotation.y = Math.PI / 2; r.userData.life = .34; r.userData.v = v(0, 0, 0); r.userData.ring = true; r.userData.wall = true; r.userData.sharedGeometry = true; scene.add(r); particles.push(r); }
 
 function createAeroShellMaterial() {
   return new THREE.MeshPhysicalMaterial({
@@ -3459,7 +3467,7 @@ function update(dt, t) {
     else { p.position.addScaledVector(p.userData.v, simDt); p.userData.v.y -= 8 * simDt; }
     p.material.opacity = clamp(p.userData.life / (p.userData.ring ? .30 : 1), 0, 1);
   }
-  for (let i = particles.length - 1; i >= 0; i--) if (particles[i].userData.life <= 0) { const fx = particles[i]; scene.remove(fx); fx.geometry?.dispose?.(); fx.material?.dispose?.(); particles.splice(i, 1); }
+  for (let i = particles.length - 1; i >= 0; i--) if (particles[i].userData.life <= 0) { const fx = particles[i]; scene.remove(fx); if (!fx.userData.sharedGeometry) fx.geometry?.dispose?.(); fx.material?.dispose?.(); particles.splice(i, 1); }
   if (state.callout > 0) { state.callout -= dt; if (state.callout <= 0) frame.classList.remove('callout'); }
 
   // Fixed-timestep Rapier stepping (120Hz substeps for crisp, stable jointed ragdoll contacts).
