@@ -1668,7 +1668,7 @@ function resetRound() {
     const solved = solveBallisticVelocity(launch, target, .98, NET_TOP_Y + .22, true, 1.25);
     ballGroup.position.copy(launch); ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz; ballState.netLock = .02;
     cpu.action = 'serve'; cpu.actionDuration = .3; cpu.actionTimer = .3; cpu.facing = Math.atan2(target.x - cpu.x, target.z - cpu.z);
-    showCallout('GOLD SERVE', 'read the drop · move under it', '#ff82c5'); setMessage('gold serve · move under it');
+    showCallout('ROSE SERVE', 'read the drop · move under it', '#ff82c5'); setMessage('rose serve · move under it');
   } else {
     ballGroup.position.set(clamp(player.x * .2, -2.5, 2.5), 3.25, -1.15);
     ballState.vx = (Math.random() - .5) * .9; ballState.vy = 4.2; ballState.vz = -2.8;
