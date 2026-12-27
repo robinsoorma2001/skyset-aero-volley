@@ -1453,7 +1453,10 @@ function computePlayerShotFromLookRay(type, fromPos, pace = 1) {
     // Steep downward spikes from high above the net drive hard straight along the look ray.
     const speed = fromPos.y > 3.1 ? 18.2 : 15.4;
     flightTime = clamp(horizDist / speed, .30, .92);
-    minNetClearY = fromPos.y > 2.8 ? 3.52 : 3.68;
+    // The visible ball shell is .265 m tall and the tape reaches 3.42 m.
+    // Keep the centre above that full envelope so a hard spike cannot clip
+    // the net when the solver samples the crossing between frames.
+    minNetClearY = 3.74;
   } else if (type === 'setterDump') {
     // A setter dump is a fast, short touch over the tape. It keeps the user's
     // look ray as the target while forcing a low trajectory that the defender
