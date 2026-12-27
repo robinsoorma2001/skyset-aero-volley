@@ -2489,7 +2489,11 @@ function driveCpu(a, partner, dt) {
     targetZ = 5.4;
     if (state.cpuDifficulty > 1 && (state.lastTouch === 'mate' || state.lastTouch === 'you') && ball.z < .25) {
       const line = clamp(ball.x + Math.tan(clamp(look.yaw, -1, 1)) * (1 - ball.z), -9, 9);
-      blocker = Math.abs(a.x - line) < Math.abs(partner.x - line);
+      // Keep the defensive role assignment stable for the whole read. If each
+      // avatar recomputes this independently as velocities cross, the pair can
+      // swap lanes mid-approach and look like a teleport instead of a rotation.
+      if (!cpuPlay.blocker) cpuPlay.blocker = Math.abs(cpu.x - line) <= Math.abs(cpuMate.x - line) ? cpu : cpuMate;
+      blocker = cpuPlay.blocker === a;
       targetX = blocker ? line : (line + read) * .5;
       targetZ = blocker ? 1.25 : 5.6;
     }
