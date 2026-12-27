@@ -1864,8 +1864,10 @@ function updateWing(a, goldSide, dt) {
   const landing = estimateBallLanding(ballGroup.position, ballState);
   const threat = state.userActed && state.roundRally > 0 && (goldSide ? ballState.vz < -.1 : ballState.vz > .1);
   const zHome = goldSide ? -6.6 : 6.6;
-  const zTarget = threat ? clamp(landing.z + (goldSide ? -.35 : .35), goldSide ? -7.4 : 5.2, goldSide ? -4.7 : 7.7) : zHome;
-  const xTarget = threat ? clamp(landing.x * .62 + (goldSide ? -1.0 : 1.0), -7.0, 7.0) : (goldSide ? -5.1 : 5.1);
+  const zTarget = threat ? clamp(landing.z + (goldSide ? -.35 : .35), goldSide ? -7.8 : 5.2, goldSide ? -6.0 : 7.7) : zHome;
+  const xTarget = threat
+    ? (goldSide ? clamp(landing.x * .42 - 3.8, -7.3, -3.8) : clamp(landing.x * .42 + 3.8, 3.8, 7.3))
+    : (goldSide ? -5.1 : 5.1);
   a.prevVx = a.vx; a.prevVz = a.vz; a.prevVy = a.vy;
   a.vx = approach(a.vx, clamp((xTarget - a.x) * 2.6, -3.4, 3.4), dt * 7.5);
   a.vz = approach(a.vz, clamp((zTarget - a.z) * 2.6, -3.4, 3.4), dt * 7.5);
