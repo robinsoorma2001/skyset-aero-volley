@@ -589,7 +589,7 @@ const hill = new THREE.Mesh(new THREE.SphereGeometry(12, 32, 12, 0, Math.PI * 2,
 const aeroBubbles = [];
 const bubbleMat = new THREE.MeshPhysicalMaterial({ color: 0x9cfaff, transparent: true, opacity: .24, roughness: .05, metalness: .05, clearcoat: 1, depthWrite: false });
 for (let i = 0; i < 20; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(.08 + (i % 4) * .035, 12, 8), bubbleMat.clone()); b.position.set((Math.random() - .5) * 30, 1.2 + Math.random() * 8, -12 + Math.random() * 26); b.userData.phase = Math.random() * 6.28; b.userData.speed = .08 + Math.random() * .12; scene.add(b); aeroBubbles.push(b); }
-const scoreCanvas = document.createElement('canvas'); scoreCanvas.width = 640; scoreCanvas.height = 170; const scoreCtx = scoreCanvas.getContext('2d'); scoreCtx.fillStyle = '#052367'; scoreCtx.fillRect(0, 0, 640, 170); scoreCtx.strokeStyle = '#7cf7ff'; scoreCtx.lineWidth = 8; scoreCtx.strokeRect(6, 6, 628, 158); scoreCtx.fillStyle = '#bbffff'; scoreCtx.font = '900 82px ui-monospace, monospace'; scoreCtx.textAlign = 'center'; scoreCtx.fillText('00  00', 320, 112); const scoreTexture = new THREE.CanvasTexture(scoreCanvas); const scorePanel = new THREE.Mesh(new THREE.PlaneGeometry(6.1, 1.62), new THREE.MeshBasicMaterial({ map: scoreTexture, transparent: true, side: THREE.DoubleSide })); scorePanel.position.set(0, 8.2, 14.32); scorePanel.rotation.y = Math.PI; hall.add(scorePanel);
+const scoreCanvas = document.createElement('canvas'); scoreCanvas.width = 640; scoreCanvas.height = 170; const scoreCtx = scoreCanvas.getContext('2d'); scoreCtx.fillStyle = '#052367'; scoreCtx.fillRect(0, 0, 640, 170); scoreCtx.strokeStyle = '#7cf7ff'; scoreCtx.lineWidth = 8; scoreCtx.strokeRect(6, 6, 628, 158); scoreCtx.fillStyle = '#bbffff'; scoreCtx.font = '900 82px ui-monospace, monospace'; scoreCtx.textAlign = 'center'; scoreCtx.fillText('00  00', 320, 112); const scoreTexture = new THREE.CanvasTexture(scoreCanvas); const scorePanel = new THREE.Mesh(new THREE.PlaneGeometry(6.1, 1.62), new THREE.MeshBasicMaterial({ map: scoreTexture, transparent: true, side: THREE.DoubleSide })); scorePanel.position.set(0, 8.72, 14.32); scorePanel.rotation.y = Math.PI; hall.add(scorePanel);
 for (const x of [-2.6, 2.6]) box([.14, 9, .14], [x, 4.5, 14.45], frameMat, hall);
 let worldScoreKey = '';
 function updateWorldScore() {
@@ -601,7 +601,7 @@ function updateWorldScore() {
 }
 // Hanging plants and vines sell the open-air reference without blocking play.
 const vineMat = mat(0x1dbe66, { roughness: .32, clearcoat: .35 });
-for (const [x, z, len] of [[-13, 13.5, 2.5], [-6, 13.8, 1.7], [8, 13.7, 2.2], [14, 13.3, 1.3]]) { const g = new THREE.Group(); g.position.set(x, 11.2, z); const stem = new THREE.Mesh(new THREE.CylinderGeometry(.035, .05, len, 8), vineMat); stem.position.y = -len / 2; g.add(stem); for (let i = 0; i < 4; i++) { const leaf = new THREE.Mesh(new THREE.SphereGeometry(.13, 8, 6), vineMat); leaf.scale.set(.65, .22, 1); leaf.position.set(Math.sin(i * 2.1) * .22, -len * (.2 + i * .18), Math.cos(i) * .08); g.add(leaf); } hall.add(g); }
+for (const [x, z, len] of [[-13, 13.5, 2.5], [-6, 13.8, 1.7], [8, 13.7, 2.2], [14, 13.3, 1.3]]) { const g = new THREE.Group(); g.position.set(x, 11.2, z); const stem = new THREE.Mesh(new THREE.CylinderGeometry(.045, .07, len, 8), vineMat); stem.position.y = -len / 2; g.add(stem); for (let i = 0; i < 7; i++) { const leaf = new THREE.Mesh(new THREE.SphereGeometry(.17 + (i % 3) * .025, 10, 7), vineMat); leaf.scale.set(.82, .25, 1.18); leaf.position.set(Math.sin(i * 1.75) * (.22 + i * .025), -len * (.12 + i * .13), Math.cos(i * 1.3) * .11); g.add(leaf); } hall.add(g); }
 // AERO trick course accents. Cyan wall rails and floating hoops make the glass hall read as a playable movement space.
 const trickCourse = new THREE.Group(); hall.add(trickCourse);
 const railMat = new THREE.MeshBasicMaterial({ color: 0x65f5ff, transparent: true, opacity: .42, depthWrite: false });
@@ -652,8 +652,14 @@ function applyMap(mapId = 'atrium') {
     // Keep them high and narrow so they brighten the glass without competing
     // with the ball or the scoreboard.
     for (const [x, z, w] of [[-8.8, 10.6, 3.6], [-2.9, 11.2, 3.2], [3.5, 10.8, 3.8], [9.4, 11.1, 3.1]]) {
-      const strip = box([w, .035, .08], [x, 10.65, z], glow(0xbfffff), mapSetGroup);
+      const strip = box([.12, .045, w], [x, 10.72, z], glow(0xbfffff), mapSetGroup);
       strip.material.opacity = .82;
+    }
+    // Broad ceiling bars sit above the glass court like the fluorescent strips
+    // in the reels. Their long Z axis catches reflections as the camera moves.
+    for (const [x, z] of [[-7.0, 1.0], [0, 2.8], [7.0, 1.0]]) {
+      const panel = box([.34, .055, 6.6], [x, 10.82, z], glow(0x8ffaff), mapSetGroup);
+      panel.material.opacity = .36;
     }
   } else if (state.map === 'pool') {
     const meadowMat = new THREE.MeshBasicMaterial({ color: 0x52d987, transparent: true, opacity: .62, depthWrite: false });
@@ -1713,7 +1719,7 @@ function tryTouch(type) {
   const basis = getLookBasis(look.yaw, 0);
   const hand = v(
     player.x + basis.flatForward.x * .35,
-    player.y + (shotType === 'spike' ? 2.48 : shotType === 'set' ? 1.85 : 1.18),
+    player.y + (shotType === 'spike' ? 2.48 : shotType === 'set' ? 2.12 : 1.18),
     player.z + basis.flatForward.z * (shotType === 'spike' ? .24 : .35)
   );
   const dist = ballGroup.position.distanceTo(hand);
@@ -1739,7 +1745,7 @@ function tryTouch(type) {
   player.actionTimer = player.actionDuration * (shotType === 'spike' ? .92 : .44);
   const contactPoint = v(
     player.x + basis.flatForward.x * (shotType === 'spike' ? .24 : .48),
-    player.y + (shotType === 'spike' ? 2.48 : 1.35),
+    player.y + (shotType === 'spike' ? 2.48 : shotType === 'set' ? 2.18 : 1.35),
     player.z + basis.flatForward.z * (shotType === 'spike' ? .24 : .48)
   );
   glideBallToContact(contactPoint);
@@ -1981,6 +1987,7 @@ function updateMate(dt) {
       if (assistType === 'set') {
         const setDx = ballGroup.position.x - mate.x, setDz = ballGroup.position.z - mate.z;
         if (setDx * setDx + setDz * setDz > .04) mate.facing = Math.atan2(setDx, setDz);
+        mate.contactFacing = mate.facing;
         glideBallToContact(v(mate.x + Math.sin(mate.facing) * .34, mate.y + 2.32, mate.z + Math.cos(mate.facing) * .34), .042);
       }
       else {
@@ -2346,6 +2353,13 @@ function keepCpuLanes() {
 
 function faceAvatarToBall(a) {
   if (a.ragdoll?.active) return;
+  // A set commits the teammate's torso toward the launch lane. Do not let the
+  // generic post-touch look-at pass swivel it back toward a moving ball during
+  // the same contact glide. The hands and ball remain aligned to this heading.
+  if (a === mate && a.action === 'set' && ballState.contactTarget && Number.isFinite(a.contactFacing)) {
+    a.facing = a.contactFacing;
+    return;
+  }
   // During a touch the hands aim at the contact point, so the body has to as well.
   const at = ballState.contactTarget || ballGroup.position, dx = at.x - a.x, dz = at.z - a.z;
   if (dx * dx + dz * dz > .04) a.facing = Math.atan2(dx, dz);
