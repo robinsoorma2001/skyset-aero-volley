@@ -2458,9 +2458,13 @@ function updateBall(dt) {
       // high first dig still reads as RECEIVE before the setter callout.
       const action = cpuPlay.touches === 0 ? 'receive' : 'set';
       defender.action = action; defender.actionDuration = .4; defender.actionTimer = .4;
-      const facingX = Math.sin(defender.facing || 0), facingZ = Math.cos(defender.facing || 0);
       const handY = defender.y + (ballGroup.position.y > 2.25 ? 1.95 : 1.28);
-      glideBallToContact(v(defender.x + facingX * .42, handY, defender.z + facingZ * .42));
+      // Place the visible hand envelope on the actual defender-to-ball line.
+      // Using facing here pulled the ball sideways when a defender arrived from
+      // a diagonal, which read as a small teleport instead of a physical dig.
+      const toBallX = ballGroup.position.x - defender.x, toBallZ = ballGroup.position.z - defender.z;
+      const toBallLen = Math.max(.001, Math.hypot(toBallX, toBallZ));
+      glideBallToContact(v(defender.x + toBallX / toBallLen * .42, handY, defender.z + toBallZ / toBallLen * .42));
       sendBall(defender === cpuMate ? 'cpuMate' : 'cpu', action);
       defender.actionTimer = defender.actionDuration * .48;
       setMessage(action === 'set' ? 'cpu set · close the hitter' : defender === cpuMate ? 'cpu mate return · zone covered' : 'cpu return · body contact');
