@@ -522,6 +522,10 @@ const skyCanvas = document.createElement('canvas'); skyCanvas.width = 2048; skyC
 const skyCtx = skyCanvas.getContext('2d');
 const skyTexture = new THREE.CanvasTexture(skyCanvas); skyTexture.colorSpace = THREE.SRGBColorSpace; skyTexture.wrapS = THREE.RepeatWrapping;
 scene.add(new THREE.Mesh(new THREE.SphereGeometry(100, 48, 16, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ map: skyTexture, side: THREE.BackSide, fog: false, toneMapped: false })));
+// A low, unlit horizon skirt closes the lower side/rear seam when the over-shoulder camera turns.
+// It has no collider, writes no depth, and stays behind the court dressing.
+const horizonSkirt = new THREE.Mesh(new THREE.CylinderGeometry(99.5, 99.5, 60, 48, 1, true), new THREE.MeshBasicMaterial({ color: 0x8bd8ff, side: THREE.BackSide, fog: false, toneMapped: false, depthWrite: false }));
+horizonSkirt.position.y = -27; horizonSkirt.renderOrder = -2; scene.add(horizonSkirt);
 const land = new THREE.Mesh(new THREE.RingGeometry(14, 100, 96, 18), new THREE.MeshLambertMaterial({ vertexColors: true })); land.rotation.x = -Math.PI / 2; land.position.y = -.08; scene.add(land);
 land.geometry.setAttribute('color', land.geometry.attributes.normal.clone());
 function redrawLand(mapId) {
@@ -663,7 +667,7 @@ function applyMap(mapId = 'atrium') {
   // the deep arcade blue here made the near baseline read as a dark bar at the
   // bottom of the over-shoulder viewport.
   courtLineMat.color.setHex(state.map === 'arcade' ? 0x16458f : state.map === 'beach' ? 0xfff1bd : 0xe9ffff);
-  scene.background.setHex(cfg.bg); scene.fog.color.set(WORLDS[state.map].sky[2]); scene.fog.near = 45; scene.fog.far = 135;
+  scene.background.setHex(cfg.bg); scene.fog.color.set(WORLDS[state.map].sky[2]); scene.fog.near = 45; scene.fog.far = 135; horizonSkirt.material.color.set(WORLDS[state.map].sky[2]);
   redrawSky(state.map); redrawLand(state.map); redrawFloor(state.map);
   hill.material.color.setHex(state.map === 'pool' ? 0x3bd8a1 : state.map === 'beach' ? 0x55c98c : state.map === 'arcade' ? 0x7f54c8 : 0x4cc56b);
   // Sun Deck is the glass hall. The other three courts are open places.
@@ -1970,6 +1974,8 @@ function playerServe() {
 
 function tryTouch(type) {
   if (state.screen !== 'live' || state.touchCooldown > 0 || player.ragdoll?.active) return;
+  // One player may not play the ball twice in a row.
+  if (state.lastTouch === 'you' && state.roundRally > 0) { setMessage('one touch each · leave the next one'); return; }
   let shotType = type;
   // Commit the mannequin's facing at input time so a receive or set cannot
   // begin from the last strafe heading and swing across the back of the body.
@@ -2074,6 +2080,8 @@ function tryTouch(type) {
 // a return from across the court.
 function tryLocalCpuTouch(type = 'receive') {
   if (state.screen !== 'live' || state.mode !== 'local' || state.touchCooldown > 0 || cpu.ragdoll?.active) return;
+  // Every rose hit in a duel is aimed over the net, so a second one in a row is a fault.
+  if (state.lastTouch === 'cpu' && state.roundRally > 0) return;
   const handY = cpu.y + (type === 'spike' ? 1.82 : 1.22);
   const contact = Math.hypot(ballGroup.position.x - cpu.x, ballGroup.position.z - cpu.z, ballGroup.position.y - handY);
   if (contact > (type === 'spike' ? 2.55 : 2.95)) { setMessage('rose player · move under the ball'); return; }
