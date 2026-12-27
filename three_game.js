@@ -1790,16 +1790,30 @@ function playerServe() {
   if (state.screen !== 'live' || state.roundRally > 0 || player.ragdoll?.active) return false;
   state.userActed = true; state.engaged = true; state.grace = 99;
   const basis = getLookBasis(look.yaw, look.pitch);
-  const launch = v(player.x + basis.flatForward.x * .32, 1.58, player.z + basis.flatForward.z * .32);
-  const target = v(clamp(player.x + basis.flatForward.x * 7.0, -8.8, 8.8), .32, 5.9);
-  const solved = solveBallisticVelocity(launch, target, .98, 3.82, true, 1.25);
-  ballGroup.position.copy(launch); ballState.contactTarget = null; ballState.contactTimer = 0; trailReady = false;
+  const side = player.z <= 0 ? 1 : -1;
+  // The striking hand is above the head. Keep the launch on the same side of
+  // the net as the player even if a serve is called close to the tape.
+  const launchZ = side > 0
+    ? Math.min(player.z + basis.flatForward.z * .32, -.32)
+    : Math.max(player.z + basis.flatForward.z * .32, .32);
+  const launch = v(player.x + basis.flatForward.x * .32, 2.04, launchZ);
+  const target = v(clamp(player.x + basis.flatForward.x * 7.0, -8.8, 8.8), .32, side * 5.9);
+  const solved = solveBallisticVelocity(launch, target, .98, NET_TOP_Y + .22, true, 1.25);
+  // The opening ball can already be in flight when the player claims the
+  // serve. Glide it into the hand instead of teleporting it from the centre of
+  // the court. This is visible for a few frames and keeps the serve physical.
+  ballState.contactStart = ballGroup.position.clone();
+  ballState.contactTarget = launch.clone();
+  ballState.contactElapsed = 0;
+  ballState.contactTimer = .16;
+  ballState.contactDuration = .16;
+  ballState.fx = null; ballState.beat = null; trailReady = false;
   ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
   // A straight look should produce a straight serve. The previous right-axis
   // shortcut injected a full left curve at yaw 0 because basis.right.x is -1.
   ballState.curveX = clamp(basis.flatForward.x * 1.6, -2.2, 2.2); ballState.topspin = 1.4; ballState.netLock = .02;
   state.lastTouch = 'you'; state.playerTouched = true; state.rally++; state.roundRally = 1; state.touchCooldown = .22; state.cpuCooldown = .08;
-  player.action = 'serve'; player.actionDuration = .48; player.actionTimer = .42; player.facing = look.yaw;
+  player.action = 'serve'; player.actionDuration = .30; player.actionTimer = .30; player.facing = look.yaw;
   showCallout('SERVE', 'aim the opening line', '#fff36a'); setMessage('serve away · read the return');
   starFlash(launch, 1.85); burst(launch, 0xffef52, 12); aeroTone(520, .10, .03, 'triangle');
   recordReplayEvent('serve', { x: launch.x, y: launch.y, z: launch.z, targetX: target.x, targetZ: target.z });
@@ -3561,7 +3575,9 @@ floorMat.onBeforeCompile = shader => {
   shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D mirrorMap; uniform float mirrorAmount; varying vec4 vMirror; varying vec3 vMirrorWorld;')
     .replace('#include <opaque_fragment>', `if (mirrorAmount > 0.0) {
       vec2 muv = vMirror.xy / vMirror.w; vec3 sum = vec3(0.0); float total = 0.0;
-      for (int i = -2; i <= 2; i++) for (int j = -3; j <= 3; j++) { float w = exp(-float(i * i) * .35 - float(j * j) * .18); sum += min(textureLod(mirrorMap, muv + vec2(float(i) * .006, float(j) * .013), 2.5).rgb, vec3(1.4)) * w; total += w; }
+      // Nine taps keep the glass reflection soft while avoiding a 35-sample
+      // fragment loop during active rallies.
+      for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) { float w = exp(-float(i * i + j * j) * .48); sum += min(textureLod(mirrorMap, muv + vec2(float(i) * .010, float(j) * .018), 2.5).rgb, vec3(1.4)) * w; total += w; }
       float facing = clamp(normalize(cameraPosition - vMirrorWorld).y, 0.0, 1.0);
       outgoingLight = mix(outgoingLight, sum / total, mirrorAmount * mix(1.0, .35, facing));
     }
