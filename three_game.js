@@ -2177,14 +2177,6 @@ function triggerDive() {
 
 function launchMate() {
   if (state.screen !== 'live' || mate.launchCooldown > 0 || mate.launchT > 0 || mate.ragdoll?.active) return;
-  // A teammate who has just touched the ball is already in the co-op rhythm.
-  // V should not re-launch that same body through its own set, which used to
-  // create a spectacular-looking but unusable fly-by. Leave the finish to the
-  // player and keep the next contact readable.
-  if (state.roundRally > 0 && (state.lastTouch === 'mate' || state.lastTouch === 'mateWing')) {
-    setMessage('mate set · finish the next arc');
-    return;
-  }
   const playerBoost = Math.hypot(player.x - mate.x, player.z - mate.z) < 3.5 && ballGroup.position.y > 2.45 && !player.ragdoll?.active && player.y < .8;
   if (playerBoost) {
     player.vy = 16.2; player.action = 'launch'; player.actionDuration = .72; player.actionTimer = .72;
@@ -2195,6 +2187,14 @@ function launchMate() {
     burst(v(player.x, .42, player.z), 0xfff078, 28); state.screenShake = .22; flashFrame(220);
     state.userActed = true; state.boosts++; state.styleMeter = clamp(state.styleMeter + 12, 0, 100);
     recordReplayEvent('boost', { target: 'you', x: player.x, z: player.z }); aeroTone(650, .14, .034, 'triangle');
+    return;
+  }
+  // A teammate who has just touched the ball is already in the co-op rhythm.
+  // V should not re-launch that same body through its own set, which used to
+  // create a spectacular-looking but unusable fly-by. The valid player boost
+  // branch above remains available for the intended sky-boost finish.
+  if (state.roundRally > 0 && (state.lastTouch === 'mate' || state.lastTouch === 'mateWing')) {
+    setMessage('mate set · finish the next arc');
     return;
   }
   mate.launchT = .001;
