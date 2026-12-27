@@ -144,8 +144,10 @@ const RIG = {
   armLowerLen: .31,
   legUpperLen: .39,
   legLowerLen: .38,
-  armR0: .056, armR1: .071,
-  legR0: .071, legR1: .093
+  // The source mannequins use soft, readable pill limbs. These radii keep the
+  // detached-limb silhouette visible at the over-shoulder camera distance.
+  armR0: .068, armR1: .086,
+  legR0: .082, legR1: .106
 };
 
 const ragdollKeys = ['torso', 'pelvis', 'head', 'upperL', 'lowerL', 'upperR', 'lowerR', 'thighL', 'shinL', 'thighR', 'shinR'];
@@ -1172,7 +1174,7 @@ function updateBallTrail() {
   trailRibbonGeometry.attributes.color.needsUpdate = true;
 }
 
-const state = { screen: 'menu', mode: 'cpu', map: 'atrium', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, still: false, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', cpuCooldown: .6, cpuSetUp: 0, setUpSpike: false, mateComboReady: 0, mateSetSpot: null, touchCooldown: 0, lastTouch: 'cpu', playerTouched: false, userActed: false, serveTossed: false, cpuSaveAttemptRally: -1, cpuBlockAttemptRally: -1, bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 1.5 };
+const state = { screen: 'menu', mode: 'cpu', map: 'atrium', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, still: false, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', cpuCooldown: .6, cpuSetUp: 0, setUpSpike: false, mateComboReady: 0, mateSetSpot: null, mateSetAssist: false, touchCooldown: 0, lastTouch: 'cpu', playerTouched: false, userActed: false, serveTossed: false, cpuSaveAttemptRally: -1, cpuBlockAttemptRally: -1, bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 1.5 };
 const MAPS = {
   atrium: { title: 'SUN DECK', detail: 'open sky · balanced flight', gravity: 17.5, wind: 0, jumpMult: 1, accelMult: 1, brakeMult: 1, wallTimer: .9, netUpdraft: 0, styleBonus: 0, floor: 0x075ac4, frame: 0x052e87, glass: 0x28c6f1, bg: 0x0879ce, accent: 0xffe238 },
   pool: { title: 'BLISS MEADOW', detail: 'emerald waterlight · slow loft · ripple lanes', gravity: 15.8, wind: .16, jumpMult: 1, accelMult: .86, brakeMult: .78, wallTimer: .9, netUpdraft: 2.4, styleBonus: 2, floor: 0x0a9b9a, frame: 0x06438d, glass: 0x3be7f0, bg: 0x13b7d3, accent: 0x8efaff },
@@ -1580,7 +1582,7 @@ function resetRound() {
   player.swingLock = 0; player.airSwing = false; player.missedSpike = false;
   trailReady = false;
   state.callout = 0; frame.classList.remove('callout');
-  state.hitstop = 0; state.slowMo = 0; state.cpuSetUp = 0; state.setUpSpike = false; state.mateComboReady = 0; state.mateSetSpot = null; frame.classList.remove('slowmo'); ballState.bounces = 0; ballState.netLock = 0; ballState.curveX = 0; ballState.topspin = 0; ballState.contactTarget = null; ballState.contactStart = null; ballState.contactElapsed = 0; ballState.contactTimer = 0; ballState.contactDuration = .075; ballState.beat = null; ballState.fx = null; ballState.wind = activeMap().wind * (Math.random() < .5 ? -1 : 1);
+  state.hitstop = 0; state.slowMo = 0; state.cpuSetUp = 0; state.setUpSpike = false; state.mateComboReady = 0; state.mateSetSpot = null; state.mateSetAssist = false; frame.classList.remove('slowmo'); ballState.bounces = 0; ballState.netLock = 0; ballState.curveX = 0; ballState.topspin = 0; ballState.contactTarget = null; ballState.contactStart = null; ballState.contactElapsed = 0; ballState.contactTimer = 0; ballState.contactDuration = .075; ballState.beat = null; ballState.fx = null; ballState.wind = activeMap().wind * (Math.random() < .5 ? -1 : 1);
   for (const avatar of [player, mate, mateWing, cpu, cpuMate, cpuWing]) { avatar.vy = 0; avatar.action = 'idle'; avatar.actionTimer = 0; avatar.wallRun = false; avatar.wallSide = 0; }
   ballGroup.position.set(clamp(player.x * .2, -2.5, 2.5), 3.25, -1.15);
   ballState.vx = (Math.random() - .5) * .9; ballState.vy = 4.2; ballState.vz = -2.8;
@@ -1669,6 +1671,7 @@ function sendBall(from, type = 'receive', opts = {}) {
   } else if (from === 'mate') {
     // The teammate can save a bad ball with a high cooperative set, or finish a launch with a spike.
     const isAssistSet = type === 'set' || type === 'receive';
+    state.mateSetAssist = type === 'set';
     const target = isAssistSet
       ? v(clamp(lerp(mate.x, player.x, .5), -8.2, 8.2), 2.55, -1.6)
       : v(clamp(ballGroup.position.x + (cpu.x >= 0 ? -3.2 : 3.2), -8.2, 8.2), .27, 5.6);
@@ -1816,7 +1819,7 @@ function tryTouch(type) {
   player.spring.headVelY += shotType === 'spike' ? -3.4 : 2.2;
   player.spring.pitch += shotType === 'spike' ? .42 : shotType === 'set' ? -.22 : .24;
   const trickSpike = shotType === 'spike' && (player.trickChargeTimer || 0) > 0;
-  const assistedFinish = shotType === 'spike' && state.lastTouch === 'mate';
+  const assistedFinish = shotType === 'spike' && state.lastTouch === 'mate' && state.mateSetAssist;
   if (trickSpike) { player.trickChargeTimer = 0; player.trickCharge = 0; }
   // Any airborne spike is a readable block opportunity. Earlier builds only
   // flagged trick and teammate finishes, which made a clean solo attack
@@ -2021,12 +2024,14 @@ function updateMate(dt) {
     mate.vy -= (mate.vy > 0 ? 26 : 32) * dt;
     mate.y += mate.vy * dt;
     if (mate.y < 0) { mate.y = 0; mate.vy = 0; }
-    const contact = Math.hypot(ballGroup.position.x - mate.x, ballGroup.position.z - mate.z, ballGroup.position.y - (mate.y + 1.25));
+    const mateContactY = ballGroup.position.y > 3.15 ? mate.y + 1.86 : mate.y + 1.25;
+    const contact = Math.hypot(ballGroup.position.x - mate.x, ballGroup.position.z - mate.z, ballGroup.position.y - mateContactY);
     // Begin the platform before the final contact frame. This short visual
     // preparation makes a receive read as an athletic play instead of an
     // avatar changing pose only after the ball has already moved.
-    if (assisting && contact < 2.9 && ballGroup.position.y < 4.9 && mate.action !== 'receive' && mate.action !== 'set') {
-      mate.action = ballGroup.position.y > 2.9 ? 'set' : 'receive';
+    const mateSpikeWindow = playerCalledSet && ballGroup.position.y > 3.35 && state.roundRally > 1 && state.roundRally % 3 === 0;
+    if (assisting && contact < 2.9 && ballGroup.position.y < 4.9 && mate.action !== 'receive' && mate.action !== 'set' && mate.action !== 'spike') {
+      mate.action = mateSpikeWindow ? 'spike' : (ballGroup.position.y > 2.9 ? 'set' : 'receive');
       mate.actionDuration = .38;
       mate.actionTimer = .38;
     }
@@ -2035,7 +2040,7 @@ function updateMate(dt) {
       if (aimDx * aimDx + aimDz * aimDz > .04) mate.facing = dampAngle(mate.facing, Math.atan2(aimDx, aimDz), 14, dt);
     }
     if (assisting && contact < (mate.y > .3 ? 2.05 : 1.7) && ballGroup.position.y < 4.9) {
-      const assistType = ballGroup.position.y > 2.9 ? 'set' : 'receive';
+      const assistType = mateSpikeWindow ? 'spike' : (ballGroup.position.y > 2.9 ? 'set' : 'receive');
       mate.action = assistType;
       mate.actionDuration = .48;
       mate.actionTimer = mate.actionDuration;
@@ -2047,7 +2052,15 @@ function updateMate(dt) {
       // happened to hide this missing set-facing commit, but made every
       // mannequin swivel toward one ball.  Keeping it local preserves the
       // source-like team silhouettes while making the set read as physical.
-      if (assistType === 'set') {
+      if (assistType === 'spike') {
+        const spikeDx = ballGroup.position.x - mate.x, spikeDz = ballGroup.position.z - mate.z;
+        if (spikeDx * spikeDx + spikeDz * spikeDz > .04) mate.facing = Math.atan2(spikeDx, spikeDz);
+        mate.contactFacing = mate.facing;
+        // A teammate finish uses the actual hand envelope and sends the ball
+        // across the tape. It is a bounded third-touch variation, so the
+        // cooperative rhythm stays readable without becoming automatic.
+        glideBallToContact(v(mate.x + Math.sin(mate.facing) * .46, mate.y + 1.86, mate.z + Math.cos(mate.facing) * .46), .048);
+      } else if (assistType === 'set') {
         const setDx = ballGroup.position.x - mate.x, setDz = ballGroup.position.z - mate.z;
         if (setDx * setDx + setDz * setDz > .04) mate.facing = Math.atan2(setDx, setDz);
         mate.contactFacing = mate.facing;
@@ -2064,8 +2077,15 @@ function updateMate(dt) {
       sendBall('mate', assistType);
       mate.actionTimer = mate.actionDuration * .46;
       mate.assistCooldown = 1.45;
-      showMateLabel(assistType === 'set' ? 'QUICK SET' : 'DIG SAVE', assistType === 'set' ? '#fff36e' : '#8efaff');
-      setMessage(assistType === 'set' ? 'teammate assist · jump in for the finish' : 'teammate dig · stay in the play');
+      if (assistType === 'spike') {
+        state.styleMeter = clamp(state.styleMeter + 10, 0, 100);
+        showCallout('MATE SPIKE', 'receive → set → finish', '#fff36a');
+        showMateLabel('MATE SPIKE', '#fff36e');
+        setMessage('teammate finish · cover the return');
+      } else {
+        showMateLabel(assistType === 'set' ? 'SET' : 'DIG SAVE', assistType === 'set' ? '#fff36e' : '#8efaff');
+        setMessage(assistType === 'set' ? 'teammate assist · jump in for the finish' : 'teammate dig · stay in the play');
+      }
     }
     mate.launchCooldown = Math.max(0, mate.launchCooldown - dt);
   }
@@ -2845,7 +2865,8 @@ function poseAvatar(a, t, dt = .016) {
   if (!airborne) a.cockSide = null;
   const targetPitch = clamp(localFwd * .034 + accelFwd * .005 + readyLean + (isReceive ? .32 : isSet ? -.08 : isSpike ? lerp(-.28, .38, smoothstep(actionProg)) : cocked ? -.24 : isDive ? 1.36 : isTrick ? .42 * trickWave : 0), -.70, isDive ? 1.36 : .86);
   const targetRoll = clamp(-localRight * .032 - accelRight * .004 + (a.wallRun ? -a.wallSide * .48 : 0), -.62, .62);
-  const targetTwist = isTrick ? (action === 'wallkick' ? lerp(-.9, .9, smoothstep(actionProg)) : trickWave * 1.2) : isSpike ? lerp(-.55, .45, smoothstep(actionProg)) : cocked ? -.50 * a.cockSide : clamp(localRight * .025, -.18, .18);
+  const spikeSide = a.strikeSide ?? a.cockSide ?? 1;
+  const targetTwist = isTrick ? (action === 'wallkick' ? lerp(-.9, .9, smoothstep(actionProg)) : trickWave * 1.2) : isSpike ? spikeSide * lerp(-.55, .45, smoothstep(actionProg)) : cocked ? -.50 * a.cockSide : clamp(localRight * .025, -.18, .18);
   sp.pitch = damp(sp.pitch, targetPitch, 14, dt);
   sp.roll = damp(sp.roll, targetRoll, 13, dt);
   sp.twist = damp(sp.twist, targetTwist, 16, dt);
@@ -2906,11 +2927,14 @@ function poseAvatar(a, t, dt = .016) {
   let elbowL, handL, elbowR, handR;
   if (isDive) {
     // Pre-release dive pose. Arms lead the save and the legs trail as one
-    // readable capsule silhouette before Rapier takes over.
-    elbowL = shoulderL.clone().add(v(-.05, .05, .32));
-    elbowR = shoulderR.clone().add(v(.05, .05, .32));
-    handL = elbowL.clone().add(v(.03, .04, .32));
-    handR = elbowR.clone().add(v(-.03, .04, .32));
+    // readable capsule silhouette before Rapier takes over. The stretch opens
+    // over the .30s launch so it reads as a moving dive instead of a frozen
+    // plank pose.
+    const diveStretch = smoothstep(actionProg);
+    elbowL = shoulderL.clone().add(v(-.05 - .12 * diveStretch, .05 - .05 * diveStretch, .32 + .12 * diveStretch));
+    elbowR = shoulderR.clone().add(v(.05 + .12 * diveStretch, .05 - .05 * diveStretch, .32 + .12 * diveStretch));
+    handL = elbowL.clone().add(v(.03 - .14 * diveStretch, .04 - .03 * diveStretch, .32 + .24 * diveStretch));
+    handR = elbowR.clone().add(v(-.03 + .14 * diveStretch, .04 - .03 * diveStretch, .32 + .24 * diveStretch));
   } else if (isReceive) {
     // Classic volleyball receive: both forearms brought together cleanly in front of chest/belly!
     const tiltY = a === player ? clamp(look.pitch * .45, -.16, .22) : 0;
@@ -2944,6 +2968,13 @@ function poseAvatar(a, t, dt = .016) {
     const offShoulder = strikeX > 0 ? shoulderL : shoulderR;
     const strikeElbow = strikeShoulder.clone().add(v(strikeX * .08, lerp(.42, .10, snap) + load * .10, lerp(-.24, .22, snap) + follow * .10 - load * .08));
     const strikeHand = strikeElbow.clone().add(v(-strikeX * .04, lerp(.44, -.18, snap) - follow * .20, lerp(-.20, .36, snap) + follow * .22));
+    // Finish the whip across the body. The reels read a committed swing into
+    // the opposite hip, so the hand keeps travelling after the contact beat.
+    const finishBlend = smoothstep(clamp((actionProg - .62) / .38, 0, 1));
+    const finishHand = pelvisPos.clone().add(v(-strikeX * .24, -.30, .34));
+    const finishElbow = pelvisPos.clone().add(v(-strikeX * .34, -.04, .18));
+    strikeElbow.lerp(finishElbow, finishBlend * .42);
+    strikeHand.lerp(finishHand, finishBlend * .68);
     // Keep the non-striking arm down and back through hitstop so the spike reads as one committed swing.
     if (contactBeat) a.offSwing = 1;
     const offSnap = Math.max(snap, a.offSwing || 0);
@@ -3064,10 +3095,11 @@ function poseAvatar(a, t, dt = .016) {
   // Sleek long AEROSET legs with genuine knee bend when running, crouching, or jumping.
   let kneeL, footL, kneeR, footR;
   if (isDive) {
-    kneeL = hipL.clone().add(v(-.04, .02, -.38));
-    kneeR = hipR.clone().add(v(.04, -.05, -.38));
-    footL = kneeL.clone().add(v(-.03, .10, -.36));
-    footR = kneeR.clone().add(v(.03, -.02, -.38));
+    const diveStretch = smoothstep(actionProg);
+    kneeL = hipL.clone().add(v(-.04 - .08 * diveStretch, .02 - .04 * diveStretch, -.38 - .08 * diveStretch));
+    kneeR = hipR.clone().add(v(.04 + .08 * diveStretch, -.05 - .04 * diveStretch, -.38 - .08 * diveStretch));
+    footL = kneeL.clone().add(v(-.03 - .10 * diveStretch, .10 - .08 * diveStretch, -.36 - .16 * diveStretch));
+    footR = kneeR.clone().add(v(.03 + .10 * diveStretch, -.02 - .08 * diveStretch, -.38 - .16 * diveStretch));
   } else if (airborne) {
     const tuck = clamp(a.vy / 11, -.6, 1);
     const pike = isSpike ? .24 : isBlock ? .28 : isTrick ? .42 : 0;
