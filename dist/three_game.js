@@ -1240,7 +1240,7 @@ function updateBallTrail() {
   trailRibbonGeometry.attributes.color.needsUpdate = true;
 }
 
-const state = { screen: 'menu', mode: 'cpu', map: 'atrium', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, still: false, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', messageTimer: 0, messageCooldown: 0, cpuCooldown: .6, cpuSetUp: 0, setUpSpike: false, mateComboReady: 0, mateSetSpot: null, mateSetAssist: false, mateSetAssistRally: -1, touchCooldown: 0, lastTouch: 'cpu', playerTouched: false, userActed: false, serveTossed: false, serveOwner: 'you', cpuServe: false, cpuSaveAttemptRally: -1, cpuBlockAttemptRally: -1, bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 1.5 };
+const state = { screen: 'menu', mode: 'cpu', map: 'atrium', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, still: false, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', messageTimer: 0, messageCooldown: 0, cpuCooldown: .6, cpuSetUp: 0, setUpSpike: false, mateComboReady: 0, mateSetSpot: null, mateSetAssist: false, mateSetAssistRally: -1, mateWingAssistRally: -1, mateWingAssistDelay: 0, touchCooldown: 0, lastTouch: 'cpu', playerTouched: false, userActed: false, serveTossed: false, serveOwner: 'you', cpuServe: false, cpuSaveAttemptRally: -1, cpuBlockAttemptRally: -1, bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 1.5 };
 const MAPS = {
   atrium: { title: 'SUN DECK', detail: 'open sky · balanced flight', gravity: 17.5, wind: 0, jumpMult: 1, accelMult: 1, brakeMult: 1, wallTimer: .9, netUpdraft: 0, styleBonus: 0, floor: 0x075ac4, frame: 0x052e87, glass: 0x28c6f1, bg: 0x0879ce, accent: 0xffe238 },
   pool: { title: 'BLISS MEADOW', detail: 'emerald waterlight · slow loft · ripple lanes', gravity: 15.8, wind: .16, jumpMult: 1, accelMult: .86, brakeMult: .78, wallTimer: .9, netUpdraft: 2.4, styleBonus: 2, floor: 0x0a9b9a, frame: 0x06438d, glass: 0x3be7f0, bg: 0x13b7d3, accent: 0x8efaff },
@@ -1662,7 +1662,7 @@ function resetRound() {
   player.swingLock = 0; player.airSwing = false; player.missedSpike = false;
   trailReady = false;
   state.callout = 0; frame.classList.remove('callout');
-  state.hitstop = 0; state.slowMo = 0; state.cpuSetUp = 0; state.setUpSpike = false; state.mateComboReady = 0; state.mateSetSpot = null; state.mateSetAssist = false; state.mateSetAssistRally = -1; frame.classList.remove('slowmo'); ballState.bounces = 0; ballState.netLock = 0; ballState.curveX = 0; ballState.topspin = 0; ballState.contactTarget = null; ballState.contactStart = null; ballState.contactElapsed = 0; ballState.contactTimer = 0; ballState.contactDuration = .075; ballState.beat = null; ballState.fx = null; ballState.wind = activeMap().wind * (Math.random() < .5 ? -1 : 1);
+  state.hitstop = 0; state.slowMo = 0; state.cpuSetUp = 0; state.setUpSpike = false; state.mateComboReady = 0; state.mateSetSpot = null; state.mateSetAssist = false; state.mateSetAssistRally = -1; state.mateWingAssistRally = -1; state.mateWingAssistDelay = 0; frame.classList.remove('slowmo'); ballState.bounces = 0; ballState.netLock = 0; ballState.curveX = 0; ballState.topspin = 0; ballState.contactTarget = null; ballState.contactStart = null; ballState.contactElapsed = 0; ballState.contactTimer = 0; ballState.contactDuration = .075; ballState.beat = null; ballState.fx = null; ballState.wind = activeMap().wind * (Math.random() < .5 ? -1 : 1);
   for (const avatar of [player, mate, mateWing, cpu, cpuMate, cpuWing]) { avatar.vy = 0; avatar.action = 'idle'; avatar.actionTimer = 0; avatar.wallRun = false; avatar.wallSide = 0; }
   if (cpuServe) {
     const launch = v(cpu.x + (Math.random() - .5) * .16, 2.08, cpu.z - .24);
@@ -1720,7 +1720,7 @@ function sendBall(from, type = 'receive', opts = {}) {
   // from the pre-glide frame, or a high spike can be calculated as a moonball
   // and die into the tape.
   const launchFrom = ballState.contactTarget ? ballState.contactTarget.clone() : ballGroup.position.clone();
-  if (from === 'you' || from === 'mate') {
+  if (from === 'you' || from === 'mate' || from === 'mateWing') {
     cpuPlay.touches = 0; cpuPlay.next = null; cpuPlay.gap = Infinity; cpuPlay.blocker = null;
   } else if (from === 'cpu' || from === 'cpuMate') {
     // A roof block is a dead-ball stuff, so it starts a fresh possession on
@@ -1762,16 +1762,18 @@ function sendBall(from, type = 'receive', opts = {}) {
       if (ballState.contactTarget) { state.hitstop = ballState.contactTimer; state.slowFactor = .34; ballState.beat = [.05, .13]; }
       else { state.hitstop = .10; triggerSlowMo(.18, .34); }
     }
-  } else if (from === 'mate') {
+  } else if (from === 'mate' || from === 'mateWing') {
     // The teammate can save a bad ball with a high cooperative set, or finish a launch with a spike.
     const isAssistSet = type === 'set' || type === 'receive';
+    const assistAvatar = from === 'mateWing' ? mateWing : mate;
     state.mateSetAssist = type === 'set';
+    if (from === 'mateWing' && type === 'spike') { state.setUpSpike = true; state.mateWingAssistRally = -1; state.mateSetAssist = false; }
     const target = isAssistSet
-      ? v(clamp(lerp(mate.x, player.x, .5), -8.2, 8.2), 2.55, -1.6)
+      ? v(clamp(lerp(assistAvatar.x, player.x, .5), -8.2, 8.2), 2.55, -1.6)
       : v(clamp(ballGroup.position.x + (cpu.x >= 0 ? -3.2 : 3.2), -8.2, 8.2), .27, 5.6);
     const solved = solveBallisticVelocity(launchFrom, target, isAssistSet ? 1.05 : .72, isAssistSet ? 3.7 : 3.65);
     ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
-    mate.assistCount += isAssistSet ? 1 : 0;
+    assistAvatar.assistCount += isAssistSet ? 1 : 0;
   } else if (from === 'cpu' || from === 'cpuMate') {
     const me = from === 'cpuMate' ? cpuMate : cpu;
     const partner = me === cpu ? cpuMate : cpu;
@@ -1820,12 +1822,13 @@ function sendBall(from, type = 'receive', opts = {}) {
   ballState.netLock = type === 'block' ? .01 : .22;
   const priorTouch = state.lastTouch;
   state.lastTouch = from; state.rally++; state.roundRally++;
-  if (from === 'mate' && type === 'set') state.mateSetAssistRally = state.roundRally;
+  if (from === 'mate' && type === 'set') { state.mateSetAssistRally = state.roundRally; state.mateWingAssistRally = state.roundRally; state.mateWingAssistDelay = .34; }
+  if (from === 'you') state.mateWingAssistRally = -1;
   // Any planned partner touch gets a short reaction window. A ball sent over
   // the net keeps the normal defender lockout.
   // Player attacks need a short read window so the front defender can
   // contest the tape. Planned CPU partner touches keep their reaction delay.
-  state.cpuCooldown = (from === 'you' || from === 'mate') ? .08 : cpuPlay.next ? .38 : .45;
+  state.cpuCooldown = (from === 'you' || from === 'mate' || from === 'mateWing') ? .08 : cpuPlay.next ? .38 : .45;
   state.touchCooldown = .22;
   const label = type === 'setterDump' ? 'DUMP' : type === 'spike' ? 'SPIKE' : type === 'set' ? 'SET' : 'RECEIVE';
   const sub = type === 'setterDump' ? 'soft hands · hard read' : type === 'spike' ? (opts.charged ? 'trick charge · break the block' : 'drive along your aim') : type === 'set' ? 'set it high' : 'every touch is a skill';
@@ -2169,7 +2172,8 @@ function updateMate(dt) {
     // A close player owns the finish window after a set. Let the teammate
     // spike only when the player is genuinely out of position, which prevents
     // both bodies from committing to the same ball on the same frame.
-    const mateSetFinish = state.mateSetAssistRally === state.roundRally && state.lastTouch === 'mate' && playerDistance > 2.2;
+    // The close player owns the third touch. A distant player gets a real wing-player finish.
+    const mateSetFinish = false;
     const assisting = state.userActed && (ballIncoming || playerCalledSet || mateSetFinish) && mate.assistCooldown <= 0 && state.touchCooldown <= 0 && mateDistance < 8.5 && (playerDistance > 2.2 || playerCalledSet || mateSetFinish);
     const setterCall = playerCalledSet && state.lastTouch === 'you' && state.mateSetSpot;
     const desiredX = setterCall ? clamp(state.mateSetSpot.x, -8.6, 8.6) : assisting ? clamp(landing.x, -9.2, 9.2) : clamp(player.x + 1.85, -10.5, 10.5);
@@ -2241,7 +2245,7 @@ function updateMate(dt) {
       mate.actionTimer = mate.actionDuration * .46;
       // A set must leave a short recovery window so the same teammate can
       // physically finish its own arc. Digs still need the longer reset.
-      mate.assistCooldown = assistType === 'set' ? .42 : 1.45;
+      mate.assistCooldown = assistType === 'set' ? 1.15 : 1.45;
       if (assistType === 'spike') {
         state.styleMeter = clamp(state.styleMeter + 10, 0, 100);
         showCallout('MATE SPIKE', 'receive → set → finish', '#fff36a');
@@ -2261,10 +2265,16 @@ function updateMate(dt) {
 // living team instead of two decorative statues.
 function updateWing(a, goldSide, dt) {
   if (a.ragdoll?.active || state.screen !== 'live') return;
+  const wingFinish = a === mateWing && goldSide && state.mateWingAssistRally === state.roundRally && state.lastTouch === 'mate' && state.userActed;
+  if (wingFinish) {
+    state.mateWingAssistDelay = Math.max(0, state.mateWingAssistDelay - dt);
+    const playerDistance = Math.hypot(ballGroup.position.x - player.x, ballGroup.position.z - player.z);
+    if (playerDistance <= 2.8 || ballGroup.position.z > .25 || ballGroup.position.y < .28) state.mateWingAssistRally = -1;
+  }
   const landing = estimateBallLanding(ballGroup.position, ballState);
-  const threat = state.userActed && state.roundRally > 0 && (goldSide ? ballState.vz < -.1 : ballState.vz > .1);
+  const threat = state.userActed && state.roundRally > 0 && (wingFinish || (goldSide ? ballState.vz < -.1 : ballState.vz > .1));
   const zHome = goldSide ? -7.8 : 7.8;
-  const zTarget = threat ? clamp(landing.z + (goldSide ? -.35 : .35), goldSide ? -8.15 : 6.1, goldSide ? -6.7 : 8.35) : zHome;
+  const zTarget = threat ? clamp(landing.z + (goldSide ? -.35 : .35), goldSide ? -8.15 : 6.1, goldSide ? -1.6 : 8.35) : zHome;
   const xTarget = threat
     ? (goldSide ? clamp(landing.x * .42 - 3.8, -7.3, -3.8) : clamp(landing.x * .42 + 3.8, 3.8, 7.3))
     : (goldSide ? -6.9 : 6.9);
@@ -2272,8 +2282,32 @@ function updateWing(a, goldSide, dt) {
   a.vx = approach(a.vx, clamp((xTarget - a.x) * 2.6, -3.4, 3.4), dt * 7.5);
   a.vz = approach(a.vz, clamp((zTarget - a.z) * 2.6, -3.4, 3.4), dt * 7.5);
   a.x = clamp(a.x + a.vx * dt, -8.0, 8.0);
-  a.z = clamp(a.z + a.vz * dt, goldSide ? -8.25 : 6.0, goldSide ? -6.55 : 8.45);
+  a.z = clamp(a.z + a.vz * dt, goldSide ? -8.25 : 6.0, goldSide ? -1.35 : 8.45);
   a.facing = dampAngle(a.facing, Math.atan2(ballGroup.position.x - a.x, ballGroup.position.z - a.z), 8, dt);
+  if (wingFinish) {
+    a.vy -= (a.vy > 0 ? 26 : 32) * dt;
+    a.y += a.vy * dt;
+    if (a.y < 0) { a.y = 0; a.vy = 0; }
+  }
+  if (wingFinish && state.mateWingAssistDelay <= 0) {
+    const playerDistance = Math.hypot(ballGroup.position.x - player.x, ballGroup.position.z - player.z);
+    const contactY = a.y + (a.y > .25 ? 2.08 : 1.5);
+    const contact = Math.hypot(ballGroup.position.x - a.x, ballGroup.position.z - a.z, ballGroup.position.y - contactY);
+    if (playerDistance > 2.8 && ballState.vz < -.2 && ballGroup.position.y > 2.4 && ballState.vy < -2.2 && a.y <= .03 && contact < 2.6) {
+      a.vy = 10.4; a.action = 'jump'; a.actionDuration = .42; a.actionTimer = .42;
+    }
+    if (playerDistance > 2.8 && contact < (a.y > .3 ? 2.1 : 1.72) && ballGroup.position.y < 4.9 && state.touchCooldown <= 0) {
+      a.action = 'spike'; a.actionDuration = .46; a.actionTimer = .46;
+      const dx = ballGroup.position.x - a.x, dz = ballGroup.position.z - a.z;
+      if (dx * dx + dz * dz > .04) a.facing = Math.atan2(dx, dz);
+      glideBallToContact(v(a.x + Math.sin(a.facing) * .46, a.y + 1.86, a.z + Math.cos(a.facing) * .46), .048);
+      sendBall('mateWing', 'spike');
+      showCallout('WING FINISH', 'receive → set → third touch', '#fff36a');
+      showMateLabel('WING FINISH', '#fff36e');
+      setMessage('wing finish · cover the return');
+      ragdollImpulse(a, { x: (Math.random() - .5) * 2.6, y: 1.35, z: -2.1 }, .88, { spinX: -4.2, spinZ: (Math.random() - .5) * 3.8 });
+    }
+  }
 }
 
 function updateAvatar(a, dt, input = false) {
@@ -2718,7 +2752,7 @@ function updateBall(dt) {
   // A committed spike can be challenged at the tape. This is deliberately one
   // bounded read per rally, so the CPU creates a block threat without turning
   // every attack into a magnet save.
-  if (state.mode === 'cpu' && (state.lastTouch === 'you' || state.lastTouch === 'mate') && state.setUpSpike && state.cpuBlockAttemptRally !== state.roundRally && ballGroup.position.z > -.55 && ballGroup.position.z < .85 && ballGroup.position.y > 2.75 && ballState.vz > .5 && state.cpuCooldown <= 0) {
+  if (state.mode === 'cpu' && (state.lastTouch === 'you' || state.lastTouch === 'mate' || state.lastTouch === 'mateWing') && state.setUpSpike && state.cpuBlockAttemptRally !== state.roundRally && ballGroup.position.z > -.55 && ballGroup.position.z < .85 && ballGroup.position.y > 2.75 && ballState.vz > .5 && state.cpuCooldown <= 0) {
     const tier = cpuTier();
     const blockers = [cpu, cpuMate].filter(a => !a.ragdoll?.active);
     const blocker = blockers.sort((a, b) => Math.hypot(ballGroup.position.x - a.x, ballGroup.position.z - (a.z - .32)) - Math.hypot(ballGroup.position.x - b.x, ballGroup.position.z - (b.z - .32)))[0];
@@ -2907,7 +2941,7 @@ function updateBall(dt) {
       // the gold side is dead there, so a later bounce cannot reverse the call.
       if (ballState.bounces > 0) { finishPoint('cpu', 'ball down on gold side'); return; }
       const inCourt = Math.abs(ballGroup.position.x) <= 10.05 && Math.abs(ballGroup.position.z) <= 7.25;
-      const lastWasPlayer = state.lastTouch === 'you' || state.lastTouch === 'mate';
+      const lastWasPlayer = state.lastTouch === 'you' || state.lastTouch === 'mate' || state.lastTouch === 'mateWing';
       if (!inCourt) { finishPoint(lastWasPlayer ? 'cpu' : 'you', 'out of bounds · read the line'); return; }
       if (ballGroup.position.z > .2) { finishPoint('you', 'ball down on rose side'); return; }
     }
@@ -3565,7 +3599,7 @@ function update(dt, t) {
       // Only the mannequin that just touched should snap its chest toward
       // the contact. Teammates keep their lane-facing posture, which avoids
       // the whole foreground team rotating together around a single ball.
-      const touchAvatar = ({ you: player, mate, cpu, cpuMate })[state.lastTouch];
+      const touchAvatar = ({ you: player, mate, mateWing, cpu, cpuMate })[state.lastTouch];
       if (touchAvatar) faceAvatarToBall(touchAvatar);
       // The world is frozen during hitstop, but a contact glide still needs
       // real wall-clock time to carry the ball into the hand. Keep all other
