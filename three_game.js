@@ -1785,13 +1785,16 @@ function playerServe() {
   const launch = v(player.x + basis.flatForward.x * .32, 1.58, player.z + basis.flatForward.z * .32);
   const target = v(clamp(player.x + basis.flatForward.x * 7.0, -8.8, 8.8), .32, 5.9);
   const solved = solveBallisticVelocity(launch, target, .98, 3.82, true, 1.25);
-  ballGroup.position.copy(launch); ballState.contactTarget = null; ballState.contactTimer = 0;
+  ballGroup.position.copy(launch); ballState.contactTarget = null; ballState.contactTimer = 0; trailReady = false;
   ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
-  ballState.curveX = clamp(basis.right.x * 1.6, -2.2, 2.2); ballState.topspin = 1.4; ballState.netLock = .02;
+  // A straight look should produce a straight serve. The previous right-axis
+  // shortcut injected a full left curve at yaw 0 because basis.right.x is -1.
+  ballState.curveX = clamp(basis.flatForward.x * 1.6, -2.2, 2.2); ballState.topspin = 1.4; ballState.netLock = .02;
   state.lastTouch = 'you'; state.playerTouched = true; state.rally++; state.roundRally = 1; state.touchCooldown = .22; state.cpuCooldown = .08;
-  player.action = 'receive'; player.actionDuration = .42; player.actionTimer = .22; player.facing = look.yaw;
+  player.action = 'serve'; player.actionDuration = .48; player.actionTimer = .42; player.facing = look.yaw;
   showCallout('SERVE', 'aim the opening line', '#fff36a'); setMessage('serve away · read the return');
   starFlash(launch, 1.85); burst(launch, 0xffef52, 12); aeroTone(520, .10, .03, 'triangle');
+  recordReplayEvent('serve', { x: launch.x, y: launch.y, z: launch.z, targetX: target.x, targetZ: target.z });
   return true;
 }
 
@@ -2834,7 +2837,7 @@ function solveArm(shoulder, elbowHint, handTarget, k = 1) {
 // True while the player is in the air under a teammate's set and free to swing.
 function spikeWindUp(a) {
   const up = ballGroup.position.y - a.y;
-  return a.y > .05 && state.lastTouch === 'mate' && ['idle', 'jump', 'launch', 'run', 'ready'].includes(a.action)
+  return a.y > .05 && (state.lastTouch === 'mate' || state.lastTouch === 'you') && ['idle', 'jump', 'launch', 'run', 'ready'].includes(a.action)
     && up > 1.5 && up < 6 && Math.hypot(ballGroup.position.x - a.x, ballGroup.position.z - a.z) < 2.4;
 }
 function poseAvatar(a, t, dt = .016) {
@@ -2871,6 +2874,7 @@ function poseAvatar(a, t, dt = .016) {
   const isSet = action === 'set' || action === 'launch' || action === 'setterDump';
   const isSpike = action === 'spike';
   const isReceive = action === 'receive';
+  const isServe = action === 'serve';
   const isBlock = action === 'block';
   const isCelebrate = action === 'celebrate';
   const isDive = action === 'dive';
@@ -2899,7 +2903,7 @@ function poseAvatar(a, t, dt = .016) {
   const sp = a.spring;
   sp.landDip = damp(sp.landDip, 0, 14, dt);
   const trickWave = isTrick ? Math.sin(Math.PI * smoothstep(actionProg)) : 0;
-  const readyLean = !airborne && !isReceive && !isSet && !isSpike && !isDive && !isTrick ? .08 : 0;
+  const readyLean = !airborne && !isReceive && !isServe && !isSet && !isSpike && !isDive && !isTrick ? .08 : 0;
   // Wind-up: while the player hangs in the air under a teammate's set, hold the
   // hitting arm behind the head and point the other arm at the ball. Visual only.
   const cockDx = ballGroup.position.x - a.x, cockDz = ballGroup.position.z - a.z, cockUp = ballGroup.position.y - a.y;
@@ -2907,7 +2911,7 @@ function poseAvatar(a, t, dt = .016) {
     && state.lastTouch === 'mate' && Math.hypot(cockDx, cockDz) < 2.4 && cockUp > 1.5 && cockUp < 6;
   if (cocked && a.cockSide == null) a.cockSide = cockDx * Math.cos(look.yaw) - cockDz * Math.sin(look.yaw) >= -.05 ? 1 : -1;
   if (!airborne) a.cockSide = null;
-  const targetPitch = clamp(localFwd * .034 + accelFwd * .005 + readyLean + (isReceive ? .32 : isSet ? -.08 : isSpike ? lerp(-.28, .38, smoothstep(actionProg)) : cocked ? -.24 : isDive ? 1.36 : isTrick ? .42 * trickWave : 0), -.70, isDive ? 1.36 : .86);
+  const targetPitch = clamp(localFwd * .034 + accelFwd * .005 + readyLean + (isReceive ? .32 : isServe ? lerp(.12, -.12, smoothstep(actionProg)) : isSet ? -.08 : isSpike ? lerp(-.28, .38, smoothstep(actionProg)) : cocked ? -.24 : isDive ? 1.36 : isTrick ? .42 * trickWave : 0), -.70, isDive ? 1.36 : .86);
   const targetRoll = clamp(-localRight * .032 - accelRight * .004 + (a.wallRun ? -a.wallSide * .48 : 0), -.62, .62);
   const spikeSide = a.strikeSide ?? a.cockSide ?? 1;
   const targetTwist = isTrick ? (action === 'wallkick' ? lerp(-.9, .9, smoothstep(actionProg)) : trickWave * 1.2) : isSpike ? spikeSide * lerp(-.55, .45, smoothstep(actionProg)) : cocked ? -.50 * a.cockSide : clamp(localRight * .025, -.18, .18);
@@ -2979,6 +2983,14 @@ function poseAvatar(a, t, dt = .016) {
     elbowR = shoulderR.clone().add(v(.05 + .12 * diveStretch, .05 - .05 * diveStretch, .32 + .12 * diveStretch));
     handL = elbowL.clone().add(v(.03 - .14 * diveStretch, .04 - .03 * diveStretch, .32 + .24 * diveStretch));
     handR = elbowR.clone().add(v(-.03 + .14 * diveStretch, .04 - .03 * diveStretch, .32 + .24 * diveStretch));
+  } else if (isServe) {
+    // Overhead toss/strike silhouette for the authored opening serve. This is
+    // a short visual beat only, so the ball trajectory remains fully physical.
+    const toss = smoothstep(actionProg);
+    elbowL = shoulderL.clone().add(v(-.13, .20 + .10 * toss, .14));
+    elbowR = shoulderR.clone().add(v(.13, .30 + .16 * toss, .10));
+    handL = v(-.12, 1.92 + crouch + .08 * toss, .18);
+    handR = v(.12, 2.12 + crouch + .22 * toss, .18);
   } else if (isReceive) {
     // Classic volleyball receive: both forearms brought together cleanly in front of chest/belly!
     const tiltY = a === player ? clamp(look.pitch * .45, -.16, .22) : 0;
@@ -3577,7 +3589,7 @@ window.addEventListener('keydown', e => {
   if ([' ', 'space', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
   if (k === 'escape' && document.pointerLockElement === canvas) document.exitPointerLock?.();
   if (k === 'p' && !e.repeat && (state.screen === 'menu' || practice.active)) { setPracticeMode(!practice.active); return; }
-  if (!e.repeat && k === 'enter' && state.screen === 'live' && state.roundRally === 0) { playerServe(); return; }
+  if (!e.repeat && k === 'enter' && state.mode !== 'local' && state.screen === 'live' && state.roundRally === 0) { playerServe(); return; }
   if (!e.repeat && k === 'r') resetGame();
   if (!e.repeat && k === 't' && practice.active) {
     const basis = getLookBasis(look.yaw, 0);
