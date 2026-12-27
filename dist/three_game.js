@@ -1730,7 +1730,7 @@ function resetRound() {
   state.hitstop = 0; state.slowMo = 0; state.cpuSetUp = 0; state.setUpSpike = false; state.mateComboReady = 0; state.mateSetSpot = null; state.mateSetAssist = false; state.mateSetAssistRally = -1; state.mateWingAssistRally = -1; state.mateWingAssistDelay = 0; state.cpuWingAssistRally = -1; state.cpuWingAssistDelay = 0; frame.classList.remove('slowmo'); ballState.bounces = 0; ballState.netLock = 0; ballState.curveX = 0; ballState.topspin = 0; ballState.contactTarget = null; ballState.contactStart = null; ballState.contactElapsed = 0; ballState.contactTimer = 0; ballState.contactDuration = .075; ballState.beat = null; ballState.fx = null; ballState.wind = activeMap().wind * (Math.random() < .5 ? -1 : 1);
   for (const avatar of [player, mate, mateWing, cpu, cpuMate, cpuWing]) { avatar.vy = 0; avatar.action = 'idle'; avatar.actionTimer = 0; avatar.wallRun = false; avatar.wallSide = 0; }
   if (cpuServe) {
-    cpu.x = clamp(cpu.x, -4.5, 4.5); cpu.z = 7.4; cpu.y = 0; const launch = v(cpu.x + (Math.random() - .5) * .16, 2.08, cpu.z - .24);
+    cpu.x = clamp(cpu.x, -4.5, 4.5); cpu.y = 0; const serveZ = clamp(cpu.z, 6.2, 7.4); const launch = v(cpu.x + (Math.random() - .5) * .16, 2.08, serveZ - .24);
     const target = v(clamp(player.x + (Math.random() - .5) * 2.4, -8.6, 8.6), .32, -5.85);
     const solved = solveBallisticVelocity(launch, target, .98, NET_TOP_Y + .22, true, 1.25);
     ballGroup.position.copy(launch); ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz; ballState.netLock = .02;
@@ -3707,6 +3707,16 @@ function update(dt, t) {
     }
   } else if (state.screen === 'point') {
     state.pointTimer -= dt;
+    // Stage the next CPU server during the point pause. This keeps the Rose
+    // server on the back line without teleporting it when resetRound launches
+    // the next rally.
+    if (state.mode === 'cpu' && state.serveOwner === 'cpu') {
+      cpu.x = approach(cpu.x, clamp(cpu.x, -4.5, 4.5), simDt * 8);
+      cpu.z = approach(cpu.z, 7.4, simDt * 8);
+      cpu.vx = approach(cpu.vx, 0, simDt * 12);
+      cpu.vz = approach(cpu.vz, 0, simDt * 12);
+      cpu.action = 'run'; cpu.actionTimer = Math.max(cpu.actionTimer, .12);
+    }
     updateAvatar(player, simDt, false);
     updateAvatar(cpu, simDt, false);
     updateAvatar(cpuMate, simDt, false);
