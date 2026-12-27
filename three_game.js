@@ -70,10 +70,10 @@ const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), .04).texture;
 // Keep the glassy highlight language while leaving enough directional contrast
 // for the contact shadows and saturated AEROSET silhouettes to read.
-scene.environmentIntensity = .38;
+scene.environmentIntensity = .28;
 
-scene.add(new THREE.HemisphereLight(0xd8fbff, 0x0a1d6e, 1.25));
-const sun = new THREE.DirectionalLight(0xfff0d8, 3.8); sun.position.set(-6, 15, -5); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.camera.left = -20; sun.shadow.camera.right = 20; sun.shadow.camera.top = 18; sun.shadow.camera.bottom = -18; sun.shadow.camera.near = .5; sun.shadow.camera.far = 48; sun.shadow.bias = -.00035; sun.shadow.radius = 4; scene.add(sun);
+scene.add(new THREE.HemisphereLight(0xd8fbff, 0x0a1d6e, 1.0));
+const sun = new THREE.DirectionalLight(0xfff0d8, 4.4); sun.position.set(-6, 15, -5); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.camera.left = -20; sun.shadow.camera.right = 20; sun.shadow.camera.top = 18; sun.shadow.camera.bottom = -18; sun.shadow.camera.near = .5; sun.shadow.camera.far = 48; sun.shadow.bias = -.00035; sun.shadow.radius = 4; scene.add(sun);
 const cyanLight = new THREE.PointLight(0x26dbff, 3.8, 32, 2); cyanLight.position.set(-8, 6, -1); scene.add(cyanLight);
 const pinkLight = new THREE.PointLight(0xff4fa7, .65, 28, 2); pinkLight.position.set(10, 5, 6); scene.add(pinkLight);
 const goldLight = new THREE.PointLight(0xffbb31, 2, 22, 2); goldLight.position.set(-5, 4, -6); scene.add(goldLight);
@@ -144,8 +144,8 @@ const RIG = {
   armLowerLen: .31,
   legUpperLen: .39,
   legLowerLen: .38,
-  armR0: .066, armR1: .084,
-  legR0: .084, legR1: .110
+  armR0: .056, armR1: .071,
+  legR0: .071, legR1: .093
 };
 
 const ragdollKeys = ['torso', 'pelvis', 'head', 'upperL', 'lowerL', 'upperR', 'lowerR', 'thighL', 'shinL', 'thighR', 'shinR'];
@@ -636,7 +636,7 @@ function applyMap(mapId = 'atrium') {
   hill.material.color.setHex(state.map === 'pool' ? 0x3bd8a1 : state.map === 'beach' ? 0x55c98c : state.map === 'arcade' ? 0x7f54c8 : 0x4cc56b);
   // Sun Deck is the glass hall. The other three courts are open places.
   hall.visible = hallFrames.visible = state.map === 'atrium';
-  sun.intensity = state.map === 'skyrail' ? 1.1 : 3.8;
+  sun.intensity = state.map === 'skyrail' ? 1.1 : 4.4;
   // The painted horizon already carries the source-like clouds and green
   // horizon. Hide the stacked sphere placeholders so the silhouette stays
   // airy instead of reading as debug dressing.
