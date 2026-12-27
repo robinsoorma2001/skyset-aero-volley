@@ -1005,7 +1005,7 @@ function createAvatar(color, accent, name) {
     },
     poseCache: null,
     poseTargetCache: null,
-    launchT: 0, launchFrom: v(), launchTarget: v(), launchHit: false, launchCooldown: 0, assistCooldown: 0, assistCount: 0, wallRun: false, wallSide: 0, wallTimer: 0, wallCooldown: 0, trickName: '', trickChargeTimer: 0, trickCharge: 0, divePending: null, diveCooldown: 0
+    launchT: 0, launchFrom: v(), launchTarget: v(), launchHit: false, launchCooldown: 0, assistCooldown: 0, assistCount: 0, wallRun: false, wallSide: 0, wallTimer: 0, wallCooldown: 0, trickName: '', trickChargeTimer: 0, trickCharge: 0, strikeSide: null, divePending: null, diveCooldown: 0
   };
   root.traverse(o => { if (o.isMesh) { o.castShadow = o.material !== shell; o.receiveShadow = true; } });
   scene.add(root);
@@ -2788,11 +2788,19 @@ function poseAvatar(a, t, dt = .016) {
     return hand;
   };
   const touching = a === { you: player, mate, cpu, cpuMate }[state.lastTouch] && (ballState.contactTarget || state.hitstop > 0 || state.still) && (isSpike || isReceive || isSet || isBlock) && contactDistance < 3;
+  // Choose the striking side once, then keep it through the entire swing so
+  // a moving contact target never hands the animation from one arm to the other.
+  if (isSpike && a.strikeSide == null) {
+    const target = contactLocal(liveContact);
+    a.strikeSide = target.x >= -.05 ? 1 : -1;
+  } else if (!isSpike && a.actionTimer <= .02) {
+    a.strikeSide = null;
+  }
   if (isSpike && (touching || actionProg > .22) && contactDistance < 3.0) {
     const target = contactLocal(liveContact);
     // Strike with the arm on the ball's side so a cross-body spike never
     // drags the hand through the neck. The loose detached-limb silhouette stays readable.
-    const strikeRight = target.x >= -.05;
+    const strikeRight = (a.strikeSide ?? (target.x >= -.05 ? 1 : -1)) > 0;
     const strikeShoulder = strikeRight ? shoulderR : shoulderL;
     const strikeElbow = strikeShoulder.clone().lerp(target, .48).add(v(strikeRight ? .08 : -.08, .03, -.04));
     const strikeHand = handFromBall(target, strikeShoulder).add(v(strikeRight ? -.035 : .035, .015, .035));
