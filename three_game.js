@@ -1416,10 +1416,10 @@ function updateAimReticle() {
   }
 
   const dotTarget = _aimDotTarget;
-  if (state.roundRally === 0 && state.serveOwner === 'you' && state.mode !== 'local' && !state.userActed && !state.playerTouched) {
+  if (state.roundRally === 0 && state.serveOwner === 'you' && state.mode !== 'local' && !state.userActed && !state.playerTouched && player.y < .45 && !inputBuffer.c) {
     // The authored CPU-mode opening serve uses a fixed 5.9m depth and
-    // seven-metre lateral look offset. Do not show it for LOCAL DUEL or a
-    // ball that has already been opened by a touch.
+    // seven-metre lateral look offset. Do not show it for LOCAL DUEL, an
+    // opening spike, or a ball that has already been opened by a touch.
 
     // Keep the opening dot authored by the same rule as playerServe so the
     // preview stays honest without changing ball physics.
