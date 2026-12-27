@@ -2985,7 +2985,7 @@ function poseAvatar(a, t, dt = .016) {
   const spikeSide = a.strikeSide ?? a.cockSide ?? 1;
   // AEROSET loads the hitting shoulder back during the wind-up, then drives
   // it forward through contact. The old sign reversed that readable torso arc.
-  const targetTwist = isTrick ? (action === 'wallkick' ? lerp(-.9, .9, smoothstep(actionProg)) : trickWave * 1.2) : isSpike ? -spikeSide * lerp(-.55, .45, smoothstep(actionProg)) : cocked ? -.50 * a.cockSide : clamp(localRight * .025, -.18, .18);
+  const targetTwist = isTrick ? (action === 'wallkick' ? lerp(-.9, .9, smoothstep(actionProg)) : trickWave * 1.2) : isSpike ? -spikeSide * lerp(-.55, .45, smoothstep(actionProg)) : cocked ? .50 * a.cockSide : clamp(localRight * .025, -.18, .18);
   sp.pitch = damp(sp.pitch, targetPitch, 14, dt);
   sp.roll = damp(sp.roll, targetRoll, 13, dt);
   sp.twist = damp(sp.twist, targetTwist, 16, dt);
