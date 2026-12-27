@@ -1879,7 +1879,11 @@ function tryTouch(type) {
   // over-shoulder silhouette from the reels instead of a centered forehead hit.
   const localBallX = (ballGroup.position.x - player.x) * Math.cos(look.yaw)
     - (ballGroup.position.z - player.z) * Math.sin(look.yaw);
-  const spikeSide = localBallX >= 0 ? 1 : -1;
+  // Preserve the side already chosen during the airborne wind-up. The source
+  // silhouette commits to one shoulder before the swing, so rotating the view
+  // between cocking and input must not swap the striking arm underneath it.
+  const preCockedSide = player.cockSide;
+  const spikeSide = shotType === 'spike' ? (preCockedSide ?? (localBallX >= 0 ? 1 : -1)) : (localBallX >= 0 ? 1 : -1);
   const shoulderOffset = shotType === 'spike' ? -spikeSide * .22 : 0;
   // Latch the same side that authored the contact target. This prevents a
   // previous airborne swing or cocked pose from handing the live solver the
