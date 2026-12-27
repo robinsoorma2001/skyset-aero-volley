@@ -82,7 +82,7 @@ function mat(color, opts = {}) { return new THREE.MeshPhysicalMaterial({ color, 
 const floorMat = mat(0x075ac4, { roughness: .44, metalness: .01, clearcoat: .24 });
 // Keep the court lightweight while giving it the wet, polished gel-glass read
 // from the source clips.
-floorMat.envMapIntensity = .34; floorMat.specularIntensity = .56; floorMat.roughness = .22; floorMat.clearcoat = .46; floorMat.clearcoatRoughness = .05;
+floorMat.envMapIntensity = .24; floorMat.specularIntensity = .46; floorMat.roughness = .27; floorMat.clearcoat = .24; floorMat.clearcoatRoughness = .08;
 const frameMat = mat(0x052e87, { roughness: .18, metalness: .45, clearcoat: .86 });
 const glassMat = mat(0x28c6f1, { roughness: .05, transparent: true, opacity: .07, side: THREE.DoubleSide });
 const whiteMat = mat(0xe9ffff, { roughness: .16, clearcoat: 1 });
@@ -1609,6 +1609,9 @@ function sendBall(from, type = 'receive', opts = {}) {
     if (type === 'spike' || type === 'block') triggerSlowMo(.12, .42);
     const impactPos = ballState.contactTarget || ballGroup.position;
     impactRing(impactPos, from === 'mate' ? 0xfff078 : 0xff82c5);
+  } else if (from === 'you' && type !== 'spike' && !opts.parry) {
+    state.hitstop = Math.max(state.hitstop, .028);
+    impactRing(launchFrom, 0x8efaff);
   }
 }
 
@@ -2045,6 +2048,10 @@ function updateAvatar(a, dt, input = false) {
         a.jumpBuffer = 0;
         delete inputBuffer.space;
       } else if (a.y <= .02 || (a.coyoteTimer || 0) > 0) {
+        // A tiny pre-load in the active-ragdoll spring makes the jump feel
+        // planted before the ballistic launch rather than instantaneously
+        // popping off the floor.
+        a.spring.landDip = Math.max(a.spring.landDip, .12);
         a.vy = 12.2 * activeMap().jumpMult; a.action = 'jump'; a.actionDuration = .45; a.actionTimer = .45;
         a.spring.headVelY -= 2.4;
         a.coyoteTimer = 0; a.jumpBuffer = 0;
