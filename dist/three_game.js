@@ -677,7 +677,7 @@ function applyMap(mapId = 'atrium') {
     const cloudBand = new THREE.Group();
     for (const [x, y, s] of [[-9, 4.55, 1.2], [-4, 4.35, .82], [1.5, 4.7, 1.05], [7, 4.45, 1.35], [11.5, 4.8, .72]]) {
       const cloud = new THREE.Mesh(new THREE.SphereGeometry(s, 16, 8), glow(0xf3ffff));
-      cloud.scale.set(1.8, .22, .18); cloud.position.set(x, y, 13.98); cloud.material.opacity = .20; cloudBand.add(cloud);
+      cloud.scale.set(1.8, .22, .18); cloud.position.set(x, y, 18.4); cloud.material.opacity = .55; cloudBand.add(cloud);
     }
     mapSetGroup.add(cloudBand);
   } else if (state.map === 'pool') {
@@ -2943,7 +2943,7 @@ function poseAvatar(a, t, dt = .016) {
     const strikeHand = handFromBall(target, strikeShoulder).add(v(strikeRight ? -.035 : .035, .015, .035));
     if (strikeRight) { elbowR = strikeElbow; handR = strikeHand; }
     else { elbowL = strikeElbow; handL = strikeHand; }
-  } else if ((isReceive || isSet) && (touching || actionProg > .16) && contactDistance < 2.7) {
+  } else if ((isReceive || isSet) && (touching || (actionProg > .16 && actionProg <= .52)) && contactDistance < 2.7) {
     const target = contactLocal(liveContact);
     const spread = isReceive ? .045 : .11;
     elbowL = shoulderL.clone().lerp(target, .44).add(v(-.07, .02, 0));
