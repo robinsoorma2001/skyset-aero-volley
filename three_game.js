@@ -2284,11 +2284,29 @@ function updateMate(dt) {
     const desiredX = setterCall ? clamp(meet.x, -8.6, 8.6) : assisting ? clamp(landing.x, -9.2, 9.2) : clamp(player.x + 1.85, -10.5, 10.5);
     const desiredZ = setterCall ? clamp(meet.z, -6.9, -1.2) : assisting ? clamp(landing.z, -7.4, -1.2) : -3.85;
     const moveRate = setterCall ? 9.0 : assisting ? 7.4 : 3.5;
-    const maxMove = moveRate * dt;
-    const moveX = clamp(desiredX - mate.x, -maxMove, maxMove);
-    const moveZ = clamp(desiredZ - mate.z, -maxMove, maxMove);
-    mate.x += moveX; mate.z += moveZ;
-    mate.vx = moveX / Math.max(dt, .001); mate.vz = moveZ / Math.max(dt, .001);
+    // Give the partner real acceleration and braking. The previous position
+    // clamp made every target change a hard 0→speed→0 step, which read as
+    // teleporting even though the contact solver itself was stable. Reuse the
+    // avatar velocity state so the receive/set timing stays deterministic while
+    // starts, stops, and reversals carry a small physical lead-in.
+    const safeDt = Math.max(dt, .001);
+    const targetVx = clamp((desiredX - mate.x) / safeDt, -moveRate, moveRate);
+    const targetVz = clamp((desiredZ - mate.z) / safeDt, -moveRate, moveRate);
+    const currentSpeed = Math.hypot(mate.vx, mate.vz);
+    const targetSpeed = Math.hypot(targetVx, targetVz);
+    const reversing = (mate.vx * targetVx < 0) || (mate.vz * targetVz < 0);
+    const accel = setterCall ? 60 : assisting ? 36 : 24;
+    const brake = setterCall ? 72 : assisting ? 44 : 32;
+    const rate = reversing || targetSpeed < currentSpeed ? brake : accel;
+    const maxDeltaV = rate * safeDt;
+    mate.vx += clamp(targetVx - mate.vx, -maxDeltaV, maxDeltaV);
+    mate.vz += clamp(targetVz - mate.vz, -maxDeltaV, maxDeltaV);
+    const nextX = mate.x + mate.vx * safeDt;
+    const nextZ = mate.z + mate.vz * safeDt;
+    if ((desiredX - mate.x) * (desiredX - nextX) <= 0) { mate.x = desiredX; mate.vx = 0; }
+    else mate.x = nextX;
+    if ((desiredZ - mate.z) * (desiredZ - nextZ) <= 0) { mate.z = desiredZ; mate.vz = 0; }
+    else mate.z = nextZ;
     const underPass = setterCall && Math.hypot(ballGroup.position.x - mate.x, ballGroup.position.z - mate.z) < .75;
     if (assisting && !underPass && ballGroup.position.y > 2.25 && ballState.vy <= -3 && mate.y <= .03 && Math.hypot(ballGroup.position.x - mate.x, ballGroup.position.z - mate.z) < 2.25) {
       mate.vy = 10.8;
