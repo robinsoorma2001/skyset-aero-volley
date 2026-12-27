@@ -918,10 +918,9 @@ function updateNoodleLimb(limb, p0, p1, p2, r0, r1, forceNormals = false) {
       }
     }
     mesh.geometry.attributes.position.needsUpdate = true;
-    // The silhouette deforms every frame, while a 30Hz normal refresh is
-    // visually indistinguishable at game speed and removes a large CPU spike
-    // from the six articulated mannequins.
-    if (forceNormals || limbNormalFrame === 0) mesh.geometry.computeVertexNormals();
+    // The glossy shell is deforming every frame. Refresh normals with the
+    // silhouette so bent limbs never flash a stale black strip during a turn.
+    mesh.geometry.computeVertexNormals();
   };
   updateMesh(limb.core, 1.0);
   // A visible gel rim keeps the pill silhouette readable against the cobalt glass.
@@ -2717,7 +2716,10 @@ function poseAvatar(a, t, dt = .016) {
     const dx = world.x - a.x, dz = world.z - a.z;
     return v(dx * Math.cos(yaw) - dz * Math.sin(yaw), world.y - a.y, dx * Math.sin(yaw) + dz * Math.cos(yaw));
   };
-  const liveContact = ballState.contactTarget || ballGroup.position;
+  // During the short contact glide, pose against the ball's current position.
+  // The target is where the ball will arrive and must not pull the hand there
+  // before the ball has physically reached it.
+  const liveContact = ballState.contactTimer > 0 && ballState.contactTarget ? ballGroup.position : (ballState.contactTarget || ballGroup.position);
   const contactDistance = Math.hypot(liveContact.x - a.x, liveContact.y - (a.y + 1.5), liveContact.z - a.z);
   const handFromBall = (target, anchor) => {
     const hand = target.clone();
@@ -2728,7 +2730,7 @@ function poseAvatar(a, t, dt = .016) {
     if (away.lengthSq() > .000001) hand.addScaledVector(away.normalize(), -.25);
     return hand;
   };
-  const touching = a === { you: player, mate, cpu, cpuMate }[state.lastTouch] && (ballState.contactTarget || state.hitstop > 0) && (isSpike || isReceive || isSet || isBlock) && contactDistance < 3;
+  const touching = a === { you: player, mate, cpu, cpuMate }[state.lastTouch] && ((ballState.contactTarget && ballState.contactTimer <= 0) || state.hitstop > 0) && (isSpike || isReceive || isSet || isBlock) && contactDistance < 3;
   if (isSpike && (touching || actionProg > .22) && contactDistance < 3.0) {
     const target = contactLocal(liveContact);
     elbowR = shoulderR.clone().lerp(target, .48).add(v(.08, .03, -.04));
