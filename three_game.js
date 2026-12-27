@@ -777,6 +777,22 @@ function impactRing(pos, color = 0x9cffff) {
   else ring.rotation.x = Math.PI / 2;
   ring.userData.life = .30; ring.userData.v = v(0, 0, 0); ring.userData.ring = true; scene.add(ring); particles.push(ring);
 }
+// White-hot star on the hit itself: long thin cross plus a small core, gone in about .14s.
+const starTexture = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d'); g.translate(128, 128); g.globalCompositeOperation = 'lighter';
+  const core = g.createRadialGradient(0, 0, 0, 0, 0, 46); core.addColorStop(0, 'rgba(255,255,255,1)'); core.addColorStop(.35, 'rgba(255,255,255,.55)'); core.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = core; g.beginPath(); g.arc(0, 0, 46, 0, Math.PI * 2); g.fill();
+  for (const [length, width, angle] of [[126, 9, 0], [126, 9, Math.PI / 2], [62, 6, Math.PI / 4], [62, 6, -Math.PI / 4]]) {
+    g.save(); g.rotate(angle); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(-length, 0); g.lineTo(0, -width); g.lineTo(length, 0); g.lineTo(0, width); g.closePath(); g.fill(); g.restore();
+  }
+  return new THREE.CanvasTexture(c);
+})();
+function starFlash(pos, size = 1.5) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: starTexture, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending }));
+  s.position.copy(pos); s.scale.setScalar(size); s.renderOrder = 20;
+  s.userData.life = .14; s.userData.star = size; scene.add(s); particles.push(s);
+}
 function wallRipple(side, y, z) { const r = new THREE.Mesh(new THREE.TorusGeometry(.18, .018, 8, 24), new THREE.MeshBasicMaterial({ color: 0x8efaff, transparent: true, opacity: .9, depthWrite: false })); r.position.set(side * 12.65, y, z); r.rotation.y = Math.PI / 2; r.userData.life = .34; r.userData.v = v(0, 0, 0); r.userData.ring = true; r.userData.wall = true; scene.add(r); particles.push(r); }
 
 function createAeroShellMaterial() {
@@ -882,19 +898,22 @@ function updateNoodleLimb(limb, p0, p1, p2, r0, r1, forceNormals = false) {
     if (Math.abs(tStart.y) > .85) reference.set(1, 0, 0);
     else reference.set(0, 1, 0);
     normal.crossVectors(tStart, reference).normalize();
+    const normals = mesh.geometry.attributes.normal.array, taper = (R0 - R1) / totalLen;
     for (let i = 0; i <= rings; i++) {
-      let radius;
+      let radius, nr = 1, na = taper;
       if (i < capRings) {
         const theta = (i / capRings) * (Math.PI * .5);
         point.copy(c0).addScaledVector(tStart, -Math.cos(theta) * R0);
         tangent.copy(tStart);
-        radius = Math.sin(theta) * R0;
+        nr = Math.sin(theta); na = -Math.cos(theta);
+        radius = nr * R0;
       } else if (i > capRings + bodyRings) {
         const k = i - (capRings + bodyRings);
         const theta = (k / capRings) * (Math.PI * .5);
         point.copy(c2).addScaledVector(tEnd, Math.sin(theta) * R1);
         tangent.copy(tEnd);
-        radius = Math.cos(theta) * R1;
+        nr = Math.cos(theta); na = Math.sin(theta);
+        radius = nr * R1;
       } else {
         const t = (i - capRings) / bodyRings;
         pointOnPath(t, point, tangent);
@@ -912,15 +931,18 @@ function updateNoodleLimb(limb, p0, p1, p2, r0, r1, forceNormals = false) {
         const phi = (j / segments) * Math.PI * 2;
         const c = Math.cos(phi), s = Math.sin(phi);
         const index = (i * (segments + 1) + j) * 3;
-        positions[index] = point.x + (normal.x * c + binormal.x * s) * radius;
-        positions[index + 1] = point.y + (normal.y * c + binormal.y * s) * radius;
-        positions[index + 2] = point.z + (normal.z * c + binormal.z * s) * radius;
+        const x = normal.x * c + binormal.x * s, y = normal.y * c + binormal.y * s, z = normal.z * c + binormal.z * s;
+        positions[index] = point.x + x * radius;
+        positions[index + 1] = point.y + y * radius;
+        positions[index + 2] = point.z + z * radius;
+        normals[index] = x * nr + tangent.x * na;
+        normals[index + 1] = y * nr + tangent.y * na;
+        normals[index + 2] = z * nr + tangent.z * na;
       }
     }
     mesh.geometry.attributes.position.needsUpdate = true;
-    // The glossy shell is deforming every frame. Refresh normals with the
-    // silhouette so bent limbs never flash a stale black strip during a turn.
-    mesh.geometry.computeVertexNormals();
+    // Normals come straight from the tube frame, so they are always current and cost almost nothing.
+    mesh.geometry.attributes.normal.needsUpdate = true;
   };
   updateMesh(limb.core, 1.0);
   // A visible gel rim keeps the pill silhouette readable against the cobalt glass.
@@ -1064,7 +1086,7 @@ const MAPS = {
 };
 const activeMap = () => MAPS[state.map] || MAPS.atrium;
 const mapGravity = () => activeMap().gravity;
-const ballState = { vx: 0, vy: 0, vz: 0, curveX: 0, topspin: 0, wind: 0, bounces: 0, netLock: 0, contactTarget: null, contactTimer: 0, contactDuration: .075, beat: null };
+const ballState = { vx: 0, vy: 0, vz: 0, curveX: 0, topspin: 0, wind: 0, bounces: 0, netLock: 0, contactTarget: null, contactTimer: 0, contactDuration: .075, beat: null, fx: null };
 const aimState = {
   target: v(0, .27, 4.5),
   dir: v(0, 0, 1),
@@ -1462,7 +1484,7 @@ function resetRound() {
   player.swingLock = 0; player.airSwing = false; player.missedSpike = false;
   trailReady = false;
   state.callout = 0; frame.classList.remove('callout');
-  state.hitstop = 0; state.slowMo = 0; state.cpuSetUp = 0; state.setUpSpike = false; state.mateComboReady = 0; state.mateSetSpot = null; frame.classList.remove('slowmo'); ballState.bounces = 0; ballState.netLock = 0; ballState.curveX = 0; ballState.topspin = 0; ballState.contactTarget = null; ballState.contactTimer = 0; ballState.contactDuration = .075; ballState.beat = null; ballState.wind = activeMap().wind * (Math.random() < .5 ? -1 : 1);
+  state.hitstop = 0; state.slowMo = 0; state.cpuSetUp = 0; state.setUpSpike = false; state.mateComboReady = 0; state.mateSetSpot = null; frame.classList.remove('slowmo'); ballState.bounces = 0; ballState.netLock = 0; ballState.curveX = 0; ballState.topspin = 0; ballState.contactTarget = null; ballState.contactTimer = 0; ballState.contactDuration = .075; ballState.beat = null; ballState.fx = null; ballState.wind = activeMap().wind * (Math.random() < .5 ? -1 : 1);
   for (const avatar of [player, mate, mateWing, cpu, cpuMate, cpuWing]) { avatar.vy = 0; avatar.action = 'idle'; avatar.actionTimer = 0; avatar.wallRun = false; avatar.wallSide = 0; }
   ballGroup.position.set(clamp(player.x * .2, -2.5, 2.5), 3.25, -1.15);
   ballState.vx = (Math.random() - .5) * .9; ballState.vy = 4.2; ballState.vz = -2.8;
@@ -1543,7 +1565,7 @@ function sendBall(from, type = 'receive', opts = {}) {
     }
     if (opts.parry) {
       state.hitstop = .18; state.styleMeter = clamp(state.styleMeter + 18, 0, 100); triggerSlowMo(.30, .22);
-    } else if (type === 'spike') {
+    } else if (type === 'spike' && !opts.charged) {
       state.hitstop = .10; triggerSlowMo(.18, .34);
     }
   } else if (from === 'mate') {
@@ -1612,8 +1634,12 @@ function sendBall(from, type = 'receive', opts = {}) {
   const sub = type === 'setterDump' ? 'soft hands · hard read' : type === 'spike' ? (opts.charged ? 'trick charge · break the block' : 'drive along your aim') : type === 'set' ? 'set it high' : 'every touch is a skill';
   setMessage(type === 'spike' ? 'spike line · aimed on look ray' : type === 'setterDump' ? 'setter dump · over the tape' : type === 'set' ? 'high set · aimed on look ray' : 'perfect receive · aimed on look ray');
   if (type === 'setterDump' || opts.charged) showCallout(label, sub, type === 'setterDump' ? '#8efaff' : '#ff98c8');
-  burst(launchFrom, type === 'spike' ? 0xffef52 : 0x9cffff, type === 'spike' ? 18 : 9);
-  if (opts.charged || opts.parry || type === 'setterDump') impactRing(ballGroup.position, opts.charged ? 0xffef52 : 0x8efaff);
+  const contactFx = () => {
+    starFlash(launchFrom, type === 'spike' || type === 'block' ? 2.4 : 1.6);
+    burst(launchFrom, type === 'spike' ? 0xffef52 : 0x9cffff, type === 'spike' ? 18 : 9);
+    impactRing(launchFrom, from === 'mate' ? 0xfff078 : from !== 'you' ? 0xff82c5 : type === 'spike' ? 0xffef52 : 0x8efaff);
+  };
+  if (ballState.contactTarget) ballState.fx = contactFx; else contactFx();
   state.maxRally = Math.max(state.maxRally, state.roundRally);
   recordReplayEvent('touch', { from, type, shotType: type, rally: state.roundRally, x: ballGroup.position.x, y: ballGroup.position.y, z: ballGroup.position.z });
   aeroTone(type === 'spike' ? 620 : type === 'set' ? 480 : 340, type === 'spike' ? .13 : .07, type === 'spike' ? .042 : .022, type === 'spike' ? 'sawtooth' : 'sine');
@@ -1622,14 +1648,11 @@ function sendBall(from, type = 'receive', opts = {}) {
     // their longer slow-mo on top, while ordinary receives stay responsive.
     state.hitstop = Math.max(state.hitstop, type === 'spike' || type === 'block' ? .07 : .035);
     if (type === 'spike' || type === 'block') triggerSlowMo(.12, .42);
-    const impactPos = ballState.contactTarget || ballGroup.position;
-    impactRing(impactPos, from === 'mate' ? 0xfff078 : 0xff82c5);
     if (ballState.contactTarget) { ballState.beat = [state.hitstop, type === 'block' ? .22 : state.slowMo]; state.hitstop = state.slowMo = 0; }
   } else if (from === 'you' && type !== 'spike' && !opts.parry) {
     if (ballState.contactTarget) ballState.beat = [Math.max(state.hitstop, .05), state.slowMo];
     else state.hitstop = Math.max(state.hitstop, .028);
-    impactRing(launchFrom, 0x8efaff);
-  } else if (from === 'you' && type === 'spike') impactRing(launchFrom, 0xffef52);
+  }
 }
 
 function tryTouch(type) {
@@ -1921,7 +1944,6 @@ function updateMate(dt) {
       mate.assistCooldown = 1.45;
       showMateLabel(assistType === 'set' ? 'QUICK SET' : 'DIG SAVE', assistType === 'set' ? '#fff36e' : '#8efaff');
       setMessage(assistType === 'set' ? 'teammate assist · jump in for the finish' : 'teammate dig · stay in the play');
-      burst(v(mate.x, mate.y + 1.15, mate.z), 0xfff078, 12);
     }
     mate.launchCooldown = Math.max(0, mate.launchCooldown - dt);
   }
@@ -2294,6 +2316,7 @@ function updateBall(dt) {
     if (ballState.contactTimer > 0) return;
     ballGroup.position.copy(ballState.contactTarget);
     ballState.contactTarget = null;
+    if (ballState.fx) { ballState.fx(); ballState.fx = null; }
     if (ballState.beat) { [state.hitstop, state.slowMo] = ballState.beat; ballState.beat = null; }
   }
   if (state.hitstop > 0) return;
@@ -2356,7 +2379,7 @@ function updateBall(dt) {
         state.setUpSpike = false; state.cpuCooldown = .72;
         setMessage('roof block · change the angle');
         showCallout('ROOF BLOCK', 'read the hands · find the seam', '#ff82c5');
-        impactRing(ballGroup.position, 0xff82c5); triggerSlowMo(.22, .3);
+        triggerSlowMo(.22, .3);
       } else {
         setMessage('block missed · finish the open seam');
       }
@@ -2385,7 +2408,6 @@ function updateBall(dt) {
       state.cpuSetUp = 0; state.cpuCooldown = .82;
       setMessage('cpu finish · read the hitter');
       showCallout('CPU SPIKE', 'close the tape', '#ff82c5');
-      impactRing(ballGroup.position, 0xff82c5);
     } else if (contact < reach) {
       hitter.action = 'dive'; hitter.actionDuration = .42; hitter.actionTimer = .42;
       ragdollImpulse(hitter, ballwardImpulse(hitter, 3.4, 2.2), .58, { activeStrength: .08, direct: true });
@@ -2483,7 +2505,6 @@ function updateBall(dt) {
         state.cpuCooldown = .82;
         setMessage(defender === cpuMate ? 'cpu mate dug the corner' : 'cpu dug the corner');
         showCallout('CPU DIG', 'late read · keep the rally alive', '#ff82c5');
-        impactRing(ballGroup.position, 0xff82c5);
       } else {
         ragdollImpulse(defender, ballwardImpulse(defender, 5.4, 2.5), .62, { activeStrength: .1, direct: true });
         state.cpuCooldown = .42;
@@ -2717,10 +2738,8 @@ function poseAvatar(a, t, dt = .016) {
     const dx = world.x - a.x, dz = world.z - a.z;
     return v(dx * Math.cos(yaw) - dz * Math.sin(yaw), world.y - a.y, dx * Math.sin(yaw) + dz * Math.cos(yaw));
   };
-  // During the short contact glide, pose against the ball's current position.
-  // The target is where the ball will arrive and must not pull the hand there
-  // before the ball has physically reached it.
-  const liveContact = ballState.contactTimer > 0 && ballState.contactTarget ? ballGroup.position : (ballState.contactTarget || ballGroup.position);
+  // During the short glide the hand goes to the arrival point and meets the ball there.
+  const liveContact = ballState.contactTarget || ballGroup.position;
   const contactDistance = Math.hypot(liveContact.x - a.x, liveContact.y - (a.y + 1.5), liveContact.z - a.z);
   const handFromBall = (target, anchor) => {
     const hand = target.clone();
@@ -2731,7 +2750,7 @@ function poseAvatar(a, t, dt = .016) {
     if (away.lengthSq() > .000001) hand.addScaledVector(away.normalize(), -.25);
     return hand;
   };
-  const touching = a === { you: player, mate, cpu, cpuMate }[state.lastTouch] && ((ballState.contactTarget && ballState.contactTimer <= 0) || state.hitstop > 0) && (isSpike || isReceive || isSet || isBlock) && contactDistance < 3;
+  const touching = a === { you: player, mate, cpu, cpuMate }[state.lastTouch] && (ballState.contactTarget || state.hitstop > 0) && (isSpike || isReceive || isSet || isBlock) && contactDistance < 3;
   if (isSpike && (touching || actionProg > .22) && contactDistance < 3.0) {
     const target = contactLocal(liveContact);
     elbowR = shoulderR.clone().lerp(target, .48).add(v(.08, .03, -.04));
@@ -3063,7 +3082,8 @@ function update(dt, t) {
 
   if (state.mode === 'cpu' && state.screen === 'live') { state.cpuCooldown = Math.max(0, state.cpuCooldown - simDt); }
   for (const p of particles) {
-    p.userData.life -= simDt;
+    p.userData.life -= p.userData.star ? dt : simDt;
+    if (p.userData.star) { p.scale.setScalar(p.userData.star * (.55 + .45 * clamp(p.userData.life / .14, 0, 1))); p.material.opacity = clamp(p.userData.life / .07, 0, 1); continue; }
     if (p.userData.ring) { const scale = 1 + (1 - Math.max(0, p.userData.life) / .30) * 5.5; p.scale.setScalar(scale); }
     else { p.position.addScaledVector(p.userData.v, simDt); p.userData.v.y -= 8 * simDt; }
     p.material.opacity = clamp(p.userData.life / (p.userData.ring ? .30 : 1), 0, 1);
