@@ -3457,10 +3457,13 @@ function poseAvatar(a, t, dt = .016) {
   let kneeL, footL, kneeR, footR;
   if (isDive) {
     const diveStretch = smoothstep(actionProg);
-    kneeL = hipL.clone().add(v(-.04 - .08 * diveStretch, -.36 - .08 * diveStretch, -.38 - .08 * diveStretch));
-    kneeR = hipR.clone().add(v(.04 + .08 * diveStretch, -.40 - .08 * diveStretch, -.38 - .08 * diveStretch));
-    footL = kneeL.clone().add(v(-.03 - .10 * diveStretch, -.50 - .10 * diveStretch, -.36 - .16 * diveStretch));
-    footR = kneeR.clone().add(v(.03 + .10 * diveStretch, -.54 - .10 * diveStretch, -.38 - .16 * diveStretch));
+    kneeL = hipL.clone().add(v(-.04 - .08 * diveStretch, -.18 - .04 * diveStretch, -.42 - .10 * diveStretch));
+    kneeR = hipR.clone().add(v(.04 + .08 * diveStretch, -.20 - .04 * diveStretch, -.42 - .10 * diveStretch));
+    footL = kneeL.clone().add(v(-.03 - .10 * diveStretch, -.16 - .04 * diveStretch, -.42 - .18 * diveStretch));
+    footR = kneeR.clone().add(v(.03 + .10 * diveStretch, -.18 - .04 * diveStretch, -.44 - .18 * diveStretch));
+    const floorLocal = Math.max(.06, .08 - a.y);
+    kneeL.y = Math.max(kneeL.y, floorLocal); kneeR.y = Math.max(kneeR.y, floorLocal);
+    footL.y = Math.max(footL.y, floorLocal); footR.y = Math.max(footR.y, floorLocal);
   } else if (airborne) {
     const tuck = clamp(a.vy / 11, -.6, 1);
     const pike = isSpike ? .24 : isBlock ? .28 : isTrick ? .42 : 0;
