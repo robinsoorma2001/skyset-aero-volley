@@ -313,6 +313,7 @@ function ragdollImpulse(a, impulse, duration = 1.05, opts = {}) {
   r.recoverTimer = 0;
   r.recoverSnap = null;
   r.activeStrength = opts.activeStrength ?? 0;
+  const directLaunch = !!opts.direct;
   r.recoverToAir = !!opts.recoverToAir;
   r.recoverAction = opts.recoverAction ?? null;
   a.action = 'ragdoll';
@@ -337,9 +338,9 @@ function ragdollImpulse(a, impulse, duration = 1.05, opts = {}) {
     const rVec = new THREE.Vector3(pos.x - rootBodyPos.x, pos.y - rootBodyPos.y, pos.z - rootBodyPos.z);
     const tangential = new THREE.Vector3().crossVectors(omega, rVec);
     body.setLinvel({
-      x: a.vx * .85 + ix + tangential.x,
-      y: Math.max(0, a.vy * .7) + iy + tangential.y,
-      z: a.vz * .85 + iz + tangential.z
+      x: (directLaunch ? 0 : a.vx * .85) + ix + tangential.x * (directLaunch ? .18 : 1),
+      y: (directLaunch ? 0 : Math.max(0, a.vy * .7)) + iy + tangential.y * (directLaunch ? .18 : 1),
+      z: (directLaunch ? 0 : a.vz * .85) + iz + tangential.z * (directLaunch ? .18 : 1)
     }, true);
     body.setLinearDamping?.(.28);
     body.setAngularDamping?.(1.6);
@@ -2286,7 +2287,7 @@ function updateBall(dt) {
       impactRing(ballGroup.position, 0xff82c5);
     } else if (contact < reach) {
       hitter.action = 'dive'; hitter.actionDuration = .42; hitter.actionTimer = .42;
-      ragdollImpulse(hitter, ballwardImpulse(hitter, 2.2, 2.2), .58, { activeStrength: .08 });
+      ragdollImpulse(hitter, ballwardImpulse(hitter, 3.4, 2.2), .58, { activeStrength: .08, direct: true });
       state.cpuSetUp = 0; state.cpuCooldown = .55;
       setMessage('cpu mistimed the finish · punish the gap');
     }
@@ -2337,7 +2338,7 @@ function updateBall(dt) {
       state.cpuCooldown = .42;
       if (bestHorizontal < 3.7 && ballGroup.position.y < 2.25) {
         defender.action = 'dive'; defender.actionTimer = .5;
-        ragdollImpulse(defender, ballwardImpulse(defender, 3.6, 2.4), .62, { activeStrength: .1 });
+        ragdollImpulse(defender, ballwardImpulse(defender, 5.2, 2.4), .62, { activeStrength: .1, direct: true });
         setMessage(defender === cpuMate ? 'cpu mate mistimed the read' : 'cpu mistimed the read · punish the gap');
       } else {
         // A late read is a committed physical lunge. The defender travels
@@ -2370,7 +2371,7 @@ function updateBall(dt) {
         showCallout('CPU DIG', 'late read · keep the rally alive', '#ff82c5');
         impactRing(ballGroup.position, 0xff82c5);
       } else {
-        ragdollImpulse(defender, ballwardImpulse(defender, 3.8, 2.5), .62, { activeStrength: .1 });
+        ragdollImpulse(defender, ballwardImpulse(defender, 5.4, 2.5), .62, { activeStrength: .1, direct: true });
         state.cpuCooldown = .42;
         setMessage(defender === cpuMate ? 'cpu mate lunged late' : 'cpu lunged late · punish the gap');
       }
