@@ -2494,7 +2494,7 @@ function poseAvatar(a, t, dt = .016) {
   const speedNorm = clamp(horizSpeed / 8, 0, 1.35);
   const airborne = a.y > .06;
   const action = a.action;
-  const isSet = action === 'set' || action === 'launch';
+  const isSet = action === 'set' || action === 'launch' || action === 'setterDump';
   const isSpike = action === 'spike';
   const isReceive = action === 'receive';
   const isBlock = action === 'block';
@@ -2615,6 +2615,29 @@ function poseAvatar(a, t, dt = .016) {
     elbowR = shoulderR.clone().add(v(.05, -.30 + Math.abs(pump) * .08, .03 + pump * .65));
     handL = elbowL.clone().add(v(-.01, -.31 + bend, .07 - pump * .9 + bend * 1.4));
     handR = elbowR.clone().add(v(.01, -.31 + bend, .07 + pump * .9 + bend * 1.4));
+  }
+
+  // Contact poses are solved from the live ball instead of stopping at a
+  // canned silhouette. The reels read because the hand, ball, and torso form
+  // one clear line at the exact beat of the touch. Convert the world ball
+  // position into this avatar's local frame, then let the normal two-bone
+  // solver preserve the slender limb lengths and elbow shape.
+  const contactLocal = (world) => {
+    const dx = world.x - a.x, dz = world.z - a.z;
+    return v(dx * Math.cos(yaw) - dz * Math.sin(yaw), world.y - a.y, dx * Math.sin(yaw) + dz * Math.cos(yaw));
+  };
+  const contactDistance = Math.hypot(ballGroup.position.x - a.x, ballGroup.position.y - (a.y + 1.5), ballGroup.position.z - a.z);
+  if (isSpike && actionProg > .22 && contactDistance < 3.0) {
+    const target = contactLocal(ballGroup.position);
+    elbowR = shoulderR.clone().lerp(target, .48).add(v(.08, .03, -.04));
+    handR = target.clone().add(v(-.035, .015, .035));
+  } else if ((isReceive || isSet) && actionProg > .16 && contactDistance < 2.7) {
+    const target = contactLocal(ballGroup.position);
+    const spread = isReceive ? .045 : .11;
+    elbowL = shoulderL.clone().lerp(target, .44).add(v(-.07, .02, 0));
+    elbowR = shoulderR.clone().lerp(target, .44).add(v(.07, .02, 0));
+    handL = target.clone().add(v(-spread, 0, .02));
+    handR = target.clone().add(v(spread, 0, .02));
   }
 
   // Every pose above is only a target: keep both arms at one constant length.
