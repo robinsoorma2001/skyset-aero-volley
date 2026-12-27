@@ -565,17 +565,24 @@ function redrawFloor(mapId) {
   const hex = n => `#${n.toString(16).padStart(6, '0')}`;
   ctx.fillStyle = hex(MAPS[mapId]?.floor ?? MAPS.atrium.floor); ctx.fillRect(0, 0, 512, 512);
   if (mapId === 'pool') {
-    ctx.fillStyle = '#46a83c'; ctx.fillRect(0, 0, 512, 512); ctx.fillStyle = '#54b846'; for (let y = 0; y < 512; y += 128) ctx.fillRect(0, y, 512, 64);
-    ctx.strokeStyle = 'rgba(164,255,231,.42)'; ctx.lineWidth = 4;
-    for (let r = 18; r < 260; r += 34) { ctx.beginPath(); ctx.arc(100 + (r % 3) * 110, 260, r, 0, Math.PI * 2); ctx.stroke(); }
-    ctx.strokeStyle = 'rgba(225,255,235,.24)'; ctx.lineWidth = 2;
-    for (let i = -40; i < 560; i += 48) { ctx.beginPath(); ctx.moveTo(i, 512); ctx.quadraticCurveTo(i + 24, 350, i + 72, 0); ctx.stroke(); }
+    // Bliss Meadow should read as wind-swept grass. The old concentric cyan
+    // rings read like a tiled swimming pool and fought the white court lines.
+    ctx.fillStyle = '#46a83c'; ctx.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 420; i++) {
+      const x = (i * 73.17) % 512, y = (i * 137.31) % 512;
+      ctx.strokeStyle = i % 5 ? 'rgba(189,255,164,.22)' : 'rgba(238,255,196,.34)';
+      ctx.lineWidth = i % 7 ? 1 : 2; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + ((i % 3) - 1) * 2.4, y - 4 - (i % 5)); ctx.stroke();
+    }
   } else if (mapId === 'beach') {
+    // Tideglass uses soft sculpted sand with small wind marks. Broad painted
+    // teal stripes made the court look like a texture card instead of a coast.
     ctx.fillStyle = '#e5c676'; ctx.fillRect(0, 0, 512, 512);
-    ctx.strokeStyle = 'rgba(255,255,255,.42)'; ctx.lineWidth = 4;
-    for (let y = 35; y < 512; y += 58) { ctx.beginPath(); ctx.moveTo(0, y); ctx.quadraticCurveTo(128, y - 18, 256, y); ctx.quadraticCurveTo(384, y + 18, 512, y); ctx.stroke(); }
-    ctx.strokeStyle = 'rgba(64,190,206,.32)'; ctx.lineWidth = 3;
-    for (let i = -40; i < 560; i += 52) { ctx.beginPath(); ctx.moveTo(i, 512); ctx.quadraticCurveTo(i + 24, 340, i + 70, 0); ctx.stroke(); }
+    for (let i = 0; i < 360; i++) {
+      const x = (i * 91.7) % 512, y = (i * 53.9) % 512, r = i % 4 ? 1 : 2;
+      ctx.fillStyle = i % 3 ? 'rgba(255,247,192,.22)' : 'rgba(170,125,56,.16)'; ctx.fillRect(x, y, r, r);
+    }
+    ctx.strokeStyle = 'rgba(255,250,204,.18)'; ctx.lineWidth = 2;
+    for (let i = -20; i < 540; i += 74) { ctx.beginPath(); ctx.moveTo(i, 512); ctx.quadraticCurveTo(i + 28, 350, i + 82, 0); ctx.stroke(); }
   } else if (mapId === 'skyrail') {
     ctx.strokeStyle = 'rgba(137,213,255,.30)'; ctx.lineWidth = 3;
     for (let i = 0; i <= 512; i += 32) { ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 512); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(512, i); ctx.stroke(); }
@@ -600,7 +607,7 @@ for (const [x, y, s] of [[-12, 6.3, 1.3], [-5, 4.8, .8], [4, 6.2, 1.4], [12, 5.2
 const hill = new THREE.Mesh(new THREE.SphereGeometry(12, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x43b74a })); hill.scale.set(1, .14, .25); hill.position.set(0, .05, 14.28); scene.add(hill);
 const aeroBubbles = [];
 const bubbleMat = new THREE.MeshPhysicalMaterial({ color: 0x9cfaff, transparent: true, opacity: .24, roughness: .05, metalness: .05, clearcoat: 1, depthWrite: false });
-for (let i = 0; i < 20; i++) { const b = new THREE.Mesh(new THREE.SphereGeometry(.08 + (i % 4) * .035, 12, 8), bubbleMat.clone()); b.position.set((Math.random() - .5) * 30, 1.2 + Math.random() * 8, -12 + Math.random() * 26); b.userData.phase = Math.random() * 6.28; b.userData.speed = .08 + Math.random() * .12; scene.add(b); aeroBubbles.push(b); }
+for (let i = 0; i < 26; i++) { const bubbleSize = i % 6 === 0 ? .22 : .08 + (i % 4) * .035; const b = new THREE.Mesh(new THREE.SphereGeometry(bubbleSize, 12, 8), bubbleMat.clone()); b.position.set((Math.random() - .5) * 30, 1.2 + Math.random() * 8, -12 + Math.random() * 26); b.userData.phase = Math.random() * 6.28; b.userData.speed = .08 + Math.random() * .12; scene.add(b); aeroBubbles.push(b); }
 const scoreCanvas = document.createElement('canvas'); scoreCanvas.width = 640; scoreCanvas.height = 170; const scoreCtx = scoreCanvas.getContext('2d'); scoreCtx.fillStyle = '#052367'; scoreCtx.fillRect(0, 0, 640, 170); scoreCtx.strokeStyle = '#7cf7ff'; scoreCtx.lineWidth = 8; scoreCtx.strokeRect(6, 6, 628, 158); scoreCtx.fillStyle = '#bbffff'; scoreCtx.font = '900 82px ui-monospace, monospace'; scoreCtx.textAlign = 'center'; scoreCtx.fillText('00  00', 320, 112); const scoreTexture = new THREE.CanvasTexture(scoreCanvas); const scorePanel = new THREE.Mesh(new THREE.PlaneGeometry(6.1, 1.62), new THREE.MeshBasicMaterial({ map: scoreTexture, transparent: true, side: THREE.DoubleSide })); scorePanel.position.set(0, 8.72, 14.32); scorePanel.rotation.y = Math.PI; hall.add(scorePanel);
 for (const x of [-2.6, 2.6]) box([.14, 9, .14], [x, 4.5, 14.45], frameMat, hall);
 let worldScoreKey = '';
