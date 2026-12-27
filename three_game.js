@@ -512,7 +512,7 @@ const leaves = new THREE.InstancedMesh(new THREE.SphereGeometry(.13, 6, 4), new 
 const WORLDS = {
   atrium: { sky: ['#0a47c2', '#1b86ee', '#8bd8ff'], low: 0x3c9f3a, high: 0x9be05a, top: 6, height: (x, z) => 3 + 1.6 * Math.sin(x * .06 + 1) * Math.cos(z * .05) + 1.2 * Math.sin(x * .03 - z * .045) },
   pool: { sky: ['#1257d6', '#3fabff', '#b4e8ff'], low: 0x3fa535, high: 0x86d64a, top: 11, height: (x, z) => 5.5 + 3 * Math.sin(x * .07 + 1) * Math.cos(z * .06) + 2.2 * Math.sin(x * .045 - z * .05) },
-  beach: { sky: ['#0968d4', '#32c8ec', '#d8fbff'], low: 0xe8c37b, high: 0x8ce6b1, top: 2.2, height: (x, z) => .72 + .48 * Math.sin(x * .06) * Math.cos(z * .05) + .32 * Math.sin(x * .025 + z * .04) },
+  beach: { sky: ['#0968d4', '#32c8ec', '#d8fbff'], low: 0xe8c37b, high: 0x8ce6b1, top: .35, height: (x, z) => .12 + .08 * Math.sin(x * .06) * Math.cos(z * .05) + .05 * Math.sin(x * .025 + z * .04) },
   skyrail: { sky: ['#03051c', '#10154f', '#3b3aa0'], low: 0x141a52, high: 0x4a4fae, top: 20, height: (x, z) => Math.max(0, Math.hypot(x, z) - 52) * .32 * (.75 + .6 * Math.sin(x * .19 + z * .07) * Math.sin(z * .23 - x * .05)) },
   arcade: { sky: ['#f26a12', '#ff9a2e', '#ffd9a0'], low: 0xffb765, high: 0xffd9a8, top: 9, height: (x, z) => 3.4 + 2.6 * Math.sin(x * .05 + 2) * Math.cos(z * .055) }
 };
@@ -771,7 +771,7 @@ function applyMap(mapId = 'atrium') {
       const berm = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI * .52), beachLit); berm.scale.set(sx, sy, 1.9); berm.position.set(x, -.04, z); mapSetGroup.add(berm);
     }
     const oceanMat = mat(0x31d8e6, { roughness: .18, clearcoat: .7, emissive: 0x0a8493, emissiveIntensity: .12 });
-    const ocean = box([140, .06, 42], [0, .10, 37], oceanMat, mapSetGroup);
+    const ocean = box([140, .06, 42], [0, .17, 37], oceanMat, mapSetGroup);
     const headland = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI * .5), mat(0x49a96a, { roughness: .88, clearcoat: 0 }));
     headland.scale.set(6.8, 3.1, 2.1); headland.position.set(-11.5, -.03, 24.5); mapSetGroup.add(headland);
   } else if (state.map === 'skyrail') {
