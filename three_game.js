@@ -1495,7 +1495,9 @@ function aeroTone(freq = 440, duration = .08, gain = .026, type = 'sine') {
 }
 const replayBuffer = { events: [], max: 80 };
 function recordReplayEvent(type, data = {}) {
-  replayBuffer.events.push({ t: performance.now(), type, ...data });
+  // Preserve the event kind when touch metadata also has a `type` field.
+  // The shot kind remains available as `shotType` for replay consumers.
+  replayBuffer.events.push({ t: performance.now(), ...data, type });
   if (replayBuffer.events.length > replayBuffer.max) replayBuffer.events.shift();
 }
 function computeMatchGrade() {
@@ -2154,7 +2156,7 @@ function updateMate(dt) {
     }
   } else {
     mate.assistCooldown = Math.max(0, mate.assistCooldown - dt);
-    const ballIncoming = state.screen === 'live' && ballGroup.position.z < -.25 && ballState.vz < -.15 && ballGroup.position.y < 5.6;
+    const ballIncoming = state.screen === 'live' && (state.lastTouch === 'cpu' || state.lastTouch === 'cpuMate') && ballGroup.position.z < -.25 && ballState.vz < -.15 && ballGroup.position.y < 5.6;
     const landing = estimateBallLanding(ballGroup.position, ballState);
     const mateDistance = Math.hypot(landing.x - mate.x, landing.z - mate.z);
     const playerDistance = Math.hypot(ballGroup.position.x - player.x, ballGroup.position.z - player.z);
@@ -3693,7 +3695,7 @@ function update(dt, t) {
 
 // Soft floor reflections: the scene from below at low resolution, blurred in the floor shader.
 const MIRROR = { atrium: .40, skyrail: .46, arcade: .22, pool: 0, beach: 0 };
-const mirrorTarget = new THREE.WebGLRenderTarget(512, 320, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+const mirrorTarget = new THREE.WebGLRenderTarget(384, 240, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
 let mirrorFrame = 0;
 const mirrorCamera = new THREE.PerspectiveCamera(), mirrorPlane = new THREE.Plane(), mirrorClip = new THREE.Vector4(), mirrorQ = new THREE.Vector4();
 const mirrorUniforms = { mirrorMap: { value: mirrorTarget.texture }, mirrorMatrix: { value: new THREE.Matrix4() }, mirrorAmount: { value: 0 } };
