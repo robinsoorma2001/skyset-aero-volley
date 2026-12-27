@@ -1614,7 +1614,7 @@ function resetGame() {
   mateWing.x = -6.9; mateWing.z = -7.8; mateWing.y = 0;
   cpu.x = 3.2; cpu.z = 5.3; cpu.y = 0;
   cpuMate.x = -3.2; cpuMate.z = 5.8;
-  cpuWing.x = 5.1; cpuWing.z = 6.6; cpuWing.y = 0;
+  cpuWing.x = 6.9; cpuWing.z = 7.8; cpuWing.y = 0;
   for (const a of [player, mate, mateWing, cpu, cpuMate, cpuWing]) resetAvatarRagdoll(a);
   resetRound();
   ui.start.hidden = true; ui.end.hidden = true;
