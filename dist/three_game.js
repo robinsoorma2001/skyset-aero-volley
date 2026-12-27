@@ -642,7 +642,7 @@ function applyMap(mapId = 'atrium') {
   const cfg = MAPS[mapId] || MAPS.atrium;
   state.map = mapId in MAPS ? mapId : 'atrium';
   floorMat.color.setHex(0xffffff); frameMat.color.setHex(cfg.frame); glassMat.color.setHex(cfg.glass);
-  courtLineMat.color.setHex(0xe9ffff);
+  courtLineMat.color.setHex(state.map === 'arcade' ? 0x9ccfff : 0xe9ffff);
   scene.background.setHex(cfg.bg); scene.fog.color.set(WORLDS[state.map].sky[2]); scene.fog.near = 45; scene.fog.far = 135;
   redrawSky(state.map); redrawLand(state.map); redrawFloor(state.map);
   hill.material.color.setHex(state.map === 'pool' ? 0x3bd8a1 : state.map === 'beach' ? 0x55c98c : state.map === 'arcade' ? 0x7f54c8 : 0x4cc56b);
@@ -697,10 +697,6 @@ function applyMap(mapId = 'atrium') {
       const lily = new THREE.Mesh(new THREE.CircleGeometry(s, 24), lilyMat);
       lily.rotation.x = -Math.PI / 2; lily.position.set(x, .085, z); mapSetGroup.add(lily);
     }
-    for (let z = -6; z <= 6; z += 2) {
-      const ripple = new THREE.Mesh(new THREE.TorusGeometry(1.15, .018, 8, 48), glow(0x75ffff));
-      ripple.rotation.x = -Math.PI / 2; ripple.position.set(0, .055, z); mapSetGroup.add(ripple);
-    }
     for (const x of [-13.35, 13.35]) box([.08, 2.8, .08], [x, 1.4, 0], glow(0x8efaff), mapSetGroup);
     // Bliss Meadow dressing stays outside the playable apron. It reads as a soft
     // living horizon without adding colliders or stealing the ball silhouette.
@@ -709,16 +705,17 @@ function applyMap(mapId = 'atrium') {
       const flower = new THREE.Group(); flower.position.set(x, .12, z); const stem = new THREE.Mesh(new THREE.CylinderGeometry(.018,.025,.32,6), flowerMat); stem.position.y=.16; flower.add(stem);
       for (let i=0;i<5;i++){const petal=new THREE.Mesh(new THREE.SphereGeometry(.07,8,6),petalMat); petal.scale.set(.7,.28,1); petal.position.set(Math.cos(i*1.256)*.09,.34,Math.sin(i*1.256)*.09); flower.add(petal);} mapSetGroup.add(flower);
     }
-    // Oversized water hoops make Bliss Meadow visible from the actual camera,
-    // while staying outside the playable apron and all physics colliders.
-    for (const [x, z, s] of [[-10.9, 9.6, 1.25], [10.9, 8.2, .95], [-11.2, -1.5, .82], [11.2, -5.5, 1.08]]) {
-      const hoop = torus(1.25 * s, .055, glow(0x9cffff), mapSetGroup);
-      hoop.position.set(clamp(x, -10.0, 10.0), 3.25 + s * .3, z); hoop.rotation.set(.08 * (x < 0 ? -1 : 1), .12 * (x < 0 ? -1 : 1), .22);
-      hoop.material.opacity = .42;
+    // Wind-swept grass is instanced outside the apron so the meadow has depth
+    // without turning the court into a ring obstacle course.
+    const grassBladeGeometry = new THREE.ConeGeometry(.045, .62, 4);
+    const meadowGrass = new THREE.InstancedMesh(grassBladeGeometry, mat(0x2ea956, { roughness: .66, clearcoat: .12 }), 180);
+    const grassMatrix = new THREE.Matrix4(), grassQuat = new THREE.Quaternion(), grassScale = new THREE.Vector3();
+    for (let i = 0; i < 180; i++) {
+      const side = i % 2 ? 1 : -1, x = side * (10.7 + (i * 1.37) % 4.1), z = -13.2 + (i * 2.17) % 27;
+      grassQuat.setFromEuler(new THREE.Euler(0, (i * .73) % 6.28, side * (.06 + (i % 5) * .025)));
+      grassScale.set(1, .72 + (i % 6) * .12, 1); grassMatrix.compose(new THREE.Vector3(x, .31 * grassScale.y, z), grassQuat, grassScale); meadowGrass.setMatrixAt(i, grassMatrix);
     }
-    const canopyMat = mat(0x4ed587, { roughness: .42, clearcoat: .22 });
-    const canopy = new THREE.Mesh(new THREE.SphereGeometry(2.5, 18, 10, 0, Math.PI * 2, 0, Math.PI * .52), canopyMat);
-    canopy.scale.set(3.8, .92, 1.55); canopy.position.set(0, -.04, 16.4); mapSetGroup.add(canopy);
+    meadowGrass.instanceMatrix.needsUpdate = true; mapSetGroup.add(meadowGrass);
     // Dense reed tufts give Bliss Meadow a foreground edge and break up the
     // otherwise flat green apron without entering the playable footprint.
     const reedMat = mat(0x3bf0a0, { roughness: .58, clearcoat: .12 });
@@ -738,10 +735,6 @@ function applyMap(mapId = 'atrium') {
   } else if (state.map === 'beach') {
     const sandMat = mat(0xffd983, { roughness: .9, clearcoat: .04, transparent: true, opacity: .82 });
     for (const side of [-1, 1]) box([3.2, .05, 28], [side * 14.35, .05, 0], sandMat, mapSetGroup);
-    for (const z of [-9, -5, -1, 3, 7, 11]) {
-      const wave = new THREE.Mesh(new THREE.TorusGeometry(1.35, .022, 8, 48), glow(0xbfffff));
-      wave.rotation.x = -Math.PI / 2; wave.position.set(0, .065, z); wave.scale.set(1.6, .75, 1); mapSetGroup.add(wave);
-    }
     for (const x of [-13.7, 13.7]) {
       const palm = new THREE.Group(); palm.position.set(x, .1, 9.5); mapSetGroup.add(palm);
       const trunk = new THREE.Mesh(new THREE.CylinderGeometry(.09, .16, 3.8, 8), glow(0xa96e3b)); trunk.position.y = 1.9; trunk.rotation.z = x < 0 ? -.08 : .08; palm.add(trunk);
@@ -752,9 +745,6 @@ function applyMap(mapId = 'atrium') {
         const curve = new THREE.CatmullRomCurve3(points);
         const leaf = new THREE.Mesh(new THREE.TubeGeometry(curve, 8, .045, 5, false), leafMat); palm.add(leaf);
       }
-    }
-    for (const [x, z, s] of [[-10.6, 8.5, 1.2], [10.8, 5.2, .9], [-11.0, -1.8, .8], [11.0, -5.4, 1.05]]) {
-      const hoop = torus(1.25 * s, .055, glow(0x9cffff), mapSetGroup); hoop.position.set(clamp(x, -10, 10), 3.2 + s * .28, z); hoop.rotation.set(.08, .12, .22); hoop.material.opacity = .5;
     }
     // Low sculpted dunes and shell markers add depth to the sand map while
     // remaining outside the court lines and collision shell.
@@ -830,8 +820,9 @@ function applyMap(mapId = 'atrium') {
     // The sky dome already paints the sun. Pixel motes float behind the court.
     for(let i=0;i<18;i++){const mote=new THREE.Mesh(new THREE.BoxGeometry(.035,.035,.02),glow(i%2?0xff70c2:0x8efaff)); mote.position.set(-15+(i*1.73)%30,3.2+(i*1.11)%6,13.98); mapSetGroup.add(mote);}
     for (const x of [-9.8, 0, 9.8]) {
-      const arch = torus(1.35, .11, glow(0xff70c2), mapSetGroup);
+      const arch = torus(1.35, .11, glow(0x8efaff), mapSetGroup);
       arch.position.set(x, 4.1, 13.6); arch.scale.set(1.0, 1.35, 1.0);
+      arch.material.opacity = .34;
     }
     for (const x of [-11.2, 11.2]) box([.34, 6.2, .34], [x, 3.1, 10.7], glow(0xffd77a), mapSetGroup);
   }
@@ -3566,6 +3557,7 @@ function update(dt, t) {
 // Soft floor reflections: the scene from below at low resolution, blurred in the floor shader.
 const MIRROR = { atrium: .40, skyrail: .46, arcade: .22, pool: 0, beach: 0 };
 const mirrorTarget = new THREE.WebGLRenderTarget(512, 320, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+let mirrorFrame = 0;
 const mirrorCamera = new THREE.PerspectiveCamera(), mirrorPlane = new THREE.Plane(), mirrorClip = new THREE.Vector4(), mirrorQ = new THREE.Vector4();
 const mirrorUniforms = { mirrorMap: { value: mirrorTarget.texture }, mirrorMatrix: { value: new THREE.Matrix4() }, mirrorAmount: { value: 0 } };
 floorMat.onBeforeCompile = shader => {
@@ -3585,6 +3577,11 @@ floorMat.onBeforeCompile = shader => {
 };
 function renderMirror(view = camera) {
   mirrorUniforms.mirrorAmount.value = MIRROR[state.map] || 0; if (!mirrorUniforms.mirrorAmount.value) return;
+  // Reflections are a presentation layer. Updating them every other frame
+  // keeps the glass alive while leaving the full rally frame for input and
+  // ragdoll simulation.
+  mirrorFrame = (mirrorFrame + 1) % 2;
+  if (mirrorFrame) return;
   const h = floor.position.y; view.updateMatrixWorld();
   // Flip the camera about the floor. Flipping its own x as well keeps triangle winding intact.
   mirrorCamera.matrixAutoUpdate = false; mirrorCamera.matrix.makeScale(1, -1, 1).setPosition(0, 2 * h, 0).multiply(view.matrixWorld).multiply(new THREE.Matrix4().makeScale(-1, 1, 1));
