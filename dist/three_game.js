@@ -919,7 +919,12 @@ function starFlash(pos, size = 1.5) {
   s.position.copy(pos); s.scale.setScalar(size); s.renderOrder = 20;
   s.userData.life = .14; s.userData.star = size; scene.add(s); particles.push(s);
 }
-function wallRipple(side, y, z) { const r = new THREE.Mesh(wallRippleGeometry, cachedRingMaterial(0x8efaff)); r.position.set(side * 12.65, y, z); r.rotation.y = Math.PI / 2; r.userData.life = .34; r.userData.v = v(0, 0, 0); r.userData.ring = true; r.userData.wall = true; r.userData.sharedGeometry = true; r.userData.sharedMaterial = true; scene.add(r); particles.push(r); }
+function wallRipple(side, y, z) {
+  const r = new THREE.Mesh(wallRippleGeometry, new THREE.MeshBasicMaterial({ color: 0x8efaff, transparent: true, opacity: .9, depthWrite: false }));
+  r.position.set(side * 12.65, y, z); r.rotation.y = Math.PI / 2;
+  r.userData.life = .34; r.userData.v = v(0, 0, 0); r.userData.ring = true; r.userData.wall = true; r.userData.sharedGeometry = true;
+  scene.add(r); particles.push(r);
+}
 
 function createAeroShellMaterial() {
   return new THREE.MeshPhysicalMaterial({
