@@ -2164,7 +2164,8 @@ function updateMate(dt) {
     // The teammate is cooperative after the player has made a readable play.
     // It must never steal the opening serve and turn an untouched fresh run
     // into an unavoidable CPU loss.
-    const assisting = state.userActed && (ballIncoming || playerCalledSet) && mate.assistCooldown <= 0 && state.touchCooldown <= 0 && mateDistance < 8.5 && (playerDistance > 2.2 || playerCalledSet);
+    const mateSetFinish = state.mateSetAssistRally === state.roundRally - 1 && state.lastTouch === 'mate';
+    const assisting = state.userActed && (ballIncoming || playerCalledSet || mateSetFinish) && mate.assistCooldown <= 0 && state.touchCooldown <= 0 && mateDistance < 8.5 && (playerDistance > 2.2 || playerCalledSet || mateSetFinish);
     const setterCall = playerCalledSet && state.lastTouch === 'you' && state.mateSetSpot;
     const desiredX = setterCall ? clamp(state.mateSetSpot.x, -8.6, 8.6) : assisting ? clamp(landing.x, -9.2, 9.2) : clamp(player.x + 1.85, -10.5, 10.5);
     const desiredZ = setterCall ? clamp(state.mateSetSpot.z, -6.9, -1.2) : assisting ? clamp(landing.z, -7.4, -1.2) : -3.85;
@@ -2186,7 +2187,7 @@ function updateMate(dt) {
     // Begin the platform before the final contact frame. This short visual
     // preparation makes a receive read as an athletic play instead of an
     // avatar changing pose only after the ball has already moved.
-    const mateSpikeWindow = playerCalledSet && ballGroup.position.y > 3.35 && state.roundRally > 1 && state.roundRally % 2 === 0;
+    const mateSpikeWindow = mateSetFinish && ballGroup.position.y > 3.35 && state.roundRally > 1;
     if (assisting && contact < 2.9 && ballGroup.position.y < 4.9 && mate.action !== 'receive' && mate.action !== 'set' && mate.action !== 'spike') {
       mate.action = mateSpikeWindow ? 'spike' : (ballGroup.position.y > 2.9 ? 'set' : 'receive');
       mate.actionDuration = .38;
