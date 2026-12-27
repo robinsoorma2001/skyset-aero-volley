@@ -745,6 +745,10 @@ function applyMap(mapId = 'atrium') {
       const lily = new THREE.Mesh(new THREE.CircleGeometry(s, 24), lilyMat);
       lily.rotation.x = -Math.PI / 2; lily.position.set(x, .085, z); mapSetGroup.add(lily);
     }
+    const meadowRippleMat = new THREE.MeshBasicMaterial({ color: 0x9dfff1, transparent: true, opacity: .16, depthWrite: false });
+    for (const [x, z, sx, sz] of [[-12.7, -11.2, 1.8, .42], [12.8, -8.4, 1.4, .34], [-12.9, 1.4, 1.1, .28], [12.6, 8.8, 1.7, .38]]) {
+      const ripple = new THREE.Mesh(new THREE.TorusGeometry(.55, .018, 6, 28), meadowRippleMat); ripple.rotation.x = -Math.PI / 2; ripple.scale.set(sx, sz, 1); ripple.position.set(x, .095, z); mapSetGroup.add(ripple);
+    }
     for (const x of [-13.35, 13.35]) box([.08, 2.8, .08], [x, 1.4, 0], glow(0x8efaff), mapSetGroup);
     // Bliss Meadow dressing stays outside the playable apron. It reads as a soft
     // living horizon without adding colliders or stealing the ball silhouette.
@@ -792,6 +796,10 @@ function applyMap(mapId = 'atrium') {
         const points = [v(0, 3.8, 0), v(Math.cos(angle) * .62, 4.03, Math.sin(angle) * .62), v(Math.cos(angle) * 1.42, 3.78, Math.sin(angle) * 1.42)];
         const curve = new THREE.CatmullRomCurve3(points);
         const leaf = new THREE.Mesh(new THREE.TubeGeometry(curve, 8, .075, 5, false), leafMat); palm.add(leaf);
+        // Flat canopy cards catch the bright sky from the source reels and
+        // keep the palm silhouette full at the gameplay camera distance.
+        const card = new THREE.Mesh(new THREE.PlaneGeometry(1.25, .22), new THREE.MeshBasicMaterial({ color: 0x7af0a2, transparent: true, opacity: .28, side: THREE.DoubleSide, depthWrite: false }));
+        card.position.set(Math.cos(angle) * .68, 3.92, Math.sin(angle) * .68); card.rotation.y = -angle; card.rotation.z = -.24; palm.add(card);
       }
     }
     // Low sculpted dunes and shell markers add depth to the sand map while
@@ -816,6 +824,10 @@ function applyMap(mapId = 'atrium') {
     const shoreMat = mat(0xe1b768, { roughness: .88, clearcoat: .05, transparent: true, opacity: .9 });
     box([29.5, .055, 1.7], [0, .08, -13.55], shoreMat, mapSetGroup);
     const tideLine = box([29.4, .025, .08], [0, .14, -12.72], glow(0x7ff5eb), mapSetGroup); tideLine.material.opacity = .42;
+    const coastRippleMat = new THREE.MeshBasicMaterial({ color: 0x9cffff, transparent: true, opacity: .18, depthWrite: false });
+    for (const [x, z, sx, sz] of [[-10.8, -10.8, 2.2, .42], [10.6, -8.9, 1.8, .34], [-11.6, 3.4, 1.4, .28], [11.5, 9.4, 2.0, .38]]) {
+      const ripple = new THREE.Mesh(new THREE.TorusGeometry(.62, .02, 6, 30), coastRippleMat); ripple.rotation.x = -Math.PI / 2; ripple.scale.set(sx, sz, 1); ripple.position.set(x, .11, z); mapSetGroup.add(ripple);
+    }
     const oceanMat = mat(0x31d8e6, { roughness: .18, clearcoat: .7, emissive: 0x0a8493, emissiveIntensity: .12 });
     const ocean = box([140, .06, 42], [0, .17, 37], oceanMat, mapSetGroup);
     const headlandMat = mat(0x49a96a, { roughness: .88, clearcoat: 0 });
