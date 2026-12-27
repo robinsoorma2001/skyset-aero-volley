@@ -938,13 +938,18 @@ function createAvatar(color, accent, name) {
 
 const player = createAvatar(0xffb400, 0xff7c12, 'you'); player.x = -2.1; player.z = -5.4;
 const mate = createAvatar(0xff8418, 0xfff27a, 'mate'); mate.x = 2.3; mate.z = -5.8;
+// AEROSET reads as a three-lane team sport in the reels. The wing players are
+// supporting bodies rather than extra scripted contacts, which keeps the MVP
+// readable while giving every court the intended 3v3 silhouette.
+const mateWing = createAvatar(0xffcf3c, 0xfff7a0, 'mate wing'); mateWing.x = -5.1; mateWing.z = -6.6;
 const cpu = createAvatar(0xff2c8c, 0xffe55e, 'cpu'); cpu.x = 3.2; cpu.z = 5.3;
 const cpuMate = createAvatar(0x6250f5, 0xff6ff7, 'cpu mate'); cpuMate.x = -3.2; cpuMate.z = 5.8;
+const cpuWing = createAvatar(0x22b9b9, 0x8efaff, 'cpu wing'); cpuWing.x = 5.1; cpuWing.z = 6.6;
 const mateLabelCanvas = document.createElement('canvas'); mateLabelCanvas.width = 320; mateLabelCanvas.height = 64;
 const mateLabelCtx = mateLabelCanvas.getContext('2d'); const mateLabelTexture = new THREE.CanvasTexture(mateLabelCanvas);
 const mateLabel = new THREE.Sprite(new THREE.SpriteMaterial({ map: mateLabelTexture, transparent: true, depthWrite: false })); mateLabel.scale.set(.95, .21, 1); mateLabel.visible = false; scene.add(mateLabel); let mateLabelLife = 0;
 function showMateLabel(text, color = '#bfffff') { mateLabelCtx.clearRect(0, 0, 320, 64); mateLabelCtx.fillStyle = 'rgba(3,35,100,.78)'; mateLabelCtx.fillRect(3, 3, 314, 58); mateLabelCtx.strokeStyle = color; mateLabelCtx.lineWidth = 3; mateLabelCtx.strokeRect(3, 3, 314, 58); mateLabelCtx.fillStyle = color; mateLabelCtx.font = '900 25px Arial'; mateLabelCtx.textAlign = 'center'; mateLabelCtx.fillText(text, 160, 40); mateLabelTexture.needsUpdate = true; mateLabelLife = .72; mateLabel.visible = true; }
-for (const avatar of [player, mate, cpu, cpuMate]) avatar.ragdoll = makeRagdollRig(avatar);
+for (const avatar of [player, mate, mateWing, cpu, cpuMate, cpuWing]) avatar.ragdoll = makeRagdollRig(avatar);
 
 const ballGroup = new THREE.Group();
 const ball = new THREE.Mesh(new THREE.SphereGeometry(.215, 20, 14), mat(0xfff8e7, { roughness: .08, clearcoat: 1 })); ballGroup.add(ball);
@@ -1329,7 +1334,7 @@ function setPracticeMode(active) {
   ui.start.hidden = active;
   ui.end.hidden = true;
   frame.classList.remove('callout');
-  [mate, cpu, cpuMate].forEach(a => { a.root.visible = !active; a.ring.visible = !active; a.shadow.visible = !active; });
+  [mate, mateWing, cpu, cpuMate, cpuWing].forEach(a => { a.root.visible = !active; a.ring.visible = !active; a.shadow.visible = !active; });
   trickHoops.forEach(hoop => { hoop.visible = active; });
   ballGroup.visible = !active; ballRing.visible = !active; ballTrail.forEach(m => { m.visible = !active; });
   if (active) resetPracticeState(); else { state.screen = 'menu'; setMessage('ready on serve'); }
@@ -1411,7 +1416,7 @@ function resetRound() {
   trailReady = false;
   state.callout = 0; frame.classList.remove('callout');
   state.hitstop = 0; state.slowMo = 0; state.cpuSetUp = 0; state.setUpSpike = false; state.mateComboReady = 0; state.mateSetSpot = null; frame.classList.remove('slowmo'); ballState.bounces = 0; ballState.netLock = 0; ballState.curveX = 0; ballState.topspin = 0; ballState.wind = activeMap().wind * (Math.random() < .5 ? -1 : 1);
-  for (const avatar of [player, mate, cpu, cpuMate]) { avatar.vy = 0; avatar.action = 'idle'; avatar.actionTimer = 0; avatar.wallRun = false; avatar.wallSide = 0; }
+  for (const avatar of [player, mate, mateWing, cpu, cpuMate, cpuWing]) { avatar.vy = 0; avatar.action = 'idle'; avatar.actionTimer = 0; avatar.wallRun = false; avatar.wallSide = 0; }
   ballGroup.position.set(clamp(player.x * .2, -2.5, 2.5), 3.25, -1.15);
   ballState.vx = (Math.random() - .5) * .9; ballState.vy = 4.2; ballState.vz = -2.8;
   setMessage('serve incoming · move under it');
@@ -1424,9 +1429,11 @@ function resetGame() {
   if (document.pointerLockElement === canvas) document.exitPointerLock?.();
   player.x = -2.1; player.z = -5.4; player.y = 0; player.vx = player.vz = player.vy = 0; player.facing = 0;
   mate.x = 2.3; mate.z = -5.8; mate.y = 0; mate.launchT = 0; mate.launchHit = false; mate.launchCooldown = 0;
+  mateWing.x = -5.1; mateWing.z = -6.6; mateWing.y = 0;
   cpu.x = 3.2; cpu.z = 5.3; cpu.y = 0;
   cpuMate.x = -3.2; cpuMate.z = 5.8;
-  for (const a of [player, mate, cpu, cpuMate]) resetAvatarRagdoll(a);
+  cpuWing.x = 5.1; cpuWing.z = 6.6; cpuWing.y = 0;
+  for (const a of [player, mate, mateWing, cpu, cpuMate, cpuWing]) resetAvatarRagdoll(a);
   resetRound();
   ui.start.hidden = true; ui.end.hidden = true;
   updateHud();
@@ -2161,8 +2168,12 @@ function updateBall(dt) {
   ballGroup.position.z += ballState.vz * dt;
   ballGroup.rotation.x += dt * 4.4;
   ballGroup.rotation.z += dt * 3.5;
-  if (ballGroup.position.x < -16.8 || ballGroup.position.x > 16.8) { ballGroup.position.x = clamp(ballGroup.position.x, -16.8, 16.8); ballState.vx *= -.35; }
-  if (ballGroup.position.z < -13.8 || ballGroup.position.z > 13.8) { ballGroup.position.z = clamp(ballGroup.position.z, -13.8, 13.8); ballState.vz *= -.35; }
+  // Sun Deck is enclosed glass. The outdoor courts let a bad angle leave the
+  // arena instead of bouncing off an invisible hall wall.
+  if (state.map === 'atrium') {
+    if (ballGroup.position.x < -16.8 || ballGroup.position.x > 16.8) { ballGroup.position.x = clamp(ballGroup.position.x, -16.8, 16.8); ballState.vx *= -.35; }
+    if (ballGroup.position.z < -13.8 || ballGroup.position.z > 13.8) { ballGroup.position.z = clamp(ballGroup.position.z, -13.8, 13.8); ballState.vz *= -.35; }
+  }
   if (ballState.netLock <= 0 && Math.abs(ballGroup.position.z) < .16 && ballGroup.position.y < NET_TOP_Y + .05 && Math.abs(ballState.vz) > .5) {
     ballGroup.position.z = ballGroup.position.z < 0 ? -.18 : .18;
     ballState.vz *= -.72;
@@ -2769,8 +2780,10 @@ function update(dt, t) {
       updateAvatar(cpuMate, simDt);
       keepCpuLanes();
       updateMate(simDt);
-      faceAvatarToBall(mate); faceAvatarToBall(cpu); faceAvatarToBall(cpuMate);
+      faceAvatarToBall(mate); faceAvatarToBall(mateWing); faceAvatarToBall(cpu); faceAvatarToBall(cpuMate); faceAvatarToBall(cpuWing);
       updateBall(simDt);
+      poseAvatar(mateWing, t, simDt);
+      poseAvatar(cpuWing, t, simDt);
     }
   } else if (state.screen === 'point') {
     state.pointTimer -= dt;
@@ -2778,6 +2791,8 @@ function update(dt, t) {
     updateAvatar(cpu, simDt, false);
     updateAvatar(cpuMate, simDt, false);
     updateMate(simDt);
+    poseAvatar(mateWing, t, simDt);
+    poseAvatar(cpuWing, t, simDt);
     if (state.pointTimer <= 0) {
       if (state.scoreYou >= 5 || state.scoreCpu >= 5) {
         if (document.pointerLockElement === canvas) document.exitPointerLock?.();
@@ -2821,7 +2836,7 @@ function update(dt, t) {
     // Floor friction makes a dive read as a short athletic slide instead of a
     // six-metre ice skid. Damping is applied to the live rigid bodies before
     // each Rapier step, so the motion remains physical and frame-rate stable.
-    for (const avatar of [player, mate, cpu, cpuMate]) {
+    for (const avatar of [player, mate, mateWing, cpu, cpuMate, cpuWing]) {
       const rr = avatar.ragdoll;
       if (!rr?.active) continue;
       const torso = rr.bodies.torso.translation();
@@ -2839,7 +2854,7 @@ function update(dt, t) {
     physicsAccumulator -= subStep;
   }
 
-  for (const a of [player, mate, cpu, cpuMate]) {
+  for (const a of [player, mate, mateWing, cpu, cpuMate, cpuWing]) {
     const r = a.ragdoll;
     if (!r) continue;
     if (r.active) {
@@ -2874,8 +2889,10 @@ function update(dt, t) {
 
   poseAvatar(player, t, simDt);
   poseAvatar(mate, t, simDt);
+  poseAvatar(mateWing, t, simDt);
   poseAvatar(cpu, t, simDt);
   poseAvatar(cpuMate, t, simDt);
+  poseAvatar(cpuWing, t, simDt);
   const timing = estimateBallLanding(ballGroup.position, ballState);
   const incomingTiming = state.screen === 'live' && ballGroup.position.y > .32 && Math.abs(ballState.vz) > .4;
   ballRing.position.set(incomingTiming ? timing.x : ballGroup.position.x, .045, incomingTiming ? timing.z : ballGroup.position.z);
