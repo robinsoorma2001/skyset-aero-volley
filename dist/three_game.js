@@ -82,7 +82,7 @@ function mat(color, opts = {}) { return new THREE.MeshPhysicalMaterial({ color, 
 const floorMat = mat(0x075ac4, { roughness: .44, metalness: .01, clearcoat: .24 });
 // Keep the court lightweight while giving it the wet, polished gel-glass read
 // from the source clips.
-floorMat.envMapIntensity = .24; floorMat.specularIntensity = .46; floorMat.roughness = .27; floorMat.clearcoat = .24; floorMat.clearcoatRoughness = .08;
+floorMat.envMapIntensity = .18; floorMat.specularIntensity = .34; floorMat.roughness = .31; floorMat.clearcoat = .20; floorMat.clearcoatRoughness = .08;
 const frameMat = mat(0x052e87, { roughness: .18, metalness: .45, clearcoat: .86 });
 const glassMat = mat(0x28c6f1, { roughness: .05, transparent: true, opacity: .07, side: THREE.DoubleSide });
 const whiteMat = mat(0xe9ffff, { roughness: .16, clearcoat: 1 });
@@ -768,7 +768,12 @@ const particles = [];
 function burst(pos, color, count = 12) { for (let i = 0; i < count; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(.04 + Math.random() * .05, 7, 6), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 1 })); m.position.copy(pos); m.userData.life = .55 + Math.random() * .45; m.userData.v = v((Math.random() - .5) * 5, Math.random() * 4 + 1, (Math.random() - .5) * 4); scene.add(m); particles.push(m); } }
 function impactRing(pos, color = 0x9cffff) {
   const ring = new THREE.Mesh(new THREE.TorusGeometry(.28, .026, 8, 32), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .9 }));
-  ring.position.copy(pos); ring.rotation.x = Math.PI / 2; ring.userData.life = .30; ring.userData.v = v(0, 0, 0); ring.userData.ring = true; scene.add(ring); particles.push(ring);
+  ring.position.copy(pos);
+  // Ground rings stay horizontal. Contact rings need to face the camera so a
+  // freeze-frame reads as an impact halo instead of a one-pixel cyan bar.
+  if (pos.y > .22) ring.quaternion.copy(camera.quaternion);
+  else ring.rotation.x = Math.PI / 2;
+  ring.userData.life = .30; ring.userData.v = v(0, 0, 0); ring.userData.ring = true; scene.add(ring); particles.push(ring);
 }
 function wallRipple(side, y, z) { const r = new THREE.Mesh(new THREE.TorusGeometry(.18, .018, 8, 24), new THREE.MeshBasicMaterial({ color: 0x8efaff, transparent: true, opacity: .9, depthWrite: false })); r.position.set(side * 12.65, y, z); r.rotation.y = Math.PI / 2; r.userData.life = .34; r.userData.v = v(0, 0, 0); r.userData.ring = true; r.userData.wall = true; scene.add(r); particles.push(r); }
 
@@ -839,7 +844,7 @@ function createNoodleLimb(coreMaterial, shellMaterial, radius = .06) {
 }
 
 let limbNormalFrame = 0;
-function updateNoodleLimb(limb, p0, p1, p2, r0, r1) {
+function updateNoodleLimb(limb, p0, p1, p2, r0, r1, forceNormals = false) {
   // Continuous single-pill limb with a short fillet at the elbow or knee.
   const tStart = v(p1.x - p0.x, p1.y - p0.y, p1.z - p0.z);
   if (tStart.lengthSq() < 1e-8) tStart.set(0, -1, 0); else tStart.normalize();
@@ -914,7 +919,7 @@ function updateNoodleLimb(limb, p0, p1, p2, r0, r1) {
     // The silhouette deforms every frame, while a 30Hz normal refresh is
     // visually indistinguishable at game speed and removes a large CPU spike
     // from the six articulated mannequins.
-    if (limbNormalFrame === 0) mesh.geometry.computeVertexNormals();
+    if (forceNormals || limbNormalFrame === 0) mesh.geometry.computeVertexNormals();
   };
   updateMesh(limb.core, 1.0);
   // A visible gel rim keeps the pill silhouette readable against the cobalt glass.
@@ -1058,7 +1063,7 @@ const MAPS = {
 };
 const activeMap = () => MAPS[state.map] || MAPS.atrium;
 const mapGravity = () => activeMap().gravity;
-const ballState = { vx: 0, vy: 0, vz: 0, curveX: 0, topspin: 0, wind: 0, bounces: 0, netLock: 0, contactTarget: null, contactTimer: 0 };
+const ballState = { vx: 0, vy: 0, vz: 0, curveX: 0, topspin: 0, wind: 0, bounces: 0, netLock: 0, contactTarget: null, contactTimer: 0, contactDuration: .075 };
 const aimState = {
   target: v(0, .27, 4.5),
   dir: v(0, 0, 1),
@@ -1456,7 +1461,7 @@ function resetRound() {
   player.swingLock = 0; player.airSwing = false; player.missedSpike = false;
   trailReady = false;
   state.callout = 0; frame.classList.remove('callout');
-  state.hitstop = 0; state.slowMo = 0; state.cpuSetUp = 0; state.setUpSpike = false; state.mateComboReady = 0; state.mateSetSpot = null; frame.classList.remove('slowmo'); ballState.bounces = 0; ballState.netLock = 0; ballState.curveX = 0; ballState.topspin = 0; ballState.contactTarget = null; ballState.contactTimer = 0; ballState.wind = activeMap().wind * (Math.random() < .5 ? -1 : 1);
+  state.hitstop = 0; state.slowMo = 0; state.cpuSetUp = 0; state.setUpSpike = false; state.mateComboReady = 0; state.mateSetSpot = null; frame.classList.remove('slowmo'); ballState.bounces = 0; ballState.netLock = 0; ballState.curveX = 0; ballState.topspin = 0; ballState.contactTarget = null; ballState.contactTimer = 0; ballState.contactDuration = .075; ballState.wind = activeMap().wind * (Math.random() < .5 ? -1 : 1);
   for (const avatar of [player, mate, mateWing, cpu, cpuMate, cpuWing]) { avatar.vy = 0; avatar.action = 'idle'; avatar.actionTimer = 0; avatar.wallRun = false; avatar.wallSide = 0; }
   ballGroup.position.set(clamp(player.x * .2, -2.5, 2.5), 3.25, -1.15);
   ballState.vx = (Math.random() - .5) * .9; ballState.vy = 4.2; ballState.vz = -2.8;
@@ -1645,7 +1650,7 @@ function tryTouch(type) {
   const basis = getLookBasis(look.yaw, 0);
   const hand = v(
     player.x + basis.flatForward.x * .35,
-    player.y + (shotType === 'spike' ? 1.92 : shotType === 'set' ? 1.85 : 1.18),
+    player.y + (shotType === 'spike' ? 2.10 : shotType === 'set' ? 1.85 : 1.18),
     player.z + basis.flatForward.z * .35
   );
   const dist = ballGroup.position.distanceTo(hand);
@@ -1668,7 +1673,7 @@ function tryTouch(type) {
   player.actionTimer = player.actionDuration * (shotType === 'spike' ? .50 : .44);
   const contactPoint = v(
     player.x + basis.flatForward.x * .48,
-    player.y + (shotType === 'spike' ? 1.85 : 1.35),
+    player.y + (shotType === 'spike' ? 2.08 : 1.35),
     player.z + basis.flatForward.z * .48
   );
   glideBallToContact(contactPoint);
@@ -1895,7 +1900,7 @@ function updateMate(dt) {
       // Resolve the touch at the teammate's actual hand envelope so the set
       // reads as a body contact instead of a ball that changes direction a
       // metre away from the mannequin.
-      glideBallToContact(v(mate.x, mate.y + (assistType === 'set' ? 1.95 : 1.18), mate.z + .34));
+      glideBallToContact(v(mate.x, mate.y + (assistType === 'set' ? 1.95 : 1.18), mate.z + .34), assistType === 'set' ? .042 : .062);
       sendBall('mate', assistType);
       mate.actionTimer = mate.actionDuration * .46;
       mate.assistCooldown = 1.45;
@@ -2250,9 +2255,10 @@ function ballwardImpulse(a, strength = 3.2, lift = 2.4) {
   return { x: dx / len * strength, y: lift, z: dz / len * strength };
 }
 
-function glideBallToContact(target) {
+function glideBallToContact(target, duration = .075) {
   ballState.contactTarget = target.clone();
-  ballState.contactTimer = .075;
+  ballState.contactTimer = duration;
+  ballState.contactDuration = duration;
 }
 
 function updateBall(dt) {
@@ -2266,7 +2272,7 @@ function updateBall(dt) {
   // A teammate or CPU touch travels into the hand envelope over a few frames.
   // This preserves the readable contact without a one-frame ball teleport.
   if (ballState.contactTimer > 0 && ballState.contactTarget) {
-    ballGroup.position.lerp(ballState.contactTarget, clamp(dt / .075, 0, 1));
+    ballGroup.position.lerp(ballState.contactTarget, clamp(dt / Math.max(.001, ballState.contactDuration), 0, 1));
     ballState.contactTimer -= dt;
     ballGroup.rotation.x += dt * 4.4;
     ballGroup.rotation.z += dt * 3.5;
@@ -2315,14 +2321,18 @@ function updateBall(dt) {
     const tier = cpuTier();
     const blockers = [cpu, cpuMate].filter(a => !a.ragdoll?.active);
     const blocker = blockers.sort((a, b) => Math.hypot(ballGroup.position.x - a.x, ballGroup.position.z - (a.z - .32)) - Math.hypot(ballGroup.position.x - b.x, ballGroup.position.z - (b.z - .32)))[0];
-    const blockContact = blocker ? Math.hypot(ballGroup.position.x - blocker.x, ballGroup.position.z - (blocker.z - .32), ballGroup.position.y - (blocker.y + 2.05)) : Infinity;
-    if (blocker && blocker.y > .22 && blockContact < 1.3) {
+    // Wait for the blocker to visibly rise before resolving the stuff. The
+    // block pose's hands sit about 2.4m above the root, so using a grounded
+    // 2.05m target made the ball strike below the tape or the avatar's chest.
+    const blockHandY = blocker ? blocker.y + 2.4 : Infinity;
+    const blockContact = blocker ? Math.hypot(ballGroup.position.x - blocker.x, ballGroup.position.z - (blocker.z - .32), ballGroup.position.y - blockHandY) : Infinity;
+    if (blocker && blocker.y > .72 && blockContact < 1.3) {
       state.cpuBlockAttemptRally = state.roundRally;
       const blockChance = clamp(tier.save * .28 + (1 - blockContact / 1.3) * .2, .12, .5);
       if (Math.random() < blockChance) {
         blocker.action = 'block'; blocker.actionDuration = .4; blocker.actionTimer = .4;
         const facingX = Math.sin(blocker.facing || 0), facingZ = Math.cos(blocker.facing || 0);
-        glideBallToContact(v(blocker.x + facingX * .42, blocker.y + 2.05, blocker.z + facingZ * .42));
+        glideBallToContact(v(blocker.x + facingX * .42, blockHandY, blocker.z + facingZ * .42));
         sendBall(blocker === cpuMate ? 'cpuMate' : 'cpu', 'block');
         state.setUpSpike = false; state.cpuCooldown = .72;
         setMessage('roof block · change the angle');
@@ -2799,10 +2809,14 @@ function poseAvatar(a, t, dt = .016) {
   p.head.position.copy(finalHead);
   p.headShell.position.copy(finalHead);
 
-  updateNoodleLimb(p.armL, aL[0], aL[1], aL[2], RIG.armR0, RIG.armR1);
-  updateNoodleLimb(p.armR, aR[0], aR[1], aR[2], RIG.armR0, RIG.armR1);
-  updateNoodleLimb(p.legL, lL[0], lL[1], lL[2], RIG.legR0, RIG.legR1);
-  updateNoodleLimb(p.legR, lR[0], lR[1], lR[2], RIG.legR0, RIG.legR1);
+  // Contact poses are the frames players read most closely. Keep their
+  // deformed noodle normals current every frame so the glossy limbs never
+  // flash black while the simulation is frozen on impact.
+  const contactNormals = isSpike || isReceive || isSet || isBlock || isDive || isTrick;
+  updateNoodleLimb(p.armL, aL[0], aL[1], aL[2], RIG.armR0, RIG.armR1, contactNormals);
+  updateNoodleLimb(p.armR, aR[0], aR[1], aR[2], RIG.armR0, RIG.armR1, contactNormals);
+  updateNoodleLimb(p.legL, lL[0], lL[1], lL[2], RIG.legR0, RIG.legR1, contactNormals);
+  updateNoodleLimb(p.legR, lR[0], lR[1], lR[2], RIG.legR0, RIG.legR1, contactNormals);
 
   // Keep proxy positions aligned with visual limb midpoints so Rapier handoff starts with zero pop!
   p.pelvis.position.copy(smoothPelvis);
@@ -2977,7 +2991,10 @@ function update(dt, t) {
       updateWing(mateWing, true, simDt);
       updateWing(cpuWing, false, simDt);
       faceAvatarToBall(mate); faceAvatarToBall(mateWing); faceAvatarToBall(cpu); faceAvatarToBall(cpuMate); faceAvatarToBall(cpuWing);
-      updateBall(simDt);
+      // The world is frozen during hitstop, but a contact glide still needs
+      // real wall-clock time to carry the ball into the hand. Keep all other
+      // ball physics on simDt so the freeze remains a true gameplay pause.
+      updateBall(ballState.contactTimer > 0 && ballState.contactTarget ? dt : simDt);
     }
   } else if (state.screen === 'point') {
     state.pointTimer -= dt;
