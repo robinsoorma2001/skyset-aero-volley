@@ -146,8 +146,8 @@ const RIG = {
   legLowerLen: .38,
   // The source mannequins use soft, readable pill limbs. These radii keep the
   // detached-limb silhouette visible at the over-shoulder camera distance.
-  armR0: .068, armR1: .086,
-  legR0: .082, legR1: .106
+  armR0: .058, armR1: .073,
+  legR0: .072, legR1: .094
 };
 
 const ragdollKeys = ['torso', 'pelvis', 'head', 'upperL', 'lowerL', 'upperR', 'lowerR', 'thighL', 'shinL', 'thighR', 'shinR'];
@@ -593,7 +593,7 @@ function redrawFloor(mapId) {
 const floorCanvas = document.createElement('canvas'); floorCanvas.width = 512; floorCanvas.height = 512;
 const floorCtx = floorCanvas.getContext('2d');
 const floorTexture = new THREE.CanvasTexture(floorCanvas); floorTexture.colorSpace = THREE.SRGBColorSpace; floorTexture.wrapS = THREE.RepeatWrapping; floorTexture.wrapT = THREE.RepeatWrapping; floorTexture.repeat.set(1.4, 1.1);
-floorMat.map = floorTexture; floorMat.needsUpdate = true;
+floorMat.map = floorTexture; floorMat.bumpMap = floorTexture; floorMat.bumpScale = .045; floorMat.needsUpdate = true;
 const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .68 });
 const cloudGroups = [];
 for (const [x, y, s] of [[-12, 6.3, 1.3], [-5, 4.8, .8], [4, 6.2, 1.4], [12, 5.2, .9]]) { const c = new THREE.Group(); c.position.set(x, y, 14.33); for (let i = 0; i < 4; i++) { const q = new THREE.Mesh(new THREE.SphereGeometry(s * (.6 + i * .12), 12, 8), cloudMat); q.position.set((i - 1.5) * s * .7, Math.sin(i) * .13, 0); c.add(q); } scene.add(c); cloudGroups.push(c); }
@@ -687,7 +687,7 @@ function applyMap(mapId = 'atrium') {
     }
     mapSetGroup.add(cloudBand);
   } else if (state.map === 'pool') {
-    const meadowMat = new THREE.MeshBasicMaterial({ color: 0x52d987, transparent: true, opacity: .62, depthWrite: false });
+    const meadowMat = mat(0x52d987, { roughness: .82, clearcoat: .08, transparent: true, opacity: .76 });
     for (const side of [-1, 1]) {
       const meadow = box([3.1, .06, 28], [side * 14.35, .05, 0], meadowMat, mapSetGroup);
       meadow.rotation.y = side * .018;
@@ -736,7 +736,7 @@ function applyMap(mapId = 'atrium') {
       }
     }
   } else if (state.map === 'beach') {
-    const sandMat = new THREE.MeshBasicMaterial({ color: 0xffd983, transparent: true, opacity: .7, depthWrite: false });
+    const sandMat = mat(0xffd983, { roughness: .9, clearcoat: .04, transparent: true, opacity: .82 });
     for (const side of [-1, 1]) box([3.2, .05, 28], [side * 14.35, .05, 0], sandMat, mapSetGroup);
     for (const z of [-9, -5, -1, 3, 7, 11]) {
       const wave = new THREE.Mesh(new THREE.TorusGeometry(1.35, .022, 8, 48), glow(0xbfffff));
@@ -835,6 +835,10 @@ function applyMap(mapId = 'atrium') {
     }
     for (const x of [-11.2, 11.2]) box([.34, 6.2, .34], [x, 3.1, 10.7], glow(0xffd77a), mapSetGroup);
   }
+  // The dressing catches the directional sun and ground contact shadows. This
+  // gives the open courts the layered depth visible in the reels instead of a
+  // flat colour card behind the playable rectangle.
+  mapSetGroup.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   if (ui.mapDetail) ui.mapDetail.textContent = `${cfg.title} · ${cfg.detail}`;
   document.querySelectorAll('.map-choice').forEach(button => button.classList.toggle('active', button.dataset.map === state.map));
 }
@@ -848,7 +852,17 @@ const netCurtain = new THREE.Mesh(new THREE.PlaneGeometry(26.5, 3.12), new THREE
 netCurtain.position.set(0, 1.81, .012); scene.add(netCurtain);
 
 const particles = [];
-function burst(pos, color, count = 12) { for (let i = 0; i < count; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(.04 + Math.random() * .05, 7, 6), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 1 })); m.position.copy(pos); m.userData.life = .55 + Math.random() * .45; m.userData.v = v((Math.random() - .5) * 5, Math.random() * 4 + 1, (Math.random() - .5) * 4); scene.add(m); particles.push(m); } }
+function burst(pos, color, count = 12) {
+  const special = count >= 18;
+  for (let i = 0; i < count; i++) {
+    const radius = special ? .055 + Math.random() * .10 : .04 + Math.random() * .05;
+    const m = new THREE.Mesh(new THREE.SphereGeometry(radius, special ? 8 : 7, special ? 7 : 6), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 1, blending: special ? THREE.AdditiveBlending : THREE.NormalBlending }));
+    m.position.copy(pos); m.userData.life = special ? .42 + Math.random() * .42 : .55 + Math.random() * .45;
+    const spread = special ? 7.5 : 5;
+    m.userData.v = v((Math.random() - .5) * spread, Math.random() * (special ? 6.5 : 4) + 1, (Math.random() - .5) * spread);
+    scene.add(m); particles.push(m);
+  }
+}
 function impactRing(pos, color = 0x9cffff) {
   const ring = new THREE.Mesh(new THREE.TorusGeometry(.28, .007, 6, 48), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).lerp(new THREE.Color(0xffffff), .7), transparent: true, opacity: .95, depthWrite: false }));
   ring.position.copy(pos);
@@ -1097,10 +1111,10 @@ const mate = createAvatar(0xff8418, 0xfff27a, 'mate'); mate.x = 2.3; mate.z = -5
 // AEROSET reads as a three-lane team sport in the reels. The wing players are
 // supporting bodies rather than extra scripted contacts, which keeps the MVP
 // readable while giving every court the intended 3v3 silhouette.
-const mateWing = createAvatar(0xffcf3c, 0xfff7a0, 'mate wing'); mateWing.x = -5.1; mateWing.z = -6.6;
+const mateWing = createAvatar(0xffcf3c, 0xfff7a0, 'mate wing'); mateWing.x = -6.9; mateWing.z = -7.8;
 const cpu = createAvatar(0xff2c8c, 0xffe55e, 'cpu'); cpu.x = 3.2; cpu.z = 5.3;
 const cpuMate = createAvatar(0x6250f5, 0xff6ff7, 'cpu mate'); cpuMate.x = -3.2; cpuMate.z = 5.8;
-const cpuWing = createAvatar(0x22b9b9, 0x8efaff, 'cpu wing'); cpuWing.x = 5.1; cpuWing.z = 6.6;
+const cpuWing = createAvatar(0x22b9b9, 0x8efaff, 'cpu wing'); cpuWing.x = 6.9; cpuWing.z = 7.8;
 const mateLabelCanvas = document.createElement('canvas'); mateLabelCanvas.width = 320; mateLabelCanvas.height = 64;
 const mateLabelCtx = mateLabelCanvas.getContext('2d'); const mateLabelTexture = new THREE.CanvasTexture(mateLabelCanvas);
 const mateLabel = new THREE.Sprite(new THREE.SpriteMaterial({ map: mateLabelTexture, transparent: true, depthWrite: false })); mateLabel.scale.set(.95, .21, 1); mateLabel.visible = false; scene.add(mateLabel); let mateLabelLife = 0;
@@ -1108,6 +1122,7 @@ function showMateLabel(text, color = '#bfffff') { mateLabelCtx.clearRect(0, 0, 3
 for (const avatar of [player, mate, mateWing, cpu, cpuMate, cpuWing]) avatar.ragdoll = makeRagdollRig(avatar);
 
 const ballGroup = new THREE.Group();
+let ballImpact = 0;
 // Big blue and yellow panels with white seams, readable at any distance.
 const ballCanvas = document.createElement('canvas'); ballCanvas.width = 512; ballCanvas.height = 256;
 {
@@ -1174,7 +1189,7 @@ function updateBallTrail() {
   trailRibbonGeometry.attributes.color.needsUpdate = true;
 }
 
-const state = { screen: 'menu', mode: 'cpu', map: 'atrium', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, still: false, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', cpuCooldown: .6, cpuSetUp: 0, setUpSpike: false, mateComboReady: 0, mateSetSpot: null, mateSetAssist: false, touchCooldown: 0, lastTouch: 'cpu', playerTouched: false, userActed: false, serveTossed: false, cpuSaveAttemptRally: -1, cpuBlockAttemptRally: -1, bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 1.5 };
+const state = { screen: 'menu', mode: 'cpu', map: 'atrium', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, still: false, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', cpuCooldown: .6, cpuSetUp: 0, setUpSpike: false, mateComboReady: 0, mateSetSpot: null, mateSetAssist: false, mateSetAssistRally: -1, touchCooldown: 0, lastTouch: 'cpu', playerTouched: false, userActed: false, serveTossed: false, cpuSaveAttemptRally: -1, cpuBlockAttemptRally: -1, bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 1.5 };
 const MAPS = {
   atrium: { title: 'SUN DECK', detail: 'open sky · balanced flight', gravity: 17.5, wind: 0, jumpMult: 1, accelMult: 1, brakeMult: 1, wallTimer: .9, netUpdraft: 0, styleBonus: 0, floor: 0x075ac4, frame: 0x052e87, glass: 0x28c6f1, bg: 0x0879ce, accent: 0xffe238 },
   pool: { title: 'BLISS MEADOW', detail: 'emerald waterlight · slow loft · ripple lanes', gravity: 15.8, wind: .16, jumpMult: 1, accelMult: .86, brakeMult: .78, wallTimer: .9, netUpdraft: 2.4, styleBonus: 2, floor: 0x0a9b9a, frame: 0x06438d, glass: 0x3be7f0, bg: 0x13b7d3, accent: 0x8efaff },
@@ -1582,7 +1597,7 @@ function resetRound() {
   player.swingLock = 0; player.airSwing = false; player.missedSpike = false;
   trailReady = false;
   state.callout = 0; frame.classList.remove('callout');
-  state.hitstop = 0; state.slowMo = 0; state.cpuSetUp = 0; state.setUpSpike = false; state.mateComboReady = 0; state.mateSetSpot = null; state.mateSetAssist = false; frame.classList.remove('slowmo'); ballState.bounces = 0; ballState.netLock = 0; ballState.curveX = 0; ballState.topspin = 0; ballState.contactTarget = null; ballState.contactStart = null; ballState.contactElapsed = 0; ballState.contactTimer = 0; ballState.contactDuration = .075; ballState.beat = null; ballState.fx = null; ballState.wind = activeMap().wind * (Math.random() < .5 ? -1 : 1);
+  state.hitstop = 0; state.slowMo = 0; state.cpuSetUp = 0; state.setUpSpike = false; state.mateComboReady = 0; state.mateSetSpot = null; state.mateSetAssist = false; state.mateSetAssistRally = -1; frame.classList.remove('slowmo'); ballState.bounces = 0; ballState.netLock = 0; ballState.curveX = 0; ballState.topspin = 0; ballState.contactTarget = null; ballState.contactStart = null; ballState.contactElapsed = 0; ballState.contactTimer = 0; ballState.contactDuration = .075; ballState.beat = null; ballState.fx = null; ballState.wind = activeMap().wind * (Math.random() < .5 ? -1 : 1);
   for (const avatar of [player, mate, mateWing, cpu, cpuMate, cpuWing]) { avatar.vy = 0; avatar.action = 'idle'; avatar.actionTimer = 0; avatar.wallRun = false; avatar.wallSide = 0; }
   ballGroup.position.set(clamp(player.x * .2, -2.5, 2.5), 3.25, -1.15);
   ballState.vx = (Math.random() - .5) * .9; ballState.vy = 4.2; ballState.vz = -2.8;
@@ -1596,7 +1611,7 @@ function resetGame() {
   if (document.pointerLockElement === canvas) document.exitPointerLock?.();
   player.x = -2.1; player.z = -5.4; player.y = 0; player.vx = player.vz = player.vy = 0; player.facing = 0;
   mate.x = 2.3; mate.z = -5.8; mate.y = 0; mate.launchT = 0; mate.launchHit = false; mate.launchCooldown = 0;
-  mateWing.x = -5.1; mateWing.z = -6.6; mateWing.y = 0;
+  mateWing.x = -6.9; mateWing.z = -7.8; mateWing.y = 0;
   cpu.x = 3.2; cpu.z = 5.3; cpu.y = 0;
   cpuMate.x = -3.2; cpuMate.z = 5.8;
   cpuWing.x = 5.1; cpuWing.z = 6.6; cpuWing.y = 0;
@@ -1725,6 +1740,7 @@ function sendBall(from, type = 'receive', opts = {}) {
   // real net crossing. The normal touch lockout remains for every other hit.
   ballState.netLock = type === 'block' ? .01 : .22;
   state.lastTouch = from; state.rally++; state.roundRally++;
+  if (from === 'mate' && type === 'set') state.mateSetAssistRally = state.roundRally;
   // Any planned partner touch gets a short reaction window. A ball sent over
   // the net keeps the normal defender lockout.
   // Player attacks need a short read window so the front defender can
@@ -1736,8 +1752,9 @@ function sendBall(from, type = 'receive', opts = {}) {
   setMessage(type === 'spike' ? 'spike line · aimed on look ray' : type === 'setterDump' ? 'setter dump · over the tape' : type === 'set' ? 'high set · aimed on look ray' : 'perfect receive · aimed on look ray');
   if (type === 'setterDump' || opts.charged) showCallout(label, sub, type === 'setterDump' ? '#8efaff' : '#ff98c8');
   const contactFx = () => {
-    starFlash(launchFrom, type === 'spike' || type === 'block' ? 2.0 : 1.7);
-    burst(launchFrom, type === 'spike' ? 0xffef52 : 0x9cffff, type === 'spike' ? 18 : 9);
+    ballImpact = Math.max(ballImpact, type === 'spike' ? 1 : .45);
+    starFlash(launchFrom, type === 'spike' || type === 'block' ? 2.75 : 1.7);
+    burst(launchFrom, type === 'spike' ? 0xffef52 : 0x9cffff, type === 'spike' ? 26 : 9);
     impactRing(launchFrom, from === 'mate' ? 0xfff078 : from !== 'you' ? 0xff82c5 : type === 'spike' ? 0xffef52 : 0x8efaff);
   };
   if (ballState.contactTarget) ballState.fx = contactFx; else contactFx();
@@ -1819,7 +1836,7 @@ function tryTouch(type) {
   player.spring.headVelY += shotType === 'spike' ? -3.4 : 2.2;
   player.spring.pitch += shotType === 'spike' ? .42 : shotType === 'set' ? -.22 : .24;
   const trickSpike = shotType === 'spike' && (player.trickChargeTimer || 0) > 0;
-  const assistedFinish = shotType === 'spike' && state.lastTouch === 'mate' && state.mateSetAssist;
+  const assistedFinish = shotType === 'spike' && state.lastTouch === 'mate' && state.mateSetAssist && state.mateSetAssistRally === state.roundRally;
   if (trickSpike) { player.trickChargeTimer = 0; player.trickCharge = 0; }
   // Any airborne spike is a readable block opportunity. Earlier builds only
   // flagged trick and teammate finishes, which made a clean solo attack
@@ -2029,7 +2046,7 @@ function updateMate(dt) {
     // Begin the platform before the final contact frame. This short visual
     // preparation makes a receive read as an athletic play instead of an
     // avatar changing pose only after the ball has already moved.
-    const mateSpikeWindow = playerCalledSet && ballGroup.position.y > 3.35 && state.roundRally > 1 && state.roundRally % 3 === 0;
+    const mateSpikeWindow = playerCalledSet && ballGroup.position.y > 3.35 && state.roundRally > 1 && state.roundRally % 2 === 0;
     if (assisting && contact < 2.9 && ballGroup.position.y < 4.9 && mate.action !== 'receive' && mate.action !== 'set' && mate.action !== 'spike') {
       mate.action = mateSpikeWindow ? 'spike' : (ballGroup.position.y > 2.9 ? 'set' : 'receive');
       mate.actionDuration = .38;
@@ -2098,16 +2115,16 @@ function updateWing(a, goldSide, dt) {
   if (a.ragdoll?.active || state.screen !== 'live') return;
   const landing = estimateBallLanding(ballGroup.position, ballState);
   const threat = state.userActed && state.roundRally > 0 && (goldSide ? ballState.vz < -.1 : ballState.vz > .1);
-  const zHome = goldSide ? -6.6 : 6.6;
-  const zTarget = threat ? clamp(landing.z + (goldSide ? -.35 : .35), goldSide ? -7.8 : 5.2, goldSide ? -6.0 : 7.7) : zHome;
+  const zHome = goldSide ? -7.8 : 7.8;
+  const zTarget = threat ? clamp(landing.z + (goldSide ? -.35 : .35), goldSide ? -8.15 : 6.1, goldSide ? -6.7 : 8.35) : zHome;
   const xTarget = threat
     ? (goldSide ? clamp(landing.x * .42 - 3.8, -7.3, -3.8) : clamp(landing.x * .42 + 3.8, 3.8, 7.3))
-    : (goldSide ? -5.1 : 5.1);
+    : (goldSide ? -6.9 : 6.9);
   a.prevVx = a.vx; a.prevVz = a.vz; a.prevVy = a.vy;
   a.vx = approach(a.vx, clamp((xTarget - a.x) * 2.6, -3.4, 3.4), dt * 7.5);
   a.vz = approach(a.vz, clamp((zTarget - a.z) * 2.6, -3.4, 3.4), dt * 7.5);
   a.x = clamp(a.x + a.vx * dt, -8.0, 8.0);
-  a.z = clamp(a.z + a.vz * dt, goldSide ? -7.8 : 4.8, goldSide ? -4.4 : 7.8);
+  a.z = clamp(a.z + a.vz * dt, goldSide ? -8.25 : 6.0, goldSide ? -6.55 : 8.45);
   a.facing = dampAngle(a.facing, Math.atan2(ballGroup.position.x - a.x, ballGroup.position.z - a.z), 8, dt);
 }
 
@@ -3047,7 +3064,7 @@ function poseAvatar(a, t, dt = .016) {
   // the canned wind-up pose.
   // Keep solving after the ball leaves: the hand then follows the ball's line
   // down into the follow-through instead of snapping back to the canned pose.
-  if (isSpike && ((touching && actionProg > .06) || actionProg > .16) && contactDistance < 3.0) {
+  if (isSpike && ((touching && actionProg > .035) || actionProg > .20) && contactDistance < 3.0) {
     const target = contactLocal(liveContact);
     // Strike with the arm on the ball's side so a cross-body spike never
     // drags the hand through the neck. The loose detached-limb silhouette stays readable.
@@ -3055,8 +3072,13 @@ function poseAvatar(a, t, dt = .016) {
     const strikeShoulder = strikeRight ? shoulderR : shoulderL;
     const strikeElbow = strikeShoulder.clone().lerp(target, .48).add(v(strikeRight ? .08 : -.08, .03, -.04));
     const strikeHand = handFromBall(target, strikeShoulder).add(v(strikeRight ? -.035 : .035, .015, .035));
-    if (strikeRight) { elbowR = strikeElbow; handR = strikeHand; }
-    else { elbowL = strikeElbow; handL = strikeHand; }
+    // Blend into the live hand envelope over the contact glide. A direct
+    // overwrite made the arm jump half a metre on the first frame of a hit.
+    const solveBlend = touching
+      ? smoothstep(clamp((actionProg - .035) / .26, 0, 1))
+      : smoothstep(clamp((actionProg - .20) / .24, 0, 1));
+    if (strikeRight) { elbowR.lerp(strikeElbow, solveBlend); handR.lerp(strikeHand, solveBlend); }
+    else { elbowL.lerp(strikeElbow, solveBlend); handL.lerp(strikeHand, solveBlend); }
   } else if ((isReceive || isSet) && (touching || (actionProg > .16 && actionProg <= .52)) && contactDistance < 2.7) {
     const target = contactLocal(liveContact);
     const spread = isReceive ? .045 : .11;
@@ -3320,6 +3342,8 @@ function update(dt, t) {
   }
   if (inputBuffer.space !== undefined) { inputBuffer.space -= dt; player.jumpBuffer = Math.max(0, inputBuffer.space); if (inputBuffer.space <= 0) { player.jumpBuffer = 0; delete inputBuffer.space; } }
   updateBallTrail();
+  ballImpact = damp(ballImpact, 0, 18, dt);
+  ballGroup.scale.set(1 + ballImpact * .42, 1 - ballImpact * .24, 1 + ballImpact * .42);
   aeroBubbles.forEach((b, i) => { b.position.y += b.userData.speed * dt; b.position.x += Math.sin(t * .45 + b.userData.phase) * .0015; if (b.position.y > 10.8) b.position.y = 1.0 + (i % 7) * 1.1; b.material.opacity = .16 + .08 * Math.sin(t * 1.2 + b.userData.phase); });
   if (mateLabelLife > 0) { mateLabelLife -= dt; mateLabel.position.set(mate.x, mate.y + 2.25, mate.z); mateLabel.material.opacity = clamp(mateLabelLife / .22, 0, 1); if (mateLabelLife <= 0) mateLabel.visible = false; }
   trickHoops.forEach((hoop, i) => {
