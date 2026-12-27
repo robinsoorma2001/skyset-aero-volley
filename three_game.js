@@ -49,7 +49,7 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPrefere
 // layout or camera framing.
 function renderPixelRatio() {
   const area = window.innerWidth * window.innerHeight;
-  const cap = area >= 3000000 ? .82 : area >= 2000000 ? .90 : 1.0;
+  const cap = area >= 3000000 ? 1.15 : area >= 2000000 ? 1.25 : 1.5;
   return Math.min(window.devicePixelRatio || 1, cap);
 }
 renderer.setPixelRatio(renderPixelRatio());
@@ -897,8 +897,8 @@ function createAvatar(color, accent, name) {
   const body = mat(color, { roughness: .13, metalness: .02, clearcoat: 1, clearcoatRoughness: .035, emissive: color, emissiveIntensity: .06 });
   const shell = createAeroShellMaterial();
   const root = new THREE.Group();
-  const torso = new THREE.Mesh(createPearGeometry(), body); torso.scale.set(.69, .97, .60); root.add(torso);
-  const torsoShell = new THREE.Mesh(createPearGeometry(), shell); torsoShell.scale.set(.75, 1.02, .66); root.add(torsoShell);
+  const torso = new THREE.Mesh(createPearGeometry(), body); torso.scale.set(.80, 1.02, .70); root.add(torso);
+  const torsoShell = new THREE.Mesh(createPearGeometry(), shell); torsoShell.scale.set(.86, 1.07, .76); root.add(torsoShell);
   const head = new THREE.Mesh(new THREE.SphereGeometry(.138, 22, 16), body); root.add(head);
   const headShell = new THREE.Mesh(new THREE.SphereGeometry(.176, 22, 16), shell); root.add(headShell);
   const armL = createNoodleLimb(body, shell, RIG.armR0), armR = createNoodleLimb(body, shell, RIG.armR0);
@@ -928,6 +928,7 @@ function createAvatar(color, accent, name) {
       headVelX: 0, headVelY: 0, headVelZ: 0,
       landDip: 0
     },
+    poseCache: null,
     launchT: 0, launchFrom: v(), launchTarget: v(), launchHit: false, launchCooldown: 0, assistCooldown: 0, assistCount: 0, wallRun: false, wallSide: 0, wallTimer: 0, wallCooldown: 0, trickName: '', trickChargeTimer: 0, trickCharge: 0, divePending: null, diveCooldown: 0
   };
   root.traverse(o => { if (o.isMesh) { o.castShadow = o.material !== shell; o.receiveShadow = true; } });
@@ -946,18 +947,18 @@ function showMateLabel(text, color = '#bfffff') { mateLabelCtx.clearRect(0, 0, 3
 for (const avatar of [player, mate, cpu, cpuMate]) avatar.ragdoll = makeRagdollRig(avatar);
 
 const ballGroup = new THREE.Group();
-const ball = new THREE.Mesh(new THREE.SphereGeometry(.26, 20, 14), mat(0xfff8e7, { roughness: .08, clearcoat: 1 })); ballGroup.add(ball);
+const ball = new THREE.Mesh(new THREE.SphereGeometry(.215, 20, 14), mat(0xfff8e7, { roughness: .08, clearcoat: 1 })); ballGroup.add(ball);
 // Keep the ball readable against the cyan glass and sky. The dark reversed
 // shell gives every flight a crisp silhouette while the two source-style bands
 // still carry the bright arcade color.
-const ballOutline = new THREE.Mesh(new THREE.SphereGeometry(.276, 20, 14), new THREE.MeshBasicMaterial({ color: 0x08235e, transparent: true, opacity: .88, side: THREE.BackSide, depthWrite: false })); ballGroup.add(ballOutline);
+const ballOutline = new THREE.Mesh(new THREE.SphereGeometry(.229, 20, 14), new THREE.MeshBasicMaterial({ color: 0x08235e, transparent: true, opacity: .88, side: THREE.BackSide, depthWrite: false })); ballGroup.add(ballOutline);
 // Keep the volleyball crisp. The source clips use a clean glossy sphere with
 // only a restrained pair of color seams, rather than a large ringed halo.
-const bandA = torus(.255, .018, new THREE.MeshBasicMaterial({ color: 0x3e82ff, transparent: true, opacity: .48 }), ballGroup); bandA.rotation.y = .65;
-const bandB = torus(.255, .016, new THREE.MeshBasicMaterial({ color: 0xffcc1f, transparent: true, opacity: .52 }), ballGroup); bandB.rotation.x = 1.15;
-const ballGlow = new THREE.Mesh(new THREE.SphereGeometry(.33, 16, 10), new THREE.MeshBasicMaterial({ color: 0xdfffff, transparent: true, opacity: .12, side: THREE.DoubleSide, depthWrite: false })); ballGroup.add(ballGlow);
+const bandA = torus(.211, .015, new THREE.MeshBasicMaterial({ color: 0x3e82ff, transparent: true, opacity: .48 }), ballGroup); bandA.rotation.y = .65;
+const bandB = torus(.211, .014, new THREE.MeshBasicMaterial({ color: 0xffcc1f, transparent: true, opacity: .52 }), ballGroup); bandB.rotation.x = 1.15;
+const ballGlow = new THREE.Mesh(new THREE.SphereGeometry(.265, 16, 10), new THREE.MeshBasicMaterial({ color: 0xdfffff, transparent: true, opacity: .12, side: THREE.DoubleSide, depthWrite: false })); ballGroup.add(ballGlow);
 scene.add(ballGroup);
-const ballRing = torus(.46, .024, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .62 })); ballRing.rotation.x = -Math.PI / 2; scene.add(ballRing);
+const ballRing = torus(.40, .022, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .62 })); ballRing.rotation.x = -Math.PI / 2; scene.add(ballRing);
 // Navy backing keeps the landing ring readable on pale courts.
 const ballRingBack = torus(.46, .06, new THREE.MeshBasicMaterial({ color: 0x06215d, transparent: true, opacity: .8, depthWrite: false })); ballRingBack.position.z = -.012; ballRing.add(ballRingBack);
 const trailColors = [0xfff078, 0xff6fba, 0x8c7cff, 0x61e9ff, 0xc4ffff, 0xffffff];
@@ -1666,6 +1667,7 @@ function triggerTrick(kind = 'aero-flip') {
 // keeps a dive physical and gives the player a readable contact window instead
 // of converting every press straight into a ragdoll tumble.
 function diveSave(a) {
+  if (a !== player) return;
   const dive = a.divePending, ball = ballGroup.position;
   if (!dive || dive.saved || state.screen !== 'live' || state.touchCooldown > 0 || ball.z > .2) return;
   const along = clamp((ball.x - a.x) * dive.dx + (ball.z - a.z) * dive.dz, -.3, .45 + .6 * clamp((.30 - dive.timer) / .12, 0, 1));
@@ -1808,6 +1810,10 @@ function updateMate(dt) {
       mate.action = assistType;
       mate.actionDuration = .48;
       mate.actionTimer = mate.actionDuration;
+      // Resolve the touch at the teammate's actual hand envelope so the set
+      // reads as a body contact instead of a ball that changes direction a
+      // metre away from the mannequin.
+      ballGroup.position.set(mate.x, mate.y + (assistType === 'set' ? 1.95 : 1.18), mate.z + .34);
       sendBall('mate', assistType);
       mate.assistCooldown = 1.45;
       showMateLabel(assistType === 'set' ? 'QUICK SET' : 'DIG SAVE', assistType === 'set' ? '#fff36e' : '#8efaff');
@@ -1834,8 +1840,9 @@ function updateAvatar(a, dt, input = false) {
       // Travel continuously while the stretched pose is visible. Steering is
       // deliberately paused until recovery so the launch never snaps.
       a.vy -= 17.5 * dt;
+      const diveBounds = a === cpu || a === cpuMate ? [0.75, 8.25] : [-8.25, -.75];
       a.x = clamp(a.x + a.vx * dt, -12.1, 12.1);
-      a.z = clamp(a.z + a.vz * dt, -8.25, Math.max(a.z - 3.2 * dt, -.75 - .9 * Math.max(0, a.divePending.dz)));
+      a.z = clamp(a.z + a.vz * dt, diveBounds[0], diveBounds[1]);
       a.y = Math.max(0, a.y + a.vy * dt);
       diveSave(a);
       return;
@@ -1976,7 +1983,13 @@ function updateAvatar(a, dt, input = false) {
   a.x = clamp(a.x, -12.1, 12.1); a.z = clamp(a.z, bounds[0], bounds[1]);
   if (a.x !== previousX) a.vx = 0;
   if (a.z !== previousZ) a.vz = 0;
-  if (input) a.facing = look.yaw;
+  if (input) {
+    // Movement direction drives the mannequin's hips and shoulders while the
+    // camera remains free to aim the ball. This makes A/D strafes read as a
+    // turn through space instead of a sideways slide.
+    const moveHeading = Math.hypot(a.vx, a.vz) > .18 ? Math.atan2(a.vx, a.vz) : look.yaw;
+    a.facing = dampAngle(a.facing, moveHeading, 18, dt);
+  }
   else if (Math.hypot(a.vx, a.vz) > .15) a.facing = Math.atan2(a.vx, a.vz);
   a.energy = clamp(a.energy + dt * 18, 0, 100);
   a.trickCooldown = Math.max(0, (a.trickCooldown || 0) - dt);
@@ -2199,6 +2212,7 @@ function updateBall(dt) {
     const saveChance = clamp(tier.save + clamp(1 - contact / Math.max(reach, .01), 0, 1) * .22, .35, .96);
     if (contact < reach && Math.random() < saveChance) {
       hitter.action = 'spike'; hitter.actionDuration = .46; hitter.actionTimer = .46;
+      ballGroup.position.set(contactX, contactY, contactZ);
       sendBall(hitter === cpuMate ? 'cpuMate' : 'cpu', 'spike');
       state.cpuSetUp = 0; state.cpuCooldown = .82;
       setMessage('cpu finish · read the hitter');
@@ -2243,6 +2257,9 @@ function updateBall(dt) {
       // high first dig still reads as RECEIVE before the setter callout.
       const action = cpuPlay.touches === 0 ? 'receive' : 'set';
       defender.action = action; defender.actionDuration = .4; defender.actionTimer = .4;
+      const facingX = Math.sin(defender.facing || 0), facingZ = Math.cos(defender.facing || 0);
+      const handY = defender.y + (ballGroup.position.y > 2.25 ? 1.95 : 1.28);
+      ballGroup.position.set(defender.x + facingX * .42, handY, defender.z + facingZ * .42);
       sendBall(defender === cpuMate ? 'cpuMate' : 'cpu', action);
       setMessage(action === 'set' ? 'cpu set · close the hitter' : defender === cpuMate ? 'cpu mate return · zone covered' : 'cpu return · body contact');
       if (action === 'set') showCallout('CPU SET', 'read the approach', '#ff82c5');
@@ -2257,8 +2274,18 @@ function updateBall(dt) {
         ragdollImpulse(defender, { x: (ballGroup.position.x - defender.x) * 1.2, y: 2.4, z: -1.8 }, .62, { activeStrength: .1 });
         setMessage(defender === cpuMate ? 'cpu mate mistimed the read' : 'cpu mistimed the read · punish the gap');
       } else {
-        defender.action = 'reach'; defender.actionDuration = .28; defender.actionTimer = .28;
-        setMessage(defender === cpuMate ? 'cpu mate reached late' : 'cpu reached late · punish the gap');
+        // A late read is a committed physical lunge. The defender travels
+        // toward the miss for a short readable window, then hands off to the
+        // articulated ragdoll instead of standing in a nonexistent "reach"
+        // pose while the ball passes through.
+        const toBallX = ballGroup.position.x - defender.x;
+        const toBallZ = ballGroup.position.z - defender.z;
+        const toBallLen = Math.max(.001, Math.hypot(toBallX, toBallZ));
+        const dx = toBallX / toBallLen, dz = toBallZ / toBallLen;
+        defender.divePending = { dx, dz, saved: false, timer: .24, impulse: { x: dx * 2.2, y: 1.5, z: dz * 2.2 }, opts: { spinX: dz * 1.4, spinY: 0, spinZ: -dx * 1.4 } };
+        defender.vx = dx * 7.2; defender.vz = dz * 7.2; defender.vy = Math.max(defender.vy, 1.8);
+        defender.action = 'dive'; defender.actionDuration = .24; defender.actionTimer = .24;
+        setMessage(defender === cpuMate ? 'cpu mate lunged late' : 'cpu lunged late · punish the gap');
       }
     } else if (defender && bestHorizontal < 4.45 && ballGroup.position.y < 2.15 && canAttempt) {
       // A late lunge is a visible, physical contest. It gets one bounded
@@ -2414,8 +2441,11 @@ function poseAvatar(a, t, dt = .016) {
   if (!airborne && horizSpeed > .25) a.runPhase += dt * (7.2 + speedNorm * 6.5);
   else a.runPhase = damp(a.runPhase, Math.round(a.runPhase / (Math.PI * 2)) * Math.PI * 2, 7, dt);
   const stride = Math.sin(a.runPhase) * clamp(speedNorm, 0, 1);
-  const strideLiftL = Math.max(0, Math.sin(a.runPhase)) * clamp(speedNorm, 0, 1);
-  const strideLiftR = Math.max(0, Math.sin(a.runPhase + Math.PI)) * clamp(speedNorm, 0, 1);
+  // Lift happens at the midpoint of each stride. Using cosine here keeps the
+  // planted foot down while the opposite leg swings through, which removes the
+  // skating look during strafes and acceleration changes.
+  const strideLiftL = Math.max(0, Math.cos(a.runPhase)) * clamp(speedNorm, 0, 1);
+  const strideLiftR = Math.max(0, Math.cos(a.runPhase + Math.PI)) * clamp(speedNorm, 0, 1);
   const runBounce = airborne ? 0 : Math.abs(Math.sin(a.runPhase)) * .055 * clamp(speedNorm, 0, 1);
   const idleBreath = Math.sin(t * 2.8) * .014;
   const crouch = (isReceive ? -.15 : 0) - sp.landDip + runBounce + idleBreath;
@@ -2548,6 +2578,25 @@ function poseAvatar(a, t, dt = .016) {
     lR = blendLimb(snap.legR, lR);
   }
 
+  // Contacts have a short wind-up in the reels. Blend the solved target pose
+  // over roughly 80ms so hands, torso and feet travel into the action instead
+  // of snapping on the contact frame. This is visual smoothing only, so the
+  // gameplay hit window remains deterministic.
+  const cache = a.poseCache || (a.poseCache = {});
+  const poseBlend = cache.torso ? 1 - Math.exp(-dt * 12.5) : 1;
+  const smoothPoint = (key, target) => {
+    if (!cache[key]) cache[key] = target.clone();
+    else cache[key].lerp(target, poseBlend);
+    return cache[key].clone();
+  };
+  const smoothLimb = (key, limb) => limb.map((point, i) => smoothPoint(`${key}${i}`, point));
+  finalTorso = smoothPoint('torso', finalTorso);
+  finalTorsoQ = cache.torsoQ ? cache.torsoQ.slerp(finalTorsoQ, poseBlend).clone() : (cache.torsoQ = finalTorsoQ.clone());
+  finalHead = smoothPoint('head', finalHead);
+  aL = smoothLimb('armL', aL); aR = smoothLimb('armR', aR);
+  lL = smoothLimb('legL', lL); lR = smoothLimb('legR', lR);
+  const smoothPelvis = smoothPoint('pelvis', pelvisPos);
+
   p.torso.position.copy(finalTorso);
   p.torso.quaternion.copy(finalTorsoQ);
   p.torsoShell.position.copy(finalTorso);
@@ -2561,7 +2610,7 @@ function poseAvatar(a, t, dt = .016) {
   updateNoodleLimb(p.legR, lR[0], lR[1], lR[2], RIG.legR0, RIG.legR1);
 
   // Keep proxy positions aligned with visual limb midpoints so Rapier handoff starts with zero pop!
-  p.pelvis.position.copy(pelvisPos);
+  p.pelvis.position.copy(smoothPelvis);
   p.neck.position.copy(finalTorso).lerp(finalHead, .65);
   p.upperL.position.copy(aL[0]).lerp(aL[1], .55); p.lowerL.position.copy(aL[1]).lerp(aL[2], .6);
   p.upperR.position.copy(aR[0]).lerp(aR[1], .55); p.lowerR.position.copy(aR[1]).lerp(aR[2], .6);
@@ -2603,7 +2652,11 @@ function updateCamera(dt) {
   const ragTorsoY = player.ragdoll?.active ? player.ragdoll.bodies.torso.translation().y : null;
   const targetPivotY = ragTorsoY !== null ? Math.max(.82, ragTorsoY + .12) : 1.48 + player.y * .72;
   cameraPivotY = damp(cameraPivotY, targetPivotY, 14, dt);
-  const pivot = v(player.x, cameraPivotY, player.z).add(v(basis.right.x * 1.0, 0, basis.right.z * 1.0));
+  // Keep the over-shoulder offset responsive to the viewport. A fixed one-unit
+  // shoulder offset pushes the player into the edge of portrait reels, while
+  // this framing keeps the player, teammate and ball in the same readable lane.
+  const shoulderOffset = Math.min(1.0, .28 * cameraDistance * Math.tan(camera.fov * Math.PI / 360) * camera.aspect);
+  const pivot = v(player.x, cameraPivotY, player.z).add(v(basis.right.x * shoulderOffset, 0, basis.right.z * shoulderOffset));
   const back = v(-basis.forward3D.x, -basis.forward3D.y, -basis.forward3D.z);
   const cinematicPull = state.hitstop > 0 ? .58 : state.slowMo > 0 ? .34 : 0;
   const desiredDistance = player.ragdoll?.active || player.action === 'dive' ? 3.6 : player.action === 'spike' ? 3.6 : 4.0;
