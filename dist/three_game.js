@@ -6,7 +6,7 @@ await RAPIER.init();
 const canvas = document.getElementById('game');
 const frame = document.getElementById('game-frame');
 const ui = {
-  player: document.getElementById('player-score'), enemy: document.getElementById('enemy-score'), rally: document.getElementById('rally'), message: document.getElementById('message'),
+  player: document.getElementById('player-score'), enemy: document.getElementById('enemy-score'), rally: document.getElementById('rally'), rallyScore: document.getElementById('rally-score'), rallyYou: document.getElementById('rally-you'), rallyCpu: document.getElementById('rally-cpu'), rallyPractice: document.getElementById('rally-practice'), message: document.getElementById('message'),
   energy: document.getElementById('energy-bar'), energyLabel: document.getElementById('energy-label'), styleBar: document.getElementById('style-bar'), styleLabel: document.getElementById('style-label'), start: document.getElementById('start-overlay'), end: document.getElementById('end-overlay'), endTitle: document.getElementById('end-title'), endRank: document.getElementById('end-rank'), endCopy: document.getElementById('end-copy'),
   callout: document.getElementById('action-callout'), word: document.getElementById('action-word'), sub: document.getElementById('action-sub'), mapDetail: document.getElementById('map-detail'),
   practicePanel: document.getElementById('practice-panel'), practiceCrosshair: document.getElementById('practice-crosshair'), practiceSpeed: document.getElementById('practice-speed'), practiceAccel: document.getElementById('practice-accel'), practiceBrake: document.getElementById('practice-brake'), practiceReadout: document.getElementById('practice-readout')
@@ -101,14 +101,28 @@ box([.06, .03, 3.2], [0, .06, 1.6], new THREE.MeshBasicMaterial({ color: 0x9cfff
 box([.28, .035, .52], [0, .06, 3.15], new THREE.MeshBasicMaterial({ color: 0xffe52c, transparent: true, opacity: .95 }), practiceHeading);
 
 // Subtle look-ray court target indicator so the player can read their exact aim on the floor.
-const aimRing = torus(.42, .024, new THREE.MeshBasicMaterial({ color: 0x8efaff, transparent: true, opacity: .55, depthWrite: false }));
+const aimRingHalo = torus(.42, .058, new THREE.MeshBasicMaterial({ color: 0x03184f, transparent: true, opacity: .82, depthWrite: false }));
+aimRingHalo.rotation.x = -Math.PI / 2;
+aimRingHalo.position.set(0, .046, 4.5);
+aimRingHalo.renderOrder = -.9;
+aimRingHalo.visible = false;
+scene.add(aimRingHalo);
+const aimRing = torus(.42, .024, new THREE.MeshBasicMaterial({ color: 0x8efaff, transparent: true, opacity: .95, depthWrite: false }));
 aimRing.rotation.x = -Math.PI / 2;
 aimRing.position.set(0, .048, 4.5);
+aimRing.renderOrder = -.8;
 aimRing.visible = false;
 scene.add(aimRing);
-const aimDot = new THREE.Mesh(new THREE.CircleGeometry(.14, 16), new THREE.MeshBasicMaterial({ color: 0xfff58a, transparent: true, opacity: .95, depthWrite: false }));
+const aimDotHalo = new THREE.Mesh(new THREE.CircleGeometry(.2, 16), new THREE.MeshBasicMaterial({ color: 0x03184f, transparent: true, opacity: .88, depthWrite: false }));
+aimDotHalo.rotation.x = -Math.PI / 2;
+aimDotHalo.position.set(0, .05, 4.5);
+aimDotHalo.renderOrder = -.9;
+aimDotHalo.visible = false;
+scene.add(aimDotHalo);
+const aimDot = new THREE.Mesh(new THREE.CircleGeometry(.15, 16), new THREE.MeshBasicMaterial({ color: 0xfff58a, transparent: true, opacity: .98, depthWrite: false }));
 aimDot.rotation.x = -Math.PI / 2;
 aimDot.position.set(0, .052, 4.5);
+aimDot.renderOrder = -.7;
 aimDot.visible = false;
 scene.add(aimDot);
 
@@ -240,6 +254,10 @@ function makeRagdollRig(a) {
 const _tmpQ = new THREE.Quaternion();
 const _tmpV = new THREE.Vector3();
 const _tmpV2 = new THREE.Vector3();
+const _aimRawFloor = new THREE.Vector3();
+const _aimFloor = new THREE.Vector3();
+const _aimRingTarget = new THREE.Vector3();
+const _aimDotTarget = new THREE.Vector3();
 const _rootQuat = new THREE.Quaternion();
 const _limbDown = new THREE.Vector3(0, -1, 0);
 const RAGDOLL_LIMBS = [['upperL', 'lowerL', 'handL'], ['upperR', 'lowerR', 'handR'], ['thighL', 'shinL', 'footL'], ['thighR', 'shinR', 'footR']];
@@ -1307,7 +1325,7 @@ function updateBallTrail() {
   trailRibbonGeometry.attributes.color.needsUpdate = true;
 }
 
-const state = { screen: 'menu', mode: 'cpu', map: 'atrium', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, still: false, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', messageTimer: 0, messageCooldown: 0, cpuCooldown: .6, cpuSetUp: 0, setUpSpike: false, mateComboReady: 0, mateSetSpot: null, mateSetAssist: false, mateSetAssistRally: -1, mateWingAssistRally: -1, mateWingAssistDelay: 0, cpuWingAssistRally: -1, cpuWingAssistDelay: 0, touchCooldown: 0, lastTouch: 'cpu', playerTouched: false, userActed: false, serveTossed: false, serveOwner: 'you', cpuServe: false, cpuSaveAttemptRally: -1, cpuBlockAttemptRally: -1, bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 1.5 };
+const state = { screen: 'menu', mode: 'cpu', map: 'atrium', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, still: false, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', messageTimer: 0, messageCooldown: 0, vQuiet: 0, cpuCooldown: .6, cpuSetUp: 0, setUpSpike: false, mateComboReady: 0, mateSetSpot: null, mateSetAssist: false, mateSetAssistRally: -1, mateWingAssistRally: -1, mateWingAssistDelay: 0, cpuWingAssistRally: -1, cpuWingAssistDelay: 0, touchCooldown: 0, lastTouch: 'cpu', playerTouched: false, userActed: false, serveTossed: false, serveOwner: 'you', cpuServe: false, cpuSaveAttemptRally: -1, cpuBlockAttemptRally: -1, bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 1.5 };
 const MAPS = {
   atrium: { title: 'SUN DECK', detail: 'open sky · balanced flight', gravity: 17.5, wind: 0, jumpMult: 1, accelMult: 1, brakeMult: 1, wallTimer: .9, netUpdraft: 0, styleBonus: 0, floor: 0x075ac4, frame: 0x052e87, glass: 0x28c6f1, bg: 0x0879ce, accent: 0xffe238 },
   pool: { title: 'BLISS MEADOW', detail: 'emerald waterlight · slow loft · ripple lanes', gravity: 15.8, wind: .16, jumpMult: 1, accelMult: .86, brakeMult: .78, wallTimer: .9, netUpdraft: 2.4, styleBonus: 2, floor: 0x0a9b9a, frame: 0x06438d, glass: 0x3be7f0, bg: 0x13b7d3, accent: 0x8efaff },
@@ -1336,40 +1354,98 @@ function computeLookRay(outOrigin = v(), outDir = v()) {
   return { origin: outOrigin, dir: outDir };
 }
 
+// Share the driven-spike landing rule with the floor ring so the reticle and
+// the ball always agree on the playable destination.
+function spikeSpot(px, pz, dir) {
+  const z = clamp(pz, 5, 6.8);
+  return v(clamp(px + dir.x / dir.z * (z - pz), -9.4, 9.4), .27, z);
+}
+
 function updateAimReticle() {
   const { origin, dir } = computeLookRay(_tmpV, _tmpV2);
   aimState.dir.copy(dir);
-  let hit = false;
-  if (dir.y < -0.025) {
+  const flatLen = Math.hypot(dir.x, dir.z) || 1;
+  const fx = dir.x / flatLen, fz = dir.z / flatLen;
+  const pitch = Math.asin(clamp(dir.y, -.92, .92));
+  // The contact point is slightly ahead of the mannequin. Author previews
+  // from that same point so the marker sits on the ball's actual launch line.
+  const fromX = player.x + fx * .48, fromZ = player.z + fz * .48;
+
+  // Resolve one candidate floor point with the same ahead-of-player gate as
+  // the shot solver. This prevents the preview from snapping to a point behind
+  // the player when the camera crosses the downward pitch threshold.
+  let floorHit = false;
+  if (dir.y < -.03) {
     const t = (.27 - origin.y) / dir.y;
     if (t > .8 && t < 48) {
-      const hx = origin.x + dir.x * t;
-      const hz = origin.z + dir.z * t;
-      if (Math.abs(hx) <= 13.5 && Math.abs(hz) <= 9.5) {
-        aimState.target.set(clamp(hx, -9.4, 9.4), .27, clamp(hz, -6.8, 6.8));
-        hit = true;
+      const px = origin.x + dir.x * t;
+      const pz = origin.z + dir.z * t;
+      if ((px - fromX) * fx + (pz - fromZ) * fz > .6) {
+        // Keep both forms. Set/receive previews use the court-clamped point,
+        // while spikeSpot must receive the raw ray hit to preserve diagonal
+        // back-line intersection exactly like the shot solver.
+        _aimRawFloor.set(px, .27, pz);
+        _aimFloor.set(clamp(px, -9.4, 9.4), .27, clamp(pz, -6.8, 6.8));
+        floorHit = true;
       }
     }
   }
-  if (!hit) {
-    const flatLen = Math.hypot(dir.x, dir.z) || 1;
-    const fx = dir.x / flatLen, fz = dir.z / flatLen;
-    const pitch = Math.asin(clamp(dir.y, -.92, .92));
-    const dist = clamp(10.5 - pitch * 4.5, 4.5, 13.5);
-    aimState.target.set(
-      clamp(player.x + fx * dist, -9.4, 9.4),
+
+  // X previews the set solver. C keeps its longer spike reach unless the
+  // downward-forward floor ray is actually valid, matching spikeSpot exactly.
+  const ringTarget = _aimRingTarget;
+  const setDist = clamp(6.4 - pitch * 4.8, 2.2, 10.5);
+  const fallbackX = clamp(fromX + fx * setDist, -9.4, 9.4);
+  const fallbackZ = clamp(fromZ + fz * setDist, -6.8, 6.8);
+  if (floorHit) {
+    const floorDist = Math.hypot(_aimRawFloor.x - fromX, _aimRawFloor.z - fromZ);
+    // Blend over a wide band instead of switching at 11.5 m. The old hard
+    // gate made the ring jump several metres as a shallow look crossed it.
+    const floorBlend = smoothstep((15.5 - floorDist) / 6.0);
+    ringTarget.set(
+      lerp(fallbackX, _aimFloor.x, floorBlend),
       .27,
-      clamp(player.z + fz * dist, -6.8, 6.8)
+      lerp(fallbackZ, _aimFloor.z, floorBlend)
+    );
+  } else {
+    ringTarget.set(
+      fallbackX,
+      .27,
+      fallbackZ
     );
   }
-  aimState.floorHit = hit;
-  const showAim = state.screen === 'live';
-  aimRing.visible = showAim;
-  aimDot.visible = showAim;
-  if (showAim) {
-    aimRing.position.set(aimState.target.x, .048, aimState.target.z);
-    aimDot.position.set(aimState.target.x, .052, aimState.target.z);
+
+  const dotTarget = _aimDotTarget;
+  if (state.roundRally === 0 && state.serveOwner === 'you' && state.mode !== 'local' && !state.playerTouched && player.y < .45 && !inputBuffer.c) {
+    // The authored CPU-mode opening serve uses a fixed 5.9m depth and
+    // seven-metre lateral look offset. Do not show it for LOCAL DUEL, an
+    // opening spike, or a ball that has already been opened by a touch.
+
+    // Keep the opening dot authored by the same rule as playerServe so the
+    // preview stays honest without changing ball physics.
+    dotTarget.set(clamp(player.x + fx * 7, -8.8, 8.8), .27, (player.z <= 0 ? 1 : -1) * 5.9);
+  } else if (floorHit && dir.y < -.03 && dir.z > .3) {
+    dotTarget.copy(spikeSpot(_aimRawFloor.x, _aimRawFloor.z, dir));
+  } else {
+    const spikeDist = clamp(12.2 + pitch * 6.0, 8.0, 15.5);
+    dotTarget.set(
+      clamp(fromX + fx * spikeDist, -9.4, 9.4),
+      .27,
+      clamp(fromZ + fz * spikeDist, -6.4, 6.4)
+    );
   }
+
+  aimState.target.copy(dotTarget);
+  aimState.floorHit = floorHit;
+  const showAim = state.screen === 'live';
+  aimRingHalo.visible = showAim;
+  aimRing.visible = showAim;
+  aimDotHalo.visible = showAim;
+  aimDot.visible = showAim;
+  aimRingHalo.position.set(ringTarget.x, .046, ringTarget.z);
+  aimRing.position.set(ringTarget.x, .048, ringTarget.z);
+  aimDotHalo.position.set(dotTarget.x, .05, dotTarget.z);
+  aimDot.position.set(dotTarget.x, .052, dotTarget.z);
 }
 
 function solveBallisticVelocity(fromPos, targetPos, baseTime, minNetClearY = 0, compensateWind = true, spin = 0) {
@@ -1398,17 +1474,28 @@ function solveBallisticVelocity(fromPos, targetPos, baseTime, minNetClearY = 0, 
 // Fly the solved shot with the live ball's own forces (wind, look curve,
 // topspin, updraft): drives land on their target, lofted balls stay in court.
 function landOnTarget(shot, from, target, topspin, driven) {
-  for (let pass = 0; pass < 3; pass++) {
+  for (let pass = 0; pass < (driven ? 6 : 3); pass++) {
     let { x, y, z } = from, { vx, vy, vz } = shot, t = 0;
-    let curve = driven ? clamp(aimState.dir.x * 3.2, -3.8, 3.8) : 0, spin = topspin;
+    let curve = driven ? clamp(aimState.dir.x * 3.2, -3.8, 3.8) : 0, spin = topspin, low = Infinity, lowT = 1;
     const step = 1 / 60;
     while (y > .27 && t < 2.5) {
       vx += (curve + (ballState.wind || 0)) * step; vy -= (spin + mapGravity()) * step;
       curve = approach(curve, 0, step * 2.25); spin = approach(spin, 0, step * 2.0);
       if (activeMap().netUpdraft && Math.abs(z) < 1.8 && y > 2.2) vy += activeMap().netUpdraft * step;
       x += vx * step; y += vy * step; z += vz * step; t += step;
+      // Re-check the flown path after wind, curve, topspin and updraft are
+      // applied. The visible ball shell needs clearance at the near and far
+      // edge of the tape, especially on a steep look-down spike.
+      if (driven && Math.abs(vz) > .5) for (const edge of [-.07, 0, .07]) {
+        const back = (z - edge) / vz;
+        if (back >= 0 && back < step && t > .05) {
+          const spare = y - vy * back - 3.49 - .235 * Math.hypot(1, vy / vz);
+          if (spare < low) { low = spare; lowT = t; }
+        }
+      }
     }
     if (t < .1) return;
+    if (low < 0) shot.vy -= low / lowT;
     // Lofted touches keep their arc and are only pulled back inside the lines.
     const goalX = driven ? target.x : clamp(x, -9.4, 9.4);
     const goalZ = driven ? target.z : Math.min(z, 6.8);
@@ -1426,6 +1513,8 @@ function computePlayerShotFromLookRay(type, fromPos, pace = 1) {
 
   // Intersect camera look ray with court floor when aiming downward.
   let floorPoint = null;
+  let rawFloorX = 0, rawFloorZ = 0;
+  let hasRawFloor = false;
   if (dir.y < -.03) {
     const t = (.27 - origin.y) / dir.y;
     if (t > .8 && t < 48) {
@@ -1433,7 +1522,10 @@ function computePlayerShotFromLookRay(type, fromPos, pace = 1) {
       const pz = origin.z + dir.z * t;
       // Ensure the hit lies ahead of the ball along horizontal look direction.
       if ((px - fromPos.x) * fx + (pz - fromPos.z) * fz > .6) {
-        floorPoint = v(clamp(px, -9.4, 9.4), .27, clamp(pz, -6.8, 6.8));
+        rawFloorX = px;
+        rawFloorZ = pz;
+        hasRawFloor = true;
+        floorPoint = type === 'spike' && dir.z > .3 ? spikeSpot(px, pz, dir) : v(clamp(px, -9.4, 9.4), .27, clamp(pz, -6.8, 6.8));
       }
     }
   }
@@ -1449,6 +1541,8 @@ function computePlayerShotFromLookRay(type, fromPos, pace = 1) {
       const dist = clamp(12.2 + pitch * 6.0, 8.0, 15.5);
       target = v(clamp(fromPos.x + fx * dist, -9.4, 9.4), .27, clamp(fromPos.z + fz * dist, -6.4, 6.4));
     }
+    // A spot right behind the tape can only be reached with a lob. The shared
+    // spikeSpot rule already carries the landing at least five metres deep.
     const horizDist = Math.hypot(target.x - fromPos.x, target.z - fromPos.z);
     // Steep downward spikes from high above the net drive hard straight along the look ray.
     const speed = fromPos.y > 3.1 ? 18.2 : 15.4;
@@ -1470,11 +1564,18 @@ function computePlayerShotFromLookRay(type, fromPos, pace = 1) {
     flightTime = clamp(.42 + horizDist * .035, .42, .72);
     minNetClearY = 3.78;
   } else if (type === 'set') {
-    if (floorPoint && Math.hypot(floorPoint.x - fromPos.x, floorPoint.z - fromPos.z) < 11.5) {
-      target = v(floorPoint.x, 2.05, floorPoint.z);
+    const dist = clamp(6.4 - pitch * 4.8, 2.2, 10.5);
+    const fallbackX = clamp(fromPos.x + fx * dist, -9.4, 9.4);
+    const fallbackZ = clamp(fromPos.z + fz * dist, -6.8, 6.8);
+    if (floorPoint) {
+      // Keep the set target continuous as a downward floor ray approaches the
+      // playable court. A hard 11.5 m switch made the ball teleport between the
+      // generic set fallback and the floor intersection.
+      const floorDist = hasRawFloor ? Math.hypot(rawFloorX - fromPos.x, rawFloorZ - fromPos.z) : Infinity;
+      const floorBlend = smoothstep((15.5 - floorDist) / 6.0);
+      target = v(lerp(fallbackX, floorPoint.x, floorBlend), 2.05, lerp(fallbackZ, floorPoint.z, floorBlend));
     } else {
-      const dist = clamp(6.4 - pitch * 4.8, 2.2, 10.5);
-      target = v(clamp(fromPos.x + fx * dist, -9.4, 9.4), 2.05, clamp(fromPos.z + fz * dist, -6.8, 6.8));
+      target = v(fallbackX, 2.05, fallbackZ);
     }
     const horizDist = Math.hypot(target.x - fromPos.x, target.z - fromPos.z);
     flightTime = clamp(.90 + pitch * .38 + horizDist * .038, .85, 1.42);
@@ -1595,7 +1696,12 @@ function updateHud() {
   frame.classList.toggle('point-pause', state.screen === 'point');
   ui.player.textContent = state.scoreYou;
   ui.enemy.textContent = state.scoreCpu;
-  ui.rally.textContent = practice.active ? 'PRACTICE' : `${state.scoreYou}  ·  ${state.scoreCpu}`;
+  if (ui.rallyYou && ui.rallyCpu && ui.rallyPractice) {
+    ui.rallyYou.textContent = state.scoreYou;
+    ui.rallyCpu.textContent = state.scoreCpu;
+    ui.rallyScore.hidden = practice.active;
+    ui.rallyPractice.hidden = !practice.active;
+  } else ui.rally.textContent = practice.active ? 'PRACTICE' : `${state.scoreYou}  ·  ${state.scoreCpu}`;
   ui.message.textContent = state.message;
   state.matchGrade = computeMatchGrade();
   updateWorldScore();
@@ -1854,7 +1960,7 @@ function sendBall(from, type = 'receive', opts = {}) {
     const target = isAssistSet
       ? v(clamp(lerp(assistAvatar.x, player.x, .5), -8.2, 8.2), 2.55, -1.6)
       : v(clamp(ballGroup.position.x + (cpu.x >= 0 ? -3.2 : 3.2), -8.2, 8.2), .27, 5.6);
-    const solved = solveBallisticVelocity(launchFrom, target, isAssistSet ? 1.05 : .72, isAssistSet ? 3.7 : 3.74);
+    const solved = solveBallisticVelocity(launchFrom, target, isAssistSet ? 1.05 : .72, isAssistSet ? 3.7 : 3.80);
     ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
     assistAvatar.assistCount += isAssistSet ? 1 : 0;
   } else if (from === 'cpu' || from === 'cpuMate' || from === 'cpuWing') {
@@ -1950,7 +2056,7 @@ function sendBall(from, type = 'receive', opts = {}) {
 // this gives the player authorship of the first arc instead of waiting for an
 // AI launch. Enter/R on the fresh serve uses the current look ray laterally.
 function playerServe() {
-  if (state.screen !== 'live' || state.roundRally > 0 || player.ragdoll?.active) return false;
+  if (state.screen !== 'live' || state.roundRally > 0 || player.ragdoll?.active || player.y >= .45) return false;
   state.userActed = true; state.engaged = true; state.grace = 99;
   const basis = getLookBasis(look.yaw, look.pitch);
   const side = player.z <= 0 ? 1 : -1;
@@ -2178,10 +2284,23 @@ function triggerDive() {
   burst(v(player.x, .35 + player.y, player.z), 0x9cffff, 16); state.screenShake = .2; flashFrame(180);
 }
 
+// A blocked V press explains itself immediately, then stays quiet for one
+// recharge window so mashing cannot drown out the actual gameplay cues.
+function explainBlockedBoost(text) {
+  if (state.vQuiet > 0) return;
+  state.messageCooldown = 0;
+  state.message = '';
+  setMessage(text);
+  if (state.messageTimer > 0) state.vQuiet = 2.8;
+}
+
 function launchMate() {
-  if (state.screen !== 'live' || mate.launchCooldown > 0 || mate.launchT > 0
-    || mate.ragdoll?.active || mate.ragdoll?.mode === 'recover'
-    || player.divePending || player.ragdoll?.active || player.ragdoll?.mode === 'recover') return;
+  if (state.screen !== 'live') return;
+  if (mate.launchCooldown > 0 || mate.launchT > 0) { explainBlockedBoost('boost recharging'); return; }
+  if (mate.ragdoll?.active || mate.ragdoll?.mode === 'recover' || player.divePending || player.ragdoll?.active || player.ragdoll?.mode === 'recover') {
+    explainBlockedBoost("you're down · recover first");
+    return;
+  }
   const playerBoost = Math.hypot(player.x - mate.x, player.z - mate.z) < 3.5 && ballGroup.position.y > 2.45 && player.y < .8;
   if (playerBoost) {
     player.vy = 16.2; player.action = 'launch'; player.actionDuration = .72; player.actionTimer = .72;
@@ -3707,6 +3826,7 @@ function update(dt, t) {
   state.still = state.hitstop > 0; // this frame is drawn frozen even if the timer runs out in it
   state.hitstop = Math.max(0, state.hitstop - dt);
   state.messageCooldown = Math.max(0, state.messageCooldown - dt);
+  state.vQuiet = Math.max(0, (state.vQuiet || 0) - dt);
   state.mateComboReady = Math.max(0, state.mateComboReady - simDt);
   state.cpuSetUp = Math.max(0, state.cpuSetUp - simDt);
   player.trickChargeTimer = Math.max(0, (player.trickChargeTimer || 0) - simDt);
