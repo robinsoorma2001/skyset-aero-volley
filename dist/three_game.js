@@ -1056,7 +1056,7 @@ function createAvatar(color, accent, name) {
   const headShell = new THREE.Mesh(new THREE.SphereGeometry(.178, 22, 16), headShellMaterial); root.add(headShell);
   const armL = createNoodleLimb(body, shell, RIG.armR0), armR = createNoodleLimb(body, shell, RIG.armR0);
   const legL = createNoodleLimb(body, shell, RIG.legR0), legR = createNoodleLimb(body, shell, RIG.legR0);
-  for (const limb of [armL, armR, legL, legR]) { root.add(limb.core, limb.shell); limb.core.castShadow = true; }
+  for (const limb of [armL, armR, legL, legR]) { root.add(limb.core, limb.shell); limb.core.castShadow = true; limb.core.frustumCulled = false; limb.shell.frustumCulled = false; }
   const proxy = key => { const m = new THREE.Object3D(); m.name = `proxy-${key}`; m.visible = false; root.add(m); return m; };
   const receiveArc = new THREE.Mesh(new THREE.TorusGeometry(.42, .034, 7, 24, Math.PI * 1.16), new THREE.MeshBasicMaterial({ color: 0xbfffff, transparent: true, opacity: .72, depthWrite: false })); receiveArc.visible = false; root.add(receiveArc);
   const styleHalo = new THREE.Mesh(new THREE.TorusGeometry(.32, .018, 7, 24), new THREE.MeshBasicMaterial({ color: 0xffe66b, transparent: true, opacity: .8, depthWrite: false })); styleHalo.rotation.x = Math.PI / 2; styleHalo.position.y = 1.18; styleHalo.visible = false; root.add(styleHalo);
