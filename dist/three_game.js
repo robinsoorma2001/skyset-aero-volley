@@ -903,7 +903,7 @@ function createAeroShellMaterial() {
     clearcoat: 1,
     clearcoatRoughness: .015,
     transparent: true,
-    opacity: .17,
+    opacity: .20,
     depthWrite: false,
     envMapIntensity: 2.6,
     side: THREE.FrontSide
@@ -1049,7 +1049,7 @@ function updateNoodleLimb(limb, p0, p1, p2, r0, r1, forceNormals = false) {
   };
   updateMesh(limb.core, 1.0);
   // A visible gel rim keeps the pill silhouette readable against the cobalt glass.
-  updateMesh(limb.shell, 1.12);
+  updateMesh(limb.shell, 1.14);
 }
 
 const shadowCanvas = document.createElement('canvas'); shadowCanvas.width = 64; shadowCanvas.height = 64;
@@ -1068,7 +1068,7 @@ function createAvatar(color, accent, name) {
   const torso = new THREE.Mesh(createPearGeometry(), body); torso.scale.set(.86, 1.0, .73); root.add(torso);
   const torsoShell = new THREE.Mesh(createPearGeometry(), shell); torsoShell.scale.set(.89, 1.04, .77); root.add(torsoShell);
   const head = new THREE.Mesh(new THREE.SphereGeometry(.155, 22, 16), body); root.add(head);
-  const headShellMaterial = shell.clone(); headShellMaterial.opacity = .11;
+  const headShellMaterial = shell.clone(); headShellMaterial.opacity = .14;
   const headShell = new THREE.Mesh(new THREE.SphereGeometry(.178, 22, 16), headShellMaterial); root.add(headShell);
   const armL = createNoodleLimb(body, shell, RIG.armR0), armR = createNoodleLimb(body, shell, RIG.armR0);
   const legL = createNoodleLimb(body, shell, RIG.legR0), legR = createNoodleLimb(body, shell, RIG.legR0);
