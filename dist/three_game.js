@@ -642,7 +642,9 @@ function applyMap(mapId = 'atrium') {
   const cfg = MAPS[mapId] || MAPS.atrium;
   state.map = mapId in MAPS ? mapId : 'atrium';
   floorMat.color.setHex(0xffffff); frameMat.color.setHex(cfg.frame); glassMat.color.setHex(cfg.glass);
-  courtLineMat.color.setHex(state.map === 'arcade' ? 0x9ccfff : 0xe9ffff);
+  // Solar Matrix has a bright cyan floor, so its court geometry needs the
+  // source-style cobalt edge contrast to survive the bloom and landing rings.
+  courtLineMat.color.setHex(state.map === 'arcade' ? 0x16458f : 0xe9ffff);
   scene.background.setHex(cfg.bg); scene.fog.color.set(WORLDS[state.map].sky[2]); scene.fog.near = 45; scene.fog.far = 135;
   redrawSky(state.map); redrawLand(state.map); redrawFloor(state.map);
   hill.material.color.setHex(state.map === 'pool' ? 0x3bd8a1 : state.map === 'beach' ? 0x55c98c : state.map === 'arcade' ? 0x7f54c8 : 0x4cc56b);
@@ -881,8 +883,14 @@ function burst(pos, color, count = 12) {
   }
 }
 function impactRing(pos, color = 0x9cffff) {
-  const ring = new THREE.Mesh(impactRingGeometry, cachedRingMaterial(color));
-  ring.userData.sharedGeometry = true; ring.userData.sharedMaterial = true;
+  // Rings need their own material so each hit can fade independently. Sharing
+  // the material made the whole pool inherit the newest opacity and left old
+  // rings growing at full brightness until they vanished.
+  const ring = new THREE.Mesh(impactRingGeometry, new THREE.MeshBasicMaterial({
+    color: new THREE.Color(color).lerp(new THREE.Color(0xffffff), .68),
+    transparent: true, opacity: .95, depthWrite: false
+  }));
+  ring.userData.sharedGeometry = true;
   ring.position.copy(pos);
   // Ground rings stay horizontal. Contact rings need to face the camera so a
   // freeze-frame reads as an impact halo instead of a one-pixel cyan bar.
@@ -1863,8 +1871,8 @@ function tryTouch(type) {
   const basis = getLookBasis(look.yaw, 0);
   const hand = v(
     player.x + basis.flatForward.x * .35,
-    player.y + (shotType === 'spike' ? 2.48 : shotType === 'set' ? 2.12 : 1.18),
-    player.z + basis.flatForward.z * (shotType === 'spike' ? .24 : .35)
+    player.y + (shotType === 'spike' ? 2.28 : shotType === 'set' ? 2.12 : 1.18),
+    player.z + basis.flatForward.z * (shotType === 'spike' ? .34 : .35)
   );
   const dist = ballGroup.position.distanceTo(hand);
   if (dist > (shotType === 'spike' ? 2.45 : 2.85)) {
@@ -1887,9 +1895,12 @@ function tryTouch(type) {
   // Starting the timer at 0 here would replay it after the hit instead.
   player.actionTimer = player.actionDuration * (shotType === 'spike' ? .92 : .44);
   const contactPoint = v(
-    player.x + basis.flatForward.x * (shotType === 'spike' ? .24 : .48),
-    player.y + (shotType === 'spike' ? 2.48 : shotType === 'set' ? 2.18 : 1.35),
-    player.z + basis.flatForward.z * (shotType === 'spike' ? .24 : .48)
+    player.x + basis.flatForward.x * (shotType === 'spike' ? .34 : .48),
+    // The source hit sits just above the forehead and forward over the
+    // striking shoulder. Keeping it out in front makes the arm, ball, and
+    // torso read as one contact line instead of an overhead marker.
+    player.y + (shotType === 'spike' ? 2.28 : shotType === 'set' ? 2.18 : 1.35),
+    player.z + basis.flatForward.z * (shotType === 'spike' ? .34 : .48)
   );
   glideBallToContact(contactPoint);
   // Punchy active-ragdoll secondary spring recoil on hit without freezing player control.
