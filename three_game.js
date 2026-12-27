@@ -6,7 +6,7 @@ await RAPIER.init();
 const canvas = document.getElementById('game');
 const frame = document.getElementById('game-frame');
 const ui = {
-  player: document.getElementById('player-score'), enemy: document.getElementById('enemy-score'), rally: document.getElementById('rally'), message: document.getElementById('message'),
+  player: document.getElementById('player-score'), enemy: document.getElementById('enemy-score'), rally: document.getElementById('rally'), rallyScore: document.getElementById('rally-score'), rallyYou: document.getElementById('rally-you'), rallyCpu: document.getElementById('rally-cpu'), rallyPractice: document.getElementById('rally-practice'), message: document.getElementById('message'),
   energy: document.getElementById('energy-bar'), energyLabel: document.getElementById('energy-label'), styleBar: document.getElementById('style-bar'), styleLabel: document.getElementById('style-label'), start: document.getElementById('start-overlay'), end: document.getElementById('end-overlay'), endTitle: document.getElementById('end-title'), endRank: document.getElementById('end-rank'), endCopy: document.getElementById('end-copy'),
   callout: document.getElementById('action-callout'), word: document.getElementById('action-word'), sub: document.getElementById('action-sub'), mapDetail: document.getElementById('map-detail'),
   practicePanel: document.getElementById('practice-panel'), practiceCrosshair: document.getElementById('practice-crosshair'), practiceSpeed: document.getElementById('practice-speed'), practiceAccel: document.getElementById('practice-accel'), practiceBrake: document.getElementById('practice-brake'), practiceReadout: document.getElementById('practice-readout')
@@ -1606,7 +1606,12 @@ function updateHud() {
   frame.classList.toggle('point-pause', state.screen === 'point');
   ui.player.textContent = state.scoreYou;
   ui.enemy.textContent = state.scoreCpu;
-  ui.rally.textContent = practice.active ? 'PRACTICE' : `${state.scoreYou}  ·  ${state.scoreCpu}`;
+  if (ui.rallyYou && ui.rallyCpu && ui.rallyPractice) {
+    ui.rallyYou.textContent = state.scoreYou;
+    ui.rallyCpu.textContent = state.scoreCpu;
+    ui.rallyScore.hidden = practice.active;
+    ui.rallyPractice.hidden = !practice.active;
+  } else ui.rally.textContent = practice.active ? 'PRACTICE' : `${state.scoreYou}  ·  ${state.scoreCpu}`;
   ui.message.textContent = state.message;
   state.matchGrade = computeMatchGrade();
   updateWorldScore();
@@ -2190,9 +2195,12 @@ function triggerDive() {
 }
 
 function launchMate() {
-  if (state.screen !== 'live' || mate.launchCooldown > 0 || mate.launchT > 0
-    || mate.ragdoll?.active || mate.ragdoll?.mode === 'recover'
-    || player.divePending || player.ragdoll?.active || player.ragdoll?.mode === 'recover') return;
+  if (state.screen !== 'live') return;
+  if (mate.launchCooldown > 0 || mate.launchT > 0) { setMessage('boost recharging · wait for the next arc'); return; }
+  if (mate.ragdoll?.active || mate.ragdoll?.mode === 'recover' || player.divePending || player.ragdoll?.active || player.ragdoll?.mode === 'recover') {
+    setMessage('recovering · wait for the next touch');
+    return;
+  }
   const playerBoost = Math.hypot(player.x - mate.x, player.z - mate.z) < 3.5 && ballGroup.position.y > 2.45 && player.y < .8;
   if (playerBoost) {
     player.vy = 16.2; player.action = 'launch'; player.actionDuration = .72; player.actionTimer = .72;
