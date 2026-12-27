@@ -49,7 +49,11 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPrefere
 // layout or camera framing.
 function renderPixelRatio() {
   const area = window.innerWidth * window.innerHeight;
-  const cap = area >= 3000000 ? 1.15 : area >= 2000000 ? 1.25 : 1.5;
+  // Keep the interactive court at a predictable 60 FPS on high-DPI browser
+  // surfaces. The source look comes from lighting and glass layers, so the
+  // extra supersampling is less valuable than responsive movement and mouse
+  // look during a rally.
+  const cap = area >= 3000000 ? 1.05 : 1.0;
   return Math.min(window.devicePixelRatio || 1, cap);
 }
 renderer.setPixelRatio(renderPixelRatio());
