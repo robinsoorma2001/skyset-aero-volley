@@ -675,11 +675,12 @@ function applyMap(mapId = 'atrium') {
     // visible from the court camera where a texture-only sky longitude can be
     // hidden by the hall's green horizon mesh.
     const cloudBand = new THREE.Group();
+    const cloudPuffMat = mat(0xf3ffff, { roughness: .96, clearcoat: .06 });
     for (const [x, y, s] of [[-9, 4.55, 1.2], [-4, 4.35, .82], [1.5, 4.7, 1.05], [7, 4.45, 1.35], [11.5, 4.8, .72]]) {
       const cluster = new THREE.Group(); cluster.position.set(x, y, 18.4); cloudBand.add(cluster);
-      for (const [ox, oy, os] of [[-.72, 0, 1], [0, .13, 1.24], [.72, .02, .86]]) {
-        const cloud = new THREE.Mesh(new THREE.SphereGeometry(s * os, 16, 8), glow(0xf3ffff));
-        cloud.scale.set(1.22, .30, .22); cloud.position.set(ox * s, oy * s, 0); cloud.material.opacity = .42 + os * .10; cluster.add(cloud);
+      for (const [ox, oy, oz, os, sy, sz] of [[-.72, 0, 0, 1, .42, .38], [0, .16, 0, 1.24, .48, .42], [.72, .02, 0, .86, .36, .34], [-.28, .27, .04, .78, .34, .3], [.34, -.16, -.03, .72, .30, .28]]) {
+        const cloud = new THREE.Mesh(new THREE.SphereGeometry(s * os, 16, 10), cloudPuffMat);
+        cloud.scale.set(1.22, sy, sz); cloud.position.set(ox * s, oy * s, oz * s); cluster.add(cloud);
       }
     }
     mapSetGroup.add(cloudBand);
@@ -718,10 +719,15 @@ function applyMap(mapId = 'atrium') {
     canopy.scale.set(2.8, .72, 1.15); canopy.position.set(0, 4.2, 16.4); mapSetGroup.add(canopy);
     // Dense reed tufts give Bliss Meadow a foreground edge and break up the
     // otherwise flat green apron without entering the playable footprint.
-    const reedMat = glow(0x3bf0a0);
-    for (const [x, z, lean] of [[-13.8,-9,-.18],[-14.1,-3,.12],[-13.7,4,-.1],[-14.0,10,.16],[13.8,-8,.14],[14.1,-1,-.12],[13.7,5,.1],[14.0,10,-.16]]) {
+    const reedMat = mat(0x3bf0a0, { roughness: .58, clearcoat: .12 });
+    for (const [x, z, lean] of [[-12.6,-8,-.18],[-12.75,-2,.12],[-12.55,5,-.1],[-12.7,11,.16],[12.6,-7,.14],[12.75,0,-.12],[12.55,6,.1],[12.7,11,-.16]]) {
       const tuft = new THREE.Group(); tuft.position.set(x, .06, z); mapSetGroup.add(tuft);
       for (let i = 0; i < 4; i++) { const blade = box([.035, .5 + (i % 2) * .18, .045], [(i - 1.5) * .08, .25, 0], reedMat, tuft); blade.rotation.z = lean + (i - 1.5) * .07; }
+    }
+    const grassMat = mat(0x2ea956, { roughness: .66, clearcoat: .16 });
+    for (const [x, z, s] of [[-12.35, 8.6, 1.15], [12.35, 9.4, 1.0], [-11.9, 13.1, .85], [11.9, 13.4, .9]]) {
+      const clump = new THREE.Mesh(new THREE.ConeGeometry(.72 * s, 1.35 * s, 7), grassMat);
+      clump.position.set(x, .68 * s, z); clump.rotation.z = x < 0 ? -.12 : .12; mapSetGroup.add(clump);
     }
   } else if (state.map === 'beach') {
     const sandMat = new THREE.MeshBasicMaterial({ color: 0xffd983, transparent: true, opacity: .7, depthWrite: false });
@@ -749,13 +755,13 @@ function applyMap(mapId = 'atrium') {
       const shell = new THREE.Mesh(new THREE.SphereGeometry(s, 12, 8), glow(0xffb7db)); shell.scale.set(1.4,.3,1); shell.position.set(x,.16,z); mapSetGroup.add(shell);
     }
     const beachLit = mat(0xe4bd6c, { roughness: .76, clearcoat: .08 });
-    for (const [x, z, sx, sy] of [[-8.8, 17, 4.4, 1.25], [8.8, 18, 3.8, 1.0], [-4.5, 23, 3.0, .85], [5.5, 25, 4.2, 1.15]]) {
-      const berm = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 10), beachLit); berm.scale.set(sx, sy, 1.9); berm.position.set(x, sy * .55, z); mapSetGroup.add(berm);
+    for (const [x, z, sx, sy] of [[-8.8, 15.8, 4.4, 1.35], [8.8, 16.8, 3.8, 1.1], [-4.5, 19.8, 3.0, .9], [5.5, 21.2, 4.2, 1.2]]) {
+      const berm = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 10), beachLit); berm.scale.set(sx, sy, 1.9); berm.position.set(x, sy * .58, z); mapSetGroup.add(berm);
     }
     const oceanMat = mat(0x31d8e6, { roughness: .18, clearcoat: .7, emissive: 0x0a8493, emissiveIntensity: .12 });
-    const ocean = box([28, 2.8, .18], [0, 1.35, 27], oceanMat, mapSetGroup); ocean.material.opacity = .78;
-    const headland = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 10), mat(0x49a96a, { roughness: .7 }));
-    headland.scale.set(5.8, 1.4, 1.4); headland.position.set(-11.5, 1.15, 23.5); mapSetGroup.add(headland);
+    const ocean = box([30, 3.6, .18], [0, 2.45, 23.8], oceanMat, mapSetGroup);
+    const headland = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 10), mat(0x49a96a, { roughness: .7, clearcoat: .18 }));
+    headland.scale.set(5.8, 2.1, 1.8); headland.position.set(-11.5, 1.65, 20.5); mapSetGroup.add(headland);
   } else if (state.map === 'skyrail') {
     const hexMat = glow(0x9d8cff);
     for (const side of [-1, 1]) for (const y of [1.8, 4.4, 7.0]) for (const z of [-7.5, -2.5, 2.5, 7.5, 12.5]) {
