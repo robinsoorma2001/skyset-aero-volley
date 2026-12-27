@@ -1886,14 +1886,16 @@ function resetGame() {
 
 function finishPoint(winner, reason) {
   if (state.screen !== 'live') return;
-  if (winner === 'you') { state.scoreYou++; state.styleMeter = clamp(state.styleMeter + activeMap().styleBonus, 0, 100); setMessage(reason || 'clean finish'); }
-  else { state.scoreCpu++; setMessage(reason || 'ball down'); }
+  if (winner === 'you') { state.scoreYou++; state.styleMeter = clamp(state.styleMeter + activeMap().styleBonus, 0, 100); }
+  else { state.scoreCpu++; }
   // Rally scoring hands the next serve to the point winner. The first run
   // still belongs to the player, while later points follow the rally result.
   state.serveOwner = winner === 'you' ? 'you' : 'cpu';
   const winnerAvatar = winner === 'you' ? player : cpu;
   if (!winnerAvatar.ragdoll?.active && !winnerAvatar.divePending) { if (winnerAvatar.y < .08) winnerAvatar.vy = 6.4; winnerAvatar.action = 'celebrate'; winnerAvatar.actionDuration = .62; winnerAvatar.actionTimer = .62; }
   state.screen = 'point'; state.pointTimer = 1.35; state.screenShake = .46; triggerSlowMo(.45, .30);
+  setMessage(reason || (winner === 'you' ? 'clean finish' : 'ball down'));
+  state.messageTimer = state.pointTimer;
   burst(ballGroup.position, winner === 'you' ? 0xffe238 : 0xff64b5, 46);
   burst(v(ballGroup.position.x, ballGroup.position.y + .25, ballGroup.position.z), winner === 'you' ? 0x8efaff : 0xff82c5, 28);
   showCallout(winner === 'you' ? 'POINT!' : 'RALLY LOST', winner === 'you' ? 'AERO FINISH · CLEAN LINE' : 'RESET · READ THE NEXT ARC', winner === 'you' ? '#fff36e' : '#ff9bd3'); flashFrame(320);
@@ -2023,7 +2025,7 @@ function sendBall(from, type = 'receive', opts = {}) {
   state.touchCooldown = .22;
   const label = type === 'setterDump' ? 'DUMP' : type === 'spike' ? 'SPIKE' : type === 'set' ? 'SET' : 'RECEIVE';
   const sub = type === 'setterDump' ? 'soft hands · hard read' : type === 'spike' ? (opts.charged ? 'trick charge · break the block' : 'drive along your aim') : type === 'set' ? 'set it high' : 'every touch is a skill';
-  setMessage(type === 'spike' ? 'spike line · aimed on look ray' : type === 'setterDump' ? 'setter dump · over the tape' : type === 'set' ? 'high set · aimed on look ray' : 'perfect receive · aimed on look ray');
+  setMessage(type === 'spike' ? 'spike line' : type === 'setterDump' ? 'setter dump · over the tape' : type === 'set' ? 'high set' : 'perfect receive');
   if (type === 'setterDump' || opts.charged) showCallout(label, sub, type === 'setterDump' ? '#8efaff' : '#ff98c8');
   const contactFx = () => {
     ballImpact = Math.max(ballImpact, type === 'spike' ? 1 : .45);
@@ -3821,7 +3823,7 @@ function update(dt, t) {
   state.slowMo = Math.max(0, state.slowMo - dt);
   const simDt = state.hitstop > 0 ? 0 : (state.slowMo > 0 ? dt * state.slowFactor : dt);
   state.messageTimer = Math.max(0, state.messageTimer - dt);
-  if (ui.message) ui.message.classList.toggle('message-live', state.screen === 'live' && state.messageTimer > 0);
+  if (ui.message) ui.message.classList.toggle('message-live', (state.screen === 'live' || state.screen === 'point') && state.messageTimer > 0);
   state.screenShake = Math.max(0, state.screenShake - dt * 1.8);
   state.still = state.hitstop > 0; // this frame is drawn frozen even if the timer runs out in it
   state.hitstop = Math.max(0, state.hitstop - dt);
@@ -3949,7 +3951,7 @@ function update(dt, t) {
         ui.end.hidden = false;
         ui.endTitle.textContent = state.mode === 'local'
           ? (state.scoreYou >= 5 ? 'Gold side wins.' : 'Rose side wins.')
-          : (state.scoreYou >= 5 ? 'Gold side wins.' : 'Rally reset.');
+          : (state.scoreYou >= 5 ? 'Gold side wins.' : 'Rose side wins.');
         state.matchGrade = computeMatchGrade();
         if (ui.endRank) ui.endRank.textContent = state.matchGrade;
         ui.endCopy.textContent = state.mode === 'local'
