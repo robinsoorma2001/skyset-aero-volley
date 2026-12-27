@@ -1846,6 +1846,14 @@ function updateMate(dt) {
     mate.y += mate.vy * dt;
     if (mate.y < 0) { mate.y = 0; mate.vy = 0; }
     const contact = Math.hypot(ballGroup.position.x - mate.x, ballGroup.position.z - mate.z, ballGroup.position.y - (mate.y + 1.25));
+    // Begin the platform before the final contact frame. This short visual
+    // preparation makes a receive read as an athletic play instead of an
+    // avatar changing pose only after the ball has already moved.
+    if (assisting && contact < 2.9 && ballGroup.position.y < 4.9 && mate.action !== 'receive' && mate.action !== 'set') {
+      mate.action = ballGroup.position.y > 2.9 ? 'set' : 'receive';
+      mate.actionDuration = .38;
+      mate.actionTimer = .38;
+    }
     if (assisting && contact < (mate.y > .3 ? 2.05 : 1.7) && ballGroup.position.y < 4.9) {
       const assistType = ballGroup.position.y > 2.9 ? 'set' : 'receive';
       mate.action = assistType;
@@ -2334,6 +2342,15 @@ function updateBall(dt) {
       const contact = Math.hypot(horizontal, vertical);
       if (contact < bestContact) { bestContact = contact; bestHorizontal = horizontal; bestReach = reach; defender = candidate; }
       if (contact < reach) break;
+    }
+    // Let the defender form the platform on approach. The pose is purely
+    // visual until the contact gate below succeeds, so a miss still has a
+    // readable commitment and never becomes a magnet save.
+    if (defender && bestContact < 2.25 && ballGroup.position.y < 4.8 && (defender.action === 'idle' || defender.action === 'jump' || defender.actionTimer <= .08)) {
+      const prepAction = cpuPlay.touches === 0 ? 'receive' : 'set';
+      defender.action = prepAction;
+      defender.actionDuration = .4;
+      defender.actionTimer = .4;
     }
     const naturalRead = cpuPlay.touches > 0 || ballState.vy < 0 || ballGroup.position.y < 2.35;
     const canAttempt = state.cpuSaveAttemptRally !== state.roundRally && naturalRead;
