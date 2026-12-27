@@ -1803,10 +1803,10 @@ function tryTouch(type) {
   // Start the visible swing close to the actual contact frame. The game hit
   // resolves immediately, while the mannequin should already be in its
   // committed contact pose rather than beginning a stale wind-up.
-  // Leave a short visible load before the spike reaches its snap beat. The
-  // ball still glides to the committed contact point immediately, so gameplay
-  // timing stays responsive while the silhouette gets the source-like whip.
-  player.actionTimer = player.actionDuration * (shotType === 'spike' ? .92 : .44);
+  // Hold the full pre-swing load on screen before the striking hand reaches
+  // the ball. The ball still glides to the committed contact point immediately,
+  // so gameplay timing stays responsive while the silhouette gets a readable whip.
+  player.actionTimer = shotType === 'spike' ? player.actionDuration : player.actionDuration * .44;
   const contactPoint = v(
     player.x + basis.flatForward.x * (shotType === 'spike' ? .24 : .48),
     player.y + (shotType === 'spike' ? 2.48 : shotType === 'set' ? 2.18 : 1.35),
@@ -2983,7 +2983,7 @@ function poseAvatar(a, t, dt = .016) {
   // solving the striking hand on that same beat, after only a tiny visible
   // load, so the ball never travels through a mannequin whose arm is still in
   // the canned wind-up pose.
-  if (isSpike && ((touching && actionProg > .06) || actionProg > .16) && contactDistance < 3.0) {
+  if (isSpike && ((touching && actionProg > .14) || actionProg > .20) && contactDistance < 3.0) {
     const target = contactLocal(liveContact);
     // Strike with the arm on the ball's side so a cross-body spike never
     // drags the hand through the neck. The loose detached-limb silhouette stays readable.
