@@ -79,9 +79,9 @@ const pinkLight = new THREE.PointLight(0xff4fa7, .65, 28, 2); pinkLight.position
 const goldLight = new THREE.PointLight(0xffbb31, 2, 22, 2); goldLight.position.set(-5, 4, -6); scene.add(goldLight);
 
 function mat(color, opts = {}) { return new THREE.MeshPhysicalMaterial({ color, roughness: opts.roughness ?? .16, metalness: opts.metalness ?? .05, clearcoat: opts.clearcoat ?? .92, clearcoatRoughness: opts.clearcoatRoughness ?? .06, emissive: opts.emissive ?? 0, emissiveIntensity: opts.emissiveIntensity ?? 0, transparent: opts.transparent ?? false, opacity: opts.opacity ?? 1, side: opts.side ?? THREE.FrontSide }); }
-const floorMat = mat(0x075ac4, { roughness: .48, metalness: .01, clearcoat: .18 });
-// Restrained wet-cobalt sheen. The blue court stays glossy while colored point-light blobs stay out of the play lane.
-floorMat.envMapIntensity = .12; floorMat.specularIntensity = .26; floorMat.roughness = .48; floorMat.clearcoat = .18; floorMat.clearcoatRoughness = .10;
+const floorMat = mat(0x075ac4, { roughness: .62, metalness: .01, clearcoat: 0 });
+// The mirror pass supplies the wet look. Clearcoat here only adds a pale glare patch in front of the camera.
+floorMat.specularIntensity = .23;
 const frameMat = mat(0x052e87, { roughness: .18, metalness: .45, clearcoat: .86 });
 const glassMat = mat(0x28c6f1, { roughness: .05, transparent: true, opacity: .07, side: THREE.DoubleSide });
 const whiteMat = mat(0xe9ffff, { roughness: .16, clearcoat: 1 });
@@ -136,16 +136,16 @@ const RIG = {
   torsoY: 1.24,
   headY: 1.88,
   pelvisY: .84,
-  shoulderLocal: { x: .215, y: .27, z: 0 },
-  hipLocal: { x: .12, y: -.02, z: 0 },
+  shoulderLocal: { x: .255, y: .27, z: 0 },
+  hipLocal: { x: .135, y: -.02, z: 0 },
   // The reels use long, loose noodle arms that can reach above the head
   // without turning the torso into a bulky capsule.
   armUpperLen: .34,
   armLowerLen: .31,
   legUpperLen: .39,
   legLowerLen: .38,
-  armR0: .048, armR1: .060,
-  legR0: .060, legR1: .078
+  armR0: .066, armR1: .084,
+  legR0: .084, legR1: .110
 };
 
 const ragdollKeys = ['torso', 'pelvis', 'head', 'upperL', 'lowerL', 'upperR', 'lowerR', 'thighL', 'shinL', 'thighR', 'shinR'];
@@ -154,14 +154,14 @@ const RAGDOLL_REST = {
   torso:  v(0, 1.24, 0),
   pelvis: v(0, 0.84, 0),
   head:   v(0, 1.88, 0),
-  upperL: v(-0.195, 1.32, 0),
-  lowerL: v(-0.195, 0.98, 0),
-  upperR: v(0.195, 1.32, 0),
-  lowerR: v(0.195, 0.98, 0),
-  thighL: v(-0.12, 0.54, 0),
-  shinL:  v(-0.12, 0.16, 0),
-  thighR: v(0.12, 0.54, 0),
-  shinR:  v(0.12, 0.16, 0)
+  upperL: v(-0.235, 1.32, 0),
+  lowerL: v(-0.235, 0.98, 0),
+  upperR: v(0.235, 1.32, 0),
+  lowerR: v(0.235, 0.98, 0),
+  thighL: v(-0.135, 0.54, 0),
+  shinL:  v(-0.135, 0.16, 0),
+  thighR: v(0.135, 0.54, 0),
+  shinR:  v(0.135, 0.16, 0)
 };
 
 function makeRagdollRig(a) {
@@ -971,8 +971,8 @@ function createAvatar(color, accent, name) {
   const body = mat(color, { roughness: .13, metalness: .02, clearcoat: 1, clearcoatRoughness: .035, emissive: color, emissiveIntensity: .06 });
   const shell = createAeroShellMaterial();
   const root = new THREE.Group();
-  const torso = new THREE.Mesh(createPearGeometry(), body); torso.scale.set(.92, .98, .76); root.add(torso);
-  const torsoShell = new THREE.Mesh(createPearGeometry(), shell); torsoShell.scale.set(.99, 1.03, .83); root.add(torsoShell);
+  const torso = new THREE.Mesh(createPearGeometry(), body); torso.scale.set(.98, 1.0, .82); root.add(torso);
+  const torsoShell = new THREE.Mesh(createPearGeometry(), shell); torsoShell.scale.set(1.05, 1.05, .89); root.add(torsoShell);
   const head = new THREE.Mesh(new THREE.SphereGeometry(.155, 22, 16), body); root.add(head);
   const headShellMaterial = shell.clone(); headShellMaterial.opacity = .16;
   const headShell = new THREE.Mesh(new THREE.SphereGeometry(.178, 22, 16), headShellMaterial); root.add(headShell);
@@ -2302,7 +2302,8 @@ function keepCpuLanes() {
 
 function faceAvatarToBall(a) {
   if (a.ragdoll?.active) return;
-  const dx = ballGroup.position.x - a.x, dz = ballGroup.position.z - a.z;
+  // During a touch the hands aim at the contact point, so the body has to as well.
+  const at = ballState.contactTarget || ballGroup.position, dx = at.x - a.x, dz = at.z - a.z;
   if (dx * dx + dz * dz > .04) a.facing = Math.atan2(dx, dz);
 }
 
