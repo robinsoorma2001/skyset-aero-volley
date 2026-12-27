@@ -675,7 +675,7 @@ function applyMap(mapId = 'atrium') {
     // visible from the court camera where a texture-only sky longitude can be
     // hidden by the hall's green horizon mesh.
     const cloudBand = new THREE.Group();
-    const cloudPuffMat = mat(0xf3ffff, { roughness: .96, clearcoat: .06 });
+    const cloudPuffMat = new THREE.MeshBasicMaterial({ color: 0xf4ffff, depthWrite: true });
     for (const [x, y, s] of [[-9, 4.55, 1.2], [-4, 4.35, .82], [1.5, 4.7, 1.05], [7, 4.45, 1.35], [11.5, 4.8, .72]]) {
       const cluster = new THREE.Group(); cluster.position.set(x, y, 18.4); cloudBand.add(cluster);
       for (const [ox, oy, oz, os, sy, sz] of [[-.72, 0, 0, 1, .42, .38], [0, .16, 0, 1.24, .48, .42], [.72, .02, 0, .86, .36, .34], [-.28, .27, .04, .78, .34, .3], [.34, -.16, -.03, .72, .30, .28]]) {
@@ -726,8 +726,12 @@ function applyMap(mapId = 'atrium') {
     }
     const grassMat = mat(0x2ea956, { roughness: .66, clearcoat: .16 });
     for (const [x, z, s] of [[-12.35, 8.6, 1.15], [12.35, 9.4, 1.0], [-11.9, 13.1, .85], [11.9, 13.4, .9]]) {
-      const clump = new THREE.Mesh(new THREE.ConeGeometry(.72 * s, 1.35 * s, 7), grassMat);
-      clump.position.set(x, .68 * s, z); clump.rotation.z = x < 0 ? -.12 : .12; mapSetGroup.add(clump);
+      const clump = new THREE.Group(); clump.position.set(x, .02, z); mapSetGroup.add(clump);
+      for (let i = 0; i < 7; i++) {
+        const angle = (i - 3) * .24 + (x < 0 ? -.08 : .08);
+        const blade = box([.052 * s, (.78 + (i % 3) * .18) * s, .052 * s], [Math.sin(angle) * .20 * s, .40 * s, Math.cos(angle) * .12 * s], grassMat, clump);
+        blade.rotation.z = Math.sin(angle) * .42; blade.rotation.y = angle;
+      }
     }
   } else if (state.map === 'beach') {
     const sandMat = new THREE.MeshBasicMaterial({ color: 0xffd983, transparent: true, opacity: .7, depthWrite: false });
