@@ -2888,7 +2888,11 @@ function poseAvatar(a, t, dt = .016) {
   } else if (!isSpike && a.actionTimer <= .02) {
     a.strikeSide = null;
   }
-  if (isSpike && ((touching && actionProg > .18) || actionProg > .34) && contactDistance < 3.0) {
+  // The gameplay hit resolves at the start of the short contact glide. Begin
+  // solving the striking hand on that same beat, after only a tiny visible
+  // load, so the ball never travels through a mannequin whose arm is still in
+  // the canned wind-up pose.
+  if (isSpike && ((touching && actionProg > .06) || actionProg > .16) && contactDistance < 3.0) {
     const target = contactLocal(liveContact);
     // Strike with the arm on the ball's side so a cross-body spike never
     // drags the hand through the neck. The loose detached-limb silhouette stays readable.
