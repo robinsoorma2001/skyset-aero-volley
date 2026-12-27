@@ -1093,7 +1093,7 @@ function updateBallTrail() {
   trailRibbonGeometry.attributes.color.needsUpdate = true;
 }
 
-const state = { screen: 'menu', mode: 'cpu', map: 'atrium', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, still: false, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', cpuCooldown: .6, cpuSetUp: 0, setUpSpike: false, mateComboReady: 0, mateSetSpot: null, touchCooldown: 0, lastTouch: 'cpu', playerTouched: false, userActed: false, serveTossed: false, cpuSaveAttemptRally: -1, cpuBlockAttemptRally: -1, bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 2 };
+const state = { screen: 'menu', mode: 'cpu', map: 'atrium', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, still: false, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', cpuCooldown: .6, cpuSetUp: 0, setUpSpike: false, mateComboReady: 0, mateSetSpot: null, touchCooldown: 0, lastTouch: 'cpu', playerTouched: false, userActed: false, serveTossed: false, cpuSaveAttemptRally: -1, cpuBlockAttemptRally: -1, bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 1 };
 const MAPS = {
   atrium: { title: 'SUN DECK', detail: 'open sky · balanced flight', gravity: 17.5, wind: 0, jumpMult: 1, accelMult: 1, brakeMult: 1, wallTimer: .9, netUpdraft: 0, styleBonus: 0, floor: 0x075ac4, frame: 0x052e87, glass: 0x28c6f1, bg: 0x0879ce, accent: 0xffe238 },
   pool: { title: 'BLISS MEADOW', detail: 'emerald waterlight · slow loft · ripple lanes', gravity: 15.8, wind: .16, jumpMult: 1, accelMult: .86, brakeMult: .78, wallTimer: .9, netUpdraft: 2.4, styleBonus: 2, floor: 0x0a9b9a, frame: 0x06438d, glass: 0x3be7f0, bg: 0x13b7d3, accent: 0x8efaff },
@@ -2782,8 +2782,14 @@ function poseAvatar(a, t, dt = .016) {
   const touching = a === { you: player, mate, cpu, cpuMate }[state.lastTouch] && (ballState.contactTarget || state.hitstop > 0 || state.still) && (isSpike || isReceive || isSet || isBlock) && contactDistance < 3;
   if (isSpike && (touching || actionProg > .22) && contactDistance < 3.0) {
     const target = contactLocal(liveContact);
-    elbowR = shoulderR.clone().lerp(target, .48).add(v(.08, .03, -.04));
-    handR = handFromBall(target, shoulderR).add(v(-.035, .015, .035));
+    // Strike with the arm on the ball's side so a cross-body spike never
+    // drags the hand through the neck. The loose detached-limb silhouette stays readable.
+    const strikeRight = target.x >= -.05;
+    const strikeShoulder = strikeRight ? shoulderR : shoulderL;
+    const strikeElbow = strikeShoulder.clone().lerp(target, .48).add(v(strikeRight ? .08 : -.08, .03, -.04));
+    const strikeHand = handFromBall(target, strikeShoulder).add(v(strikeRight ? -.035 : .035, .015, .035));
+    if (strikeRight) { elbowR = strikeElbow; handR = strikeHand; }
+    else { elbowL = strikeElbow; handL = strikeHand; }
   } else if ((isReceive || isSet) && (touching || actionProg > .16) && contactDistance < 2.7) {
     const target = contactLocal(liveContact);
     const spread = isReceive ? .045 : .11;
