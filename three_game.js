@@ -1094,7 +1094,7 @@ function updateBallTrail() {
   trailRibbonGeometry.attributes.color.needsUpdate = true;
 }
 
-const state = { screen: 'menu', mode: 'cpu', map: 'atrium', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, still: false, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', cpuCooldown: .6, cpuSetUp: 0, setUpSpike: false, mateComboReady: 0, mateSetSpot: null, touchCooldown: 0, lastTouch: 'cpu', playerTouched: false, userActed: false, serveTossed: false, cpuSaveAttemptRally: -1, cpuBlockAttemptRally: -1, bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 1 };
+const state = { screen: 'menu', mode: 'cpu', map: 'atrium', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, still: false, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', cpuCooldown: .6, cpuSetUp: 0, setUpSpike: false, mateComboReady: 0, mateSetSpot: null, touchCooldown: 0, lastTouch: 'cpu', playerTouched: false, userActed: false, serveTossed: false, cpuSaveAttemptRally: -1, cpuBlockAttemptRally: -1, bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 1.5 };
 const MAPS = {
   atrium: { title: 'SUN DECK', detail: 'open sky · balanced flight', gravity: 17.5, wind: 0, jumpMult: 1, accelMult: 1, brakeMult: 1, wallTimer: .9, netUpdraft: 0, styleBonus: 0, floor: 0x075ac4, frame: 0x052e87, glass: 0x28c6f1, bg: 0x0879ce, accent: 0xffe238 },
   pool: { title: 'BLISS MEADOW', detail: 'emerald waterlight · slow loft · ripple lanes', gravity: 15.8, wind: .16, jumpMult: 1, accelMult: .86, brakeMult: .78, wallTimer: .9, netUpdraft: 2.4, styleBonus: 2, floor: 0x0a9b9a, frame: 0x06438d, glass: 0x3be7f0, bg: 0x13b7d3, accent: 0x8efaff },
@@ -2280,7 +2280,22 @@ function cpuTier() {
     { name: 'pro', speed: 6.0, anticipation: .58, reach: 1.85, jump: 9.0, save: .60 },
     { name: 'aero', speed: 7.0, anticipation: .82, reach: 2.05, jump: 10.0, save: .74 }
   ];
-  return tiers[clamp(Math.round(state.cpuDifficulty) - 1, 0, tiers.length - 1)];
+  // Keep the default in the playable middle. Fractional tiers make the CPU
+  // readable and beatable without the binary jump from a passive rookie to a
+  // perfect pro, while the hidden debug setter still supports 1-3.
+  const difficulty = clamp(Number(state.cpuDifficulty) || 1.5, 1, 3);
+  const base = Math.min(2, Math.floor(difficulty) - 1);
+  const next = Math.min(2, base + 1);
+  const mix = difficulty - Math.floor(difficulty);
+  const a = tiers[base], b = tiers[next];
+  return {
+    name: mix < .5 ? a.name : b.name,
+    speed: lerp(a.speed, b.speed, mix),
+    anticipation: lerp(a.anticipation, b.anticipation, mix),
+    reach: lerp(a.reach, b.reach, mix),
+    jump: lerp(a.jump, b.jump, mix),
+    save: lerp(a.save, b.save, mix)
+  };
 }
 function updateCpuMate(dt) {
   if (state.mode !== 'local') driveCpu(cpuMate, cpu, dt);
