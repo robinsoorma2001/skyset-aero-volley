@@ -1049,7 +1049,7 @@ const MAPS = {
 };
 const activeMap = () => MAPS[state.map] || MAPS.atrium;
 const mapGravity = () => activeMap().gravity;
-const ballState = { vx: 0, vy: 0, vz: 0, curveX: 0, topspin: 0, wind: 0, bounces: 0, netLock: 0 };
+const ballState = { vx: 0, vy: 0, vz: 0, curveX: 0, topspin: 0, wind: 0, bounces: 0, netLock: 0, contactTarget: null, contactTimer: 0 };
 const aimState = {
   target: v(0, .27, 4.5),
   dir: v(0, 0, 1),
@@ -1445,7 +1445,7 @@ function resetRound() {
   player.swingLock = 0; player.airSwing = false; player.missedSpike = false;
   trailReady = false;
   state.callout = 0; frame.classList.remove('callout');
-  state.hitstop = 0; state.slowMo = 0; state.cpuSetUp = 0; state.setUpSpike = false; state.mateComboReady = 0; state.mateSetSpot = null; frame.classList.remove('slowmo'); ballState.bounces = 0; ballState.netLock = 0; ballState.curveX = 0; ballState.topspin = 0; ballState.wind = activeMap().wind * (Math.random() < .5 ? -1 : 1);
+  state.hitstop = 0; state.slowMo = 0; state.cpuSetUp = 0; state.setUpSpike = false; state.mateComboReady = 0; state.mateSetSpot = null; frame.classList.remove('slowmo'); ballState.bounces = 0; ballState.netLock = 0; ballState.curveX = 0; ballState.topspin = 0; ballState.contactTarget = null; ballState.contactTimer = 0; ballState.wind = activeMap().wind * (Math.random() < .5 ? -1 : 1);
   for (const avatar of [player, mate, mateWing, cpu, cpuMate, cpuWing]) { avatar.vy = 0; avatar.action = 'idle'; avatar.actionTimer = 0; avatar.wallRun = false; avatar.wallSide = 0; }
   ballGroup.position.set(clamp(player.x * .2, -2.5, 2.5), 3.25, -1.15);
   ballState.vx = (Math.random() - .5) * .9; ballState.vy = 4.2; ballState.vz = -2.8;
@@ -1633,6 +1633,10 @@ function tryTouch(type) {
   // A grounded set close to the tape is a setter dump. It is deliberately
   // short and low so the CPU must step in and read the soft contact.
   if (!netBlock && shotType === 'set' && player.z > -2.45 && ballGroup.position.y < 2.8) shotType = 'setterDump';
+  // Start the visible swing close to the actual contact frame. The game hit
+  // resolves immediately, while the mannequin should already be in its
+  // committed contact pose rather than beginning a stale wind-up.
+  player.actionTimer = player.actionDuration * (shotType === 'spike' ? .50 : .44);
   ballGroup.position.x = lerp(ballGroup.position.x, player.x + basis.flatForward.x * .48, .28);
   ballGroup.position.z = lerp(ballGroup.position.z, player.z + basis.flatForward.z * .48, .28);
   ballGroup.position.y = Math.max(ballGroup.position.y, player.y + (shotType === 'spike' ? 1.85 : 1.35));
@@ -1850,8 +1854,9 @@ function updateMate(dt) {
       // Resolve the touch at the teammate's actual hand envelope so the set
       // reads as a body contact instead of a ball that changes direction a
       // metre away from the mannequin.
-      ballGroup.position.set(mate.x, mate.y + (assistType === 'set' ? 1.95 : 1.18), mate.z + .34);
+      glideBallToContact(v(mate.x, mate.y + (assistType === 'set' ? 1.95 : 1.18), mate.z + .34));
       sendBall('mate', assistType);
+      mate.actionTimer = mate.actionDuration * .46;
       mate.assistCooldown = 1.45;
       showMateLabel(assistType === 'set' ? 'QUICK SET' : 'DIG SAVE', assistType === 'set' ? '#fff36e' : '#8efaff');
       setMessage(assistType === 'set' ? 'teammate assist · jump in for the finish' : 'teammate dig · stay in the play');
@@ -2162,9 +2167,9 @@ function driveCpu(a, partner, dt) {
 
 function cpuTier() {
   const tiers = [
-    { name: 'rookie', speed: 5.0, anticipation: .30, reach: 1.70, jump: 8.0, save: .62 },
-    { name: 'pro', speed: 6.0, anticipation: .58, reach: 1.85, jump: 9.0, save: .74 },
-    { name: 'aero', speed: 7.0, anticipation: .82, reach: 2.05, jump: 10.0, save: .86 }
+    { name: 'rookie', speed: 5.0, anticipation: .30, reach: 1.70, jump: 8.0, save: .50 },
+    { name: 'pro', speed: 6.0, anticipation: .58, reach: 1.85, jump: 9.0, save: .60 },
+    { name: 'aero', speed: 7.0, anticipation: .82, reach: 2.05, jump: 10.0, save: .74 }
   ];
   return tiers[clamp(Math.round(state.cpuDifficulty) - 1, 0, tiers.length - 1)];
 }
@@ -2198,6 +2203,11 @@ function ballwardImpulse(a, strength = 3.2, lift = 2.4) {
   return { x: dx / len * strength, y: lift, z: dz / len * strength };
 }
 
+function glideBallToContact(target) {
+  ballState.contactTarget = target.clone();
+  ballState.contactTimer = .075;
+}
+
 function updateBall(dt) {
   if (state.screen !== 'live') return;
   if (state.hitstop > 0) return;
@@ -2205,6 +2215,17 @@ function updateBall(dt) {
   state.grace = Math.max(0, state.grace - dt);
   state.touchCooldown = Math.max(0, state.touchCooldown - dt);
   ballState.netLock = Math.max(0, ballState.netLock - dt);
+  // A teammate or CPU touch travels into the hand envelope over a few frames.
+  // This preserves the readable contact without a one-frame ball teleport.
+  if (ballState.contactTimer > 0 && ballState.contactTarget) {
+    ballGroup.position.lerp(ballState.contactTarget, clamp(dt / .075, 0, 1));
+    ballState.contactTimer -= dt;
+    ballGroup.rotation.x += dt * 4.4;
+    ballGroup.rotation.z += dt * 3.5;
+    if (ballState.contactTimer > 0) return;
+    ballGroup.position.copy(ballState.contactTarget);
+    ballState.contactTarget = null;
+  }
   // Curvature is a gentle lateral acceleration, while topspin bleeds vertical
   // velocity into a readable dive. Both decay so every touch remains finite.
   ballState.vx += ballState.curveX * dt;
@@ -2279,8 +2300,9 @@ function updateBall(dt) {
     const saveChance = clamp(tier.save + clamp(1 - contact / Math.max(reach, .01), 0, 1) * .22, .35, .96);
     if (contact < reach && Math.random() < saveChance) {
       hitter.action = 'spike'; hitter.actionDuration = .46; hitter.actionTimer = .46;
-      ballGroup.position.set(contactX, contactY, contactZ);
+      glideBallToContact(v(contactX, contactY, contactZ));
       sendBall(hitter === cpuMate ? 'cpuMate' : 'cpu', 'spike');
+      hitter.actionTimer = hitter.actionDuration * .52;
       state.cpuSetUp = 0; state.cpuCooldown = .82;
       setMessage('cpu finish · read the hitter');
       showCallout('CPU SPIKE', 'close the tape', '#ff82c5');
@@ -2326,8 +2348,9 @@ function updateBall(dt) {
       defender.action = action; defender.actionDuration = .4; defender.actionTimer = .4;
       const facingX = Math.sin(defender.facing || 0), facingZ = Math.cos(defender.facing || 0);
       const handY = defender.y + (ballGroup.position.y > 2.25 ? 1.95 : 1.28);
-      ballGroup.position.set(defender.x + facingX * .42, handY, defender.z + facingZ * .42);
+      glideBallToContact(v(defender.x + facingX * .42, handY, defender.z + facingZ * .42));
       sendBall(defender === cpuMate ? 'cpuMate' : 'cpu', action);
+      defender.actionTimer = defender.actionDuration * .48;
       setMessage(action === 'set' ? 'cpu set · close the hitter' : defender === cpuMate ? 'cpu mate return · zone covered' : 'cpu return · body contact');
       if (action === 'set') showCallout('CPU SET', 'read the approach', '#ff82c5');
       aeroTone(action === 'set' ? 430 : 300, .06, .018, 'sine');
@@ -2840,8 +2863,6 @@ function update(dt, t) {
       updateWing(cpuWing, false, simDt);
       faceAvatarToBall(mate); faceAvatarToBall(mateWing); faceAvatarToBall(cpu); faceAvatarToBall(cpuMate); faceAvatarToBall(cpuWing);
       updateBall(simDt);
-      poseAvatar(mateWing, t, simDt);
-      poseAvatar(cpuWing, t, simDt);
     }
   } else if (state.screen === 'point') {
     state.pointTimer -= dt;
@@ -2849,8 +2870,6 @@ function update(dt, t) {
     updateAvatar(cpu, simDt, false);
     updateAvatar(cpuMate, simDt, false);
     updateMate(simDt);
-    poseAvatar(mateWing, t, simDt);
-    poseAvatar(cpuWing, t, simDt);
     if (state.pointTimer <= 0) {
       if (state.scoreYou >= 5 || state.scoreCpu >= 5) {
         if (document.pointerLockElement === canvas) document.exitPointerLock?.();
@@ -2945,12 +2964,16 @@ function update(dt, t) {
     }
   }
 
-  poseAvatar(player, t, simDt);
-  poseAvatar(mate, t, simDt);
-  poseAvatar(mateWing, t, simDt);
-  poseAvatar(cpu, t, simDt);
-  poseAvatar(cpuMate, t, simDt);
-  poseAvatar(cpuWing, t, simDt);
+  // Visual pose time keeps a spike/block alive through hitstop and slow-mo.
+  // Simulation remains frozen for gameplay, while the readable swing still
+  // reaches its contact shape on screen.
+  const poseDt = Math.max(dt, .016);
+  poseAvatar(player, t, poseDt);
+  poseAvatar(mate, t, poseDt);
+  poseAvatar(mateWing, t, poseDt);
+  poseAvatar(cpu, t, poseDt);
+  poseAvatar(cpuMate, t, poseDt);
+  poseAvatar(cpuWing, t, poseDt);
   const timing = estimateBallLanding(ballGroup.position, ballState);
   const incomingTiming = state.screen === 'live' && ballGroup.position.y > .32 && Math.abs(ballState.vz) > .4;
   ballRing.position.set(incomingTiming ? timing.x : ballGroup.position.x, .045, incomingTiming ? timing.z : ballGroup.position.z);
