@@ -2187,7 +2187,7 @@ function updateMate(dt) {
     // Begin the platform before the final contact frame. This short visual
     // preparation makes a receive read as an athletic play instead of an
     // avatar changing pose only after the ball has already moved.
-    const mateSpikeWindow = mateSetFinish && ballGroup.position.y > 3.35 && state.roundRally > 1;
+    const mateSpikeWindow = mateSetFinish && ballGroup.position.y > 2.65 && state.roundRally > 1;
     if (assisting && contact < 2.9 && ballGroup.position.y < 4.9 && mate.action !== 'receive' && mate.action !== 'set' && mate.action !== 'spike') {
       mate.action = mateSpikeWindow ? 'spike' : (ballGroup.position.y > 2.9 ? 'set' : 'receive');
       mate.actionDuration = .38;
@@ -2234,7 +2234,9 @@ function updateMate(dt) {
       }
       sendBall('mate', assistType);
       mate.actionTimer = mate.actionDuration * .46;
-      mate.assistCooldown = 1.45;
+      // A set must leave a short recovery window so the same teammate can
+      // physically finish its own arc. Digs still need the longer reset.
+      mate.assistCooldown = assistType === 'set' ? .42 : 1.45;
       if (assistType === 'spike') {
         state.styleMeter = clamp(state.styleMeter + 10, 0, 100);
         showCallout('MATE SPIKE', 'receive → set → finish', '#fff36a');
