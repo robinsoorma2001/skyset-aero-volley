@@ -1065,7 +1065,7 @@ const MAPS = {
 };
 const activeMap = () => MAPS[state.map] || MAPS.atrium;
 const mapGravity = () => activeMap().gravity;
-const ballState = { vx: 0, vy: 0, vz: 0, curveX: 0, topspin: 0, wind: 0, bounces: 0, netLock: 0, contactTarget: null, contactTimer: 0, contactDuration: .075 };
+const ballState = { vx: 0, vy: 0, vz: 0, curveX: 0, topspin: 0, wind: 0, bounces: 0, netLock: 0, contactTarget: null, contactTimer: 0, contactDuration: .075, beat: null };
 const aimState = {
   target: v(0, .27, 4.5),
   dir: v(0, 0, 1),
@@ -1463,7 +1463,7 @@ function resetRound() {
   player.swingLock = 0; player.airSwing = false; player.missedSpike = false;
   trailReady = false;
   state.callout = 0; frame.classList.remove('callout');
-  state.hitstop = 0; state.slowMo = 0; state.cpuSetUp = 0; state.setUpSpike = false; state.mateComboReady = 0; state.mateSetSpot = null; frame.classList.remove('slowmo'); ballState.bounces = 0; ballState.netLock = 0; ballState.curveX = 0; ballState.topspin = 0; ballState.contactTarget = null; ballState.contactTimer = 0; ballState.contactDuration = .075; ballState.wind = activeMap().wind * (Math.random() < .5 ? -1 : 1);
+  state.hitstop = 0; state.slowMo = 0; state.cpuSetUp = 0; state.setUpSpike = false; state.mateComboReady = 0; state.mateSetSpot = null; frame.classList.remove('slowmo'); ballState.bounces = 0; ballState.netLock = 0; ballState.curveX = 0; ballState.topspin = 0; ballState.contactTarget = null; ballState.contactTimer = 0; ballState.contactDuration = .075; ballState.beat = null; ballState.wind = activeMap().wind * (Math.random() < .5 ? -1 : 1);
   for (const avatar of [player, mate, mateWing, cpu, cpuMate, cpuWing]) { avatar.vy = 0; avatar.action = 'idle'; avatar.actionTimer = 0; avatar.wallRun = false; avatar.wallSide = 0; }
   ballGroup.position.set(clamp(player.x * .2, -2.5, 2.5), 3.25, -1.15);
   ballState.vx = (Math.random() - .5) * .9; ballState.vy = 4.2; ballState.vz = -2.8;
