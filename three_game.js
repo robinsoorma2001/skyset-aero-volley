@@ -1416,7 +1416,15 @@ function updateAimReticle() {
   }
 
   const dotTarget = _aimDotTarget;
-  if (floorHit && dir.y < -.03 && dir.z > .3) {
+  if (state.roundRally === 0 && state.serveOwner === 'you' && state.mode !== 'local' && !state.userActed && !state.playerTouched) {
+    // The authored CPU-mode opening serve uses a fixed 5.9m depth and
+    // seven-metre lateral look offset. Do not show it for LOCAL DUEL or a
+    // ball that has already been opened by a touch.
+
+    // Keep the opening dot authored by the same rule as playerServe so the
+    // preview stays honest without changing ball physics.
+    dotTarget.set(clamp(player.x + fx * 7, -8.8, 8.8), .27, (player.z <= 0 ? 1 : -1) * 5.9);
+  } else if (floorHit && dir.y < -.03 && dir.z > .3) {
     dotTarget.copy(spikeSpot(_aimRawFloor.x, _aimRawFloor.z, dir));
   } else {
     const spikeDist = clamp(12.2 + pitch * 6.0, 8.0, 15.5);
