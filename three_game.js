@@ -143,8 +143,8 @@ const RIG = {
   armLowerLen: .32,
   legUpperLen: .39,
   legLowerLen: .38,
-  armR0: .038, armR1: .060,
-  legR0: .057, legR1: .086
+  armR0: .042, armR1: .066,
+  legR0: .064, legR1: .096
 };
 
 const ragdollKeys = ['torso', 'pelvis', 'head', 'upperL', 'lowerL', 'upperR', 'lowerR', 'thighL', 'shinL', 'thighR', 'shinR'];
@@ -780,7 +780,7 @@ function createAeroShellMaterial() {
     clearcoat: 1,
     clearcoatRoughness: .015,
     transparent: true,
-    opacity: .21,
+    opacity: .24,
     depthWrite: false,
     envMapIntensity: 2.6,
     side: THREE.FrontSide
@@ -932,8 +932,8 @@ function createAvatar(color, accent, name) {
   const root = new THREE.Group();
   const torso = new THREE.Mesh(createPearGeometry(), body); torso.scale.set(.80, 1.02, .70); root.add(torso);
   const torsoShell = new THREE.Mesh(createPearGeometry(), shell); torsoShell.scale.set(.86, 1.07, .76); root.add(torsoShell);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(.138, 22, 16), body); root.add(head);
-  const headShell = new THREE.Mesh(new THREE.SphereGeometry(.176, 22, 16), shell); root.add(headShell);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(.155, 22, 16), body); root.add(head);
+  const headShell = new THREE.Mesh(new THREE.SphereGeometry(.192, 22, 16), shell); root.add(headShell);
   const armL = createNoodleLimb(body, shell, RIG.armR0), armR = createNoodleLimb(body, shell, RIG.armR0);
   const legL = createNoodleLimb(body, shell, RIG.legR0), legR = createNoodleLimb(body, shell, RIG.legR0);
   for (const limb of [armL, armR, legL, legR]) { root.add(limb.core, limb.shell); limb.core.castShadow = true; }
@@ -999,7 +999,7 @@ const ballGlow = new THREE.Mesh(new THREE.SphereGeometry(.265, 16, 10), new THRE
 scene.add(ballGroup);
 const ballRing = torus(.40, .022, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .62 })); ballRing.rotation.x = -Math.PI / 2; scene.add(ballRing);
 // Navy backing keeps the landing ring readable on pale courts.
-const ballRingBack = torus(.46, .06, new THREE.MeshBasicMaterial({ color: 0x06215d, transparent: true, opacity: .8, depthWrite: false })); ballRingBack.position.z = -.012; ballRing.add(ballRingBack);
+const ballRingBack = torus(.40, .032, new THREE.MeshBasicMaterial({ color: 0x06215d, transparent: true, opacity: .8, depthWrite: false })); ballRingBack.position.z = -.012; ballRing.add(ballRingBack);
 const trailColors = [0xfff078, 0xff6fba, 0x8c7cff, 0x61e9ff, 0xc4ffff, 0xffffff];
 const ballTrail = trailColors.map((color, i) => {
   const m = new THREE.Mesh(new THREE.SphereGeometry(.085 - i * .009, 8, 6), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .42 - i * .05, depthWrite: false }));
