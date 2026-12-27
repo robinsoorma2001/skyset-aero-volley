@@ -3058,7 +3058,7 @@ function poseAvatar(a, t, dt = .016) {
   // needs to finish its counterbalance on screen. Advance only the visual
   // phase to a small contact beat while the ball is gliding or the impact
   // freeze is active. The action timer itself remains untouched for gameplay.
-  const activeTouch = ({ you: player, mate, cpu, cpuMate })[state.lastTouch] === a;
+  const activeTouch = ({ you: player, mate, mateWing, cpu, cpuMate })[state.lastTouch] === a;
   // Keep the spike pose phase monotonic. The ball glides into the hand over
   // contactDuration, so use that glide as the visible load-to-contact ramp.
   // Once hitstop/slow-mo begins, latch the contact floor so the arm cannot
@@ -3272,7 +3272,7 @@ function poseAvatar(a, t, dt = .016) {
     if (away.lengthSq() > .000001) hand.addScaledVector(away.normalize(), -(.195 + RIG.armR1));
     return hand;
   };
-  const touching = a === { you: player, mate, cpu, cpuMate }[state.lastTouch] && (ballState.contactTarget || state.hitstop > 0 || state.still) && (isSpike || isReceive || isSet || isBlock) && contactDistance < 3;
+  const touching = a === { you: player, mate, mateWing, cpu, cpuMate }[state.lastTouch] && (ballState.contactTarget || state.hitstop > 0 || state.still) && (isSpike || isReceive || isSet || isBlock) && contactDistance < 3;
   // Choose the striking side once, then keep it through the entire swing so
   // a moving contact target never hands the animation from one arm to the other.
   if (isSpike && a.strikeSide == null) {
