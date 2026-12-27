@@ -2275,16 +2275,20 @@ function updateWing(a, goldSide, dt) {
   const threat = state.userActed && state.roundRally > 0 && (wingFinish || (goldSide ? ballState.vz < -.1 : ballState.vz > .1));
   const zHome = goldSide ? -7.8 : 7.8;
   const zTarget = threat ? clamp(landing.z + (goldSide ? -.35 : .35), goldSide ? -8.15 : 6.1, goldSide ? -1.6 : 8.35) : zHome;
-  const xTarget = threat
-    ? (goldSide ? clamp(landing.x * .42 - 3.8, -7.3, -3.8) : clamp(landing.x * .42 + 3.8, 3.8, 7.3))
-    : (goldSide ? -6.9 : 6.9);
+  const xTarget = wingFinish
+    ? clamp(landing.x, -8.0, 8.0)
+    : threat
+      ? (goldSide ? clamp(landing.x * .42 - 3.8, -7.3, -3.8) : clamp(landing.x * .42 + 3.8, 3.8, 7.3))
+      : (goldSide ? -6.9 : 6.9);
   a.prevVx = a.vx; a.prevVz = a.vz; a.prevVy = a.vy;
-  a.vx = approach(a.vx, clamp((xTarget - a.x) * 2.6, -3.4, 3.4), dt * 7.5);
-  a.vz = approach(a.vz, clamp((zTarget - a.z) * 2.6, -3.4, 3.4), dt * 7.5);
+  const wingSpeed = wingFinish ? 9.2 : 3.4;
+  const wingResponse = wingFinish ? 18 : 7.5;
+  a.vx = approach(a.vx, clamp((xTarget - a.x) * (wingFinish ? 3.2 : 2.6), -wingSpeed, wingSpeed), dt * wingResponse);
+  a.vz = approach(a.vz, clamp((zTarget - a.z) * (wingFinish ? 3.2 : 2.6), -wingSpeed, wingSpeed), dt * wingResponse);
   a.x = clamp(a.x + a.vx * dt, -8.0, 8.0);
   a.z = clamp(a.z + a.vz * dt, goldSide ? -8.25 : 6.0, goldSide ? -1.35 : 8.45);
   a.facing = dampAngle(a.facing, Math.atan2(ballGroup.position.x - a.x, ballGroup.position.z - a.z), 8, dt);
-  if (wingFinish) {
+  if (a.y > .001 || Math.abs(a.vy) > .001) {
     a.vy -= (a.vy > 0 ? 26 : 32) * dt;
     a.y += a.vy * dt;
     if (a.y < 0) { a.y = 0; a.vy = 0; }
@@ -2293,7 +2297,7 @@ function updateWing(a, goldSide, dt) {
     const playerDistance = Math.hypot(ballGroup.position.x - player.x, ballGroup.position.z - player.z);
     const contactY = a.y + (a.y > .25 ? 2.08 : 1.5);
     const contact = Math.hypot(ballGroup.position.x - a.x, ballGroup.position.z - a.z, ballGroup.position.y - contactY);
-    if (playerDistance > 2.8 && ballState.vz < -.2 && ballGroup.position.y > 2.4 && ballState.vy < -2.2 && a.y <= .03 && contact < 2.6) {
+    if (playerDistance > 2.8 && ballGroup.position.y > 2.4 && ballState.vy < -2.2 && a.y <= .03 && contact < 2.6) {
       a.vy = 10.4; a.action = 'jump'; a.actionDuration = .42; a.actionTimer = .42;
     }
     if (playerDistance > 2.8 && contact < (a.y > .3 ? 2.1 : 1.72) && ballGroup.position.y < 4.9 && state.touchCooldown <= 0) {
