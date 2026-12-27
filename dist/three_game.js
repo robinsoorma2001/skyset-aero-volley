@@ -1849,7 +1849,10 @@ function playerServe() {
   state.lastTouch = 'you'; state.playerTouched = true; state.rally++; state.roundRally = 1; state.touchCooldown = .22; state.cpuCooldown = .08;
   player.action = 'serve'; player.actionDuration = .30; player.actionTimer = .30; player.facing = look.yaw;
   showCallout('SERVE', 'aim the opening line', '#fff36a'); setMessage('serve away · read the return');
-  starFlash(launch, 1.85); burst(launch, 0xffef52, 12); aeroTone(520, .10, .03, 'triangle');
+  // The serve ball glides into the hand for .16s. Fire the launch cue at the
+  // actual contact beat so the flash does not finish before the hand reaches
+  // the ball on slower frames.
+  ballState.fx = () => { starFlash(ballGroup.position, 1.85); burst(ballGroup.position, 0xffef52, 12); aeroTone(520, .10, .03, 'triangle'); };
   recordReplayEvent('serve', { x: launch.x, y: launch.y, z: launch.z, targetX: target.x, targetZ: target.z });
   return true;
 }
@@ -3745,4 +3748,8 @@ poseAvatar(player, 0); poseAvatar(mate, 0); poseAvatar(cpu, 0); poseAvatar(cpuMa
 updateCamera(.016);
 updateHud();
 resize();
+// Compile the main material set while the start deck is still visible. This
+// moves the first Sun Deck shader hitch out of the opening rally instead of
+// charging it to the first contact frame.
+try { renderer.compile?.(scene, camera); } catch {}
 loop(performance.now());
