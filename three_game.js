@@ -2006,7 +2006,7 @@ function tryTouch(type) {
   // between cocking and input must not swap the striking arm underneath it.
   const preCockedSide = player.cockSide;
   const spikeSide = shotType === 'spike' ? (preCockedSide ?? (localBallX >= 0 ? 1 : -1)) : (localBallX >= 0 ? 1 : -1);
-  const shoulderOffset = shotType === 'spike' ? -spikeSide * .22 : 0;
+  const shoulderOffset = shotType === 'spike' ? -spikeSide * .30 : 0;
   // Latch the same side that authored the contact target. This prevents a
   // previous airborne swing or cocked pose from handing the live solver the
   // opposite arm on the first contact frame.
@@ -2016,7 +2016,7 @@ function tryTouch(type) {
   }
   const hand = v(
     player.x + basis.flatForward.x * (shotType === 'spike' ? .34 : .35) + basis.right.x * shoulderOffset,
-    player.y + (shotType === 'spike' ? 2.28 : shotType === 'set' ? 2.12 : 1.18),
+    player.y + (shotType === 'spike' ? 2.48 : shotType === 'set' ? 2.12 : 1.18),
     player.z + basis.flatForward.z * (shotType === 'spike' ? .34 : .35) + basis.right.z * shoulderOffset
   );
   const dist = ballGroup.position.distanceTo(hand);
@@ -2044,7 +2044,7 @@ function tryTouch(type) {
     // The source hit sits just above the forehead and forward over the
     // striking shoulder. Keeping it out in front makes the arm, ball, and
     // torso read as one contact line instead of an overhead marker.
-    player.y + (shotType === 'spike' ? 2.28 : shotType === 'set' ? 2.18 : 1.35),
+    player.y + (shotType === 'spike' ? 2.48 : shotType === 'set' ? 2.18 : 1.35),
     player.z + basis.flatForward.z * (shotType === 'spike' ? .34 : .48) + basis.right.z * shoulderOffset
   );
   glideBallToContact(contactPoint);
