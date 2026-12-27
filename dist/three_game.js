@@ -1854,7 +1854,7 @@ function sendBall(from, type = 'receive', opts = {}) {
     const target = isAssistSet
       ? v(clamp(lerp(assistAvatar.x, player.x, .5), -8.2, 8.2), 2.55, -1.6)
       : v(clamp(ballGroup.position.x + (cpu.x >= 0 ? -3.2 : 3.2), -8.2, 8.2), .27, 5.6);
-    const solved = solveBallisticVelocity(launchFrom, target, isAssistSet ? 1.05 : .72, isAssistSet ? 3.7 : 3.65);
+    const solved = solveBallisticVelocity(launchFrom, target, isAssistSet ? 1.05 : .72, isAssistSet ? 3.7 : 3.74);
     ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
     assistAvatar.assistCount += isAssistSet ? 1 : 0;
   } else if (from === 'cpu' || from === 'cpuMate' || from === 'cpuWing') {
@@ -1890,7 +1890,7 @@ function sendBall(from, type = 'receive', opts = {}) {
           ? v(clamp(partner.x, -7.2, 7.2), 2.72, clamp(partner.z - .55, 1.25, 6.2))
           : v(clamp(targetAvatar.x + (Math.random() - .5) * .55, -7.2, 7.2), 3.25, clamp(targetAvatar.z - .95, 1.25, 5.6));
       const flight = isCpuSpike || touch >= 3 ? .60 : touch === 1 ? 1.0 : .82;
-      const solved = solveBallisticVelocity(launchFrom, target, flight, isCpuSpike || touch >= 3 ? NET_TOP_Y + .20 : 0, true, isCpuSpike ? 2.7 : 0);
+      const solved = solveBallisticVelocity(launchFrom, target, flight, isCpuSpike || touch >= 3 ? 3.74 : 0, true, isCpuSpike ? 2.7 : 0);
       ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
       state.cpuSetUp = !isCpuSpike && touch === 2 ? solved.flightTime + .55 : 0;
       if (!isCpuSpike && touch === 2) { state.cpuWingAssistRally = state.roundRally + 1; state.cpuWingAssistDelay = .34; }
