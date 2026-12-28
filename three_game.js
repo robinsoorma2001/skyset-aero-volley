@@ -1942,7 +1942,7 @@ function resetRound() {
   for (const avatar of [player, mate, mateWing, cpu, cpuMate, cpuWing]) {
     resetAvatarRagdoll(avatar);
     avatar.y = 0; avatar.vx = 0; avatar.vz = 0; avatar.vy = 0;
-    avatar.action = 'idle'; avatar.actionTimer = 0; avatar.launchT = 0;
+    avatar.action = 'idle'; avatar.actionTimer = 0; avatar.launchT = 0; if (avatar === mate) avatar.launchPeak = 4.6;
     avatar.launchHit = false; avatar.wallRun = false; avatar.wallSide = 0;
   }
   if (cpuServe) {
@@ -1965,7 +1965,7 @@ function resetGame() {
   look.yaw = 0; look.pitch = .04; look.dragging = false;
   if (document.pointerLockElement === canvas) document.exitPointerLock?.();
   player.x = -2.1; player.z = -5.4; player.y = 0; player.vx = player.vz = player.vy = 0; player.facing = 0;
-  mate.x = -.25; mate.z = -3.85; mate.y = 0; mate.launchT = 0; mate.launchHit = false; mate.launchCooldown = 0;
+  mate.x = -.25; mate.z = -3.85; mate.y = 0; mate.launchT = 0; mate.launchPeak = 4.6; mate.launchHit = false; mate.launchCooldown = 0;
   mateWing.x = -6.9; mateWing.z = -7.8; mateWing.y = 0;
   cpu.x = 3.2; cpu.z = 5.3; cpu.y = 0;
   cpuMate.x = -3.2; cpuMate.z = 5.8;
@@ -2466,7 +2466,14 @@ function launchMate() {
   }
   mate.launchT = .001;
   mate.launchFrom.set(mate.x, mate.y, mate.z);
-  mate.launchTarget.set(clamp(ballGroup.position.x, -8, 8), 0, -1.1);
+  // Aim at the ball's predicted hand-contact point instead of the current
+  // ball position. This keeps the boost physical and prevents a fly-by when
+  // the rally is already moving across the court.
+  const meetP = .42, meetT = meetP * .78;
+  const meetX = ballGroup.position.x + ballState.vx * meetT, meetZ = ballGroup.position.z + ballState.vz * meetT;
+  const meetY = ballGroup.position.y + ballState.vy * meetT - .5 * mapGravity() * meetT * meetT;
+  mate.launchTarget.set(clamp(mate.x + (meetX - mate.x) / meetP, -9, 9), 0, clamp(mate.z + (meetZ - mate.z) / meetP, -7, -.7));
+  mate.launchPeak = clamp((meetY - 1.8) / .81, .9, 4.6);
   mate.launchHit = false;
   mate.launchCooldown = 2.8;
   mate.action = 'launch';
@@ -2494,13 +2501,13 @@ function updateMate(dt) {
     const prevX = mate.x, prevY = mate.y, prevZ = mate.z;
     mate.x = lerp(mate.launchFrom.x, mate.launchTarget.x, p);
     mate.z = lerp(mate.launchFrom.z, mate.launchTarget.z, p);
-    mate.y = Math.sin(p * Math.PI * .72) * 4.6;
+    mate.y = Math.sin(p * Math.PI * .72) * mate.launchPeak;
     mate.vx = (mate.x - prevX) / Math.max(dt, .001);
     mate.vy = (mate.y - prevY) / Math.max(dt, .001);
     mate.vz = (mate.z - prevZ) / Math.max(dt, .001);
     if (!mate.launchHit && p > .40) {
       const contact = Math.hypot(ballGroup.position.x - mate.x, ballGroup.position.z - mate.z, ballGroup.position.y - (mate.y + 1.35));
-      if (contact < 2.15 && state.touchCooldown <= 0 && state.lastTouch !== 'mate' && state.lastTouch !== 'mateWing' && (state.roundRally > 0 || state.cpuServe)) {
+      if (contact < 2.15 && ballGroup.position.y > mate.y + .6 && state.touchCooldown <= 0 && state.lastTouch !== 'mate' && state.lastTouch !== 'mateWing' && (state.roundRally > 0 || state.cpuServe)) {
         mate.launchHit = true; state.userActed = true;
         mate.action = 'spike'; mate.actionDuration = .34; mate.actionTimer = .34;
         sendBall('mate', 'spike');
