@@ -1517,7 +1517,7 @@ function updateBallTrail() {
   trailRibbonGeometry.attributes.color.needsUpdate = true;
 }
 
-const state = { screen: 'menu', mode: 'cpu', map: 'atrium', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, still: false, paused: false, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', messageTimer: 0, messageCooldown: 0, vQuiet: 0, cpuCooldown: .6, cpuSetUp: 0, setUpSpike: false, mateComboReady: 0, mateSetSpot: null, mateSetAssist: false, mateSetAssistRally: -1, mateWingAssistRally: -1, mateWingAssistDelay: 0, cpuWingAssistRally: -1, cpuWingAssistDelay: 0, touchCooldown: 0, lastTouch: 'cpu', playerTouched: false, userActed: false, serveTossed: false, localServeFrame: false, serveOwner: 'you', cpuServe: false, cpuSaveAttemptRally: -1, cpuBlockAttemptRally: -1, bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 1.5 };
+const state = { screen: 'menu', mode: 'cpu', map: 'atrium', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, still: false, paused: false, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', messageTimer: 0, messageCooldown: 0, vQuiet: 0, cpuCooldown: .6, cpuSetUp: 0, setUpSpike: false, mateComboReady: 0, mateSetSpot: null, mateSetAssist: false, mateSetAssistRally: -1, mateWingAssistRally: -1, mateWingAssistDelay: 0, cpuWingAssistRally: -1, cpuWingAssistDelay: 0, touchCooldown: 0, lastTouch: 'cpu', playerTouched: false, userActed: false, serveTossed: false, localServeFrame: false, localCpuServeReady: false, serveOwner: 'you', cpuServe: false, cpuSaveAttemptRally: -1, cpuBlockAttemptRally: -1, bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 1.5 };
 const MAPS = {
   atrium: { title: 'SUN DECK', detail: 'open sky · balanced flight', gravity: 17.5, wind: 0, jumpMult: 1, accelMult: 1, brakeMult: 1, wallTimer: .9, netUpdraft: 0, styleBonus: 0, floor: 0x075ac4, frame: 0x3f7fb6, glass: 0x28c6f1, bg: 0x0879ce, accent: 0xffe238 },
   pool: { title: 'BLISS MEADOW', detail: 'emerald waterlight · slow loft · ripple lanes', gravity: 15.8, wind: .16, jumpMult: 1, accelMult: .86, brakeMult: .78, wallTimer: .9, netUpdraft: 2.4, styleBonus: 2, floor: 0x0a9b9a, frame: 0x06438d, glass: 0x3be7f0, bg: 0x13b7d3, accent: 0x8efaff },
@@ -2078,7 +2078,8 @@ function resetRound() {
   // already keep them on the gold side, and preserving the lane avoids a
   // camera-visible baseline teleport when a point ends near the tape.
   player.x = clamp(player.x, -8.2, 8.2);
-  state.roundTime = 0; state.vQuiet = 0; state.messageTimer = 0; state.messageCooldown = 0; state.roundRally = cpuServe ? 1 : 0; state.grace = 7.0; state.cpuCooldown = .8; state.touchCooldown = .4; state.lastTouch = 'cpu'; state.playerTouched = false; state.userActed = false; state.serveTossed = false; state.localServeFrame = false; state.cpuServe = cpuServe; state.engaged = false; state.cpuSaveAttemptRally = -1; state.cpuBlockAttemptRally = -1;
+  const localCpuServe = cpuServe && state.mode === 'local';
+  state.roundTime = 0; state.vQuiet = 0; state.messageTimer = 0; state.messageCooldown = 0; state.roundRally = localCpuServe ? 0 : (cpuServe ? 1 : 0); state.grace = 7.0; state.cpuCooldown = .8; state.touchCooldown = .4; state.lastTouch = 'cpu'; state.playerTouched = false; state.userActed = false; state.serveTossed = false; state.localServeFrame = false; state.localCpuServeReady = localCpuServe; state.cpuServe = cpuServe; state.engaged = false; state.cpuSaveAttemptRally = -1; state.cpuBlockAttemptRally = -1;
   cpuPlay.touches = 0; cpuPlay.next = null; cpuPlay.gap = Infinity; cpuPlay.blocker = null;
   player.swingLock = 0; player.airSwing = false; player.missedSpike = false; clearBufferedInput();
   trailReady = false;
@@ -2090,13 +2091,18 @@ function resetRound() {
     avatar.action = 'idle'; avatar.actionTimer = 0; avatar.launchT = 0; if (avatar === mate) avatar.launchPeak = 4.6;
     avatar.launchHit = false; avatar.wallRun = false; avatar.wallSide = 0;
   }
-  if (cpuServe) {
+  if (cpuServe && !localCpuServe) {
     cpu.x = clamp(cpu.x, -4.5, 4.5); cpu.y = 0; const serveZ = clamp(cpu.z, 6.2, 7.4); const launch = v(cpu.x + (Math.random() - .5) * .16, 2.08, serveZ - .24);
     const target = v(clamp(player.x + (Math.random() - .5) * 2.4, -8.6, 8.6), .32, -5.85);
     const solved = solveBallisticVelocity(launch, target, .98, NET_TOP_Y + .22, true, 1.25);
     ballGroup.position.copy(launch); ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz; ballState.netLock = .02;
     cpu.action = 'serve'; cpu.actionDuration = .3; cpu.actionTimer = .3; cpu.facing = Math.atan2(target.x - cpu.x, target.z - cpu.z);
     showCallout('ROSE SERVE', 'read the drop · move under it', '#ff82c5'); setMessage('rose serve · move under it');
+  } else if (localCpuServe) {
+    const sin = Math.sin(cpu.facing), cos = Math.cos(cpu.facing);
+    ballGroup.position.set(cpu.x - HOLD_X * cos - .32 * sin, 1.38, cpu.z + HOLD_X * sin - .32 * cos);
+    ballState.vx = 0; ballState.vy = 0; ballState.vz = 0;
+    setMessage('enter / J · rose serve');
   } else {
     // Before Enter the ball belongs to the player. Keeping it in the hand
     // envelope gives the opening a readable authored pose instead of a ball
@@ -2403,9 +2409,28 @@ function playerServe() {
   return true;
 }
 
+// Local Duel gives Rose a deliberate serve beat too. The ball waits in the
+// second player's palm until Enter/J, so serve ownership is visible in the
+// controls instead of firing as soon as the point pause ends.
+function localCpuServe() {
+  if (state.mode !== 'local' || state.screen !== 'live' || !state.localCpuServeReady || avatarUnavailable(cpu)) return false;
+  const launch = ballGroup.position.clone();
+  const target = v(clamp(player.x + (Math.random() - .5) * 2.2, -8.6, 8.6), .32, -5.85);
+  const solved = solveBallisticVelocity(launch, target, .98, NET_TOP_Y + .22, true, 1.25);
+  ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
+  ballState.curveX = 0; ballState.topspin = 1.2; ballState.netLock = .02; ballState.bounces = 0;
+  state.localCpuServeReady = false; state.localServeFrame = true; state.userActed = true; state.engaged = true; state.grace = 99;
+  state.lastTouch = 'cpu'; state.rally++; state.roundRally = 1; state.touchCooldown = .18; state.cpuCooldown = .08;
+  cpu.action = 'serve'; cpu.actionDuration = cpu.actionTimer = .42; cpu.facing = Math.atan2(target.x - cpu.x, target.z - cpu.z);
+  showCallout('ROSE SERVE', 'enter / J · send it back', '#ff82c5'); setMessage('rose serve away · read the return');
+  starFlash(launch, 1.7); burst(launch, 0xff82c5, 10); aeroTone(420, .10, .03, 'triangle');
+  recordReplayEvent('serve', { from: 'cpu', x: launch.x, y: launch.y, z: launch.z, targetX: target.x, targetZ: target.z });
+  return true;
+}
+
 // True while the player is holding the ball before Enter.
 const HOLD_X = -.36; // palm offset while holding the serve
-function holdingServe() { return state.screen === 'live' && state.roundRally === 0 && !state.userActed && !state.cpuServe && !ballState.serve; }
+function holdingServe() { return state.screen === 'live' && state.roundRally === 0 && !state.userActed && state.serveOwner === 'you' && !state.cpuServe && !ballState.serve; }
 function tryTouch(type) {
   if (state.screen !== 'live' || state.touchCooldown > 0 || avatarUnavailable(player)) return;
   // The opening ball is a deliberate Enter serve. Do not let a buffered
@@ -3503,7 +3528,17 @@ function updateBall(dt) {
   // after the glide block so a contact can finish, then stop cleanly before
   // gravity or wind advances the ball by one wall-clock frame.
   if (state.hitstop > 0) return;
-  if (!state.userActed && !state.cpuServe && !ballState.serve) {
+  if (state.localCpuServeReady && !ballState.serve) {
+    const handY = cpu.y + 1.38 + Math.sin(performance.now() * .0028) * .018;
+    const sin = Math.sin(cpu.facing), cos = Math.cos(cpu.facing);
+    ballGroup.position.set(cpu.x - HOLD_X * cos - .32 * sin, handY, cpu.z + HOLD_X * sin - .32 * cos);
+    ballState.vx = 0; ballState.vy = 0; ballState.vz = 0;
+    ballState.bounces = 0; ballState.netLock = 0; trailReady = false;
+    if (state.messageTimer <= 0) setMessage('enter / J · rose serve');
+    ballGroup.rotation.x += dt * 4.4; ballGroup.rotation.z += dt * 3.5;
+    return;
+  }
+  if (!state.userActed && !state.cpuServe && state.serveOwner === 'you' && !ballState.serve) {
     // Follow the player's hand until the authored toss starts. This removes
     // the old mid-air respawn loop and keeps the opening cue stable on every map.
     const handY = player.y + 1.38 + Math.sin(performance.now() * .0028) * .018;
@@ -4473,6 +4508,10 @@ function update(dt, t) {
         setMessage(ballGroup.position.y < player.y + (key === 'c' ? 1.4 : .7) ? 'swung late · meet it higher' : 'swung early · wait for the ball');
       }
     }
+  }
+  if (state.mode === 'local' && state.screen === 'live' && state.localCpuServeReady && (just.enter || just.j)) {
+    localCpuServe();
+    delete just.enter; delete just.j;
   }
   if (state.mode === 'local' && state.screen === 'live' && state.roundRally > 0) {
     if (just.enter || just.j) tryLocalCpuTouch('receive');
