@@ -2461,7 +2461,7 @@ function tryLocalCpuTouch(type = 'receive') {
 }
 
 function triggerTrick(kind = 'aero-flip') {
-  if (player.ragdoll?.active || (state.screen !== 'live' && state.screen !== 'practice')) return;
+  if (avatarUnavailable(player) || (state.screen !== 'live' && state.screen !== 'practice')) return;
   if (player.y < .28) {
     setMessage('need airtime for an aero trick');
     return;
