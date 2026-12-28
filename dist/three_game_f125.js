@@ -1690,6 +1690,10 @@ function setMessage(text) {
   // current cue's original expiry instead of pinning it on screen.
   if (state.screen === 'live' && NAME_ONLY_CUES.has(text)) return;
   const openingServe = state.screen === 'live' && state.roundRally === 0 && !state.userActed && text === 'enter · serve the opening arc';
+  // The looping untouched feed can call the opening hint again while a
+  // blocked boost cue is still dwelling. Let the explicit cue own the HUD
+  // until its short readability window expires.
+  if (openingServe && state.message === 'serve first · Enter' && state.messageTimer > 0) return;
   // resetRound is also called once while the menu is visible, so the opening
   // text can already match here. Re-arm it when PLAY transitions into live.
   if (state.screen === 'live' && !openingServe && (state.message === text || state.messageCooldown > 0)) return;
