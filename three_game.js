@@ -522,7 +522,7 @@ for (const x of [-10, -5, 0, 5, 10]) {
   // rotated block read as vertical blades in the camera.
   box([3.8, .055, .18], [x + 1.2, 11.28, 0], new THREE.MeshBasicMaterial({ color: 0xeaffff, toneMapped: false }), hall);
 }
-for (const x of [-9, -3, 3, 9]) for (const z of [-5.2, 1.2, 7.0]) box([2.8, .045, 1.05], [x, 11.74, z], new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), hall);
+for (const x of [-9, -3, 3, 9]) for (const z of [-5.2, 1.2, 7.0]) box([2.8, .045, .62], [x, 11.60, z], new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), hall);
 const trussMat = new THREE.MeshBasicMaterial({ color: 0x1649b0 });
 for (let z = -12; z <= 12; z += 4) box([35.6, .14, .14], [0, 11.55, z], trussMat, hall);
 for (let x = -16; x <= 16; x += 4) box([.1, .1, 28.6], [x, 11.68, 0], trussMat, hall);
@@ -1189,7 +1189,7 @@ function updateNoodleLimb(limb, p0, p1, p2, r0, r1, forceNormals = false) {
   };
   updateMesh(limb.core, 1.0);
   // A visible gel rim keeps the pill silhouette readable against the cobalt glass.
-  updateMesh(limb.shell, 1.10);
+  updateMesh(limb.shell, 1.05);
 }
 
 const shadowCanvas = document.createElement('canvas'); shadowCanvas.width = 64; shadowCanvas.height = 64;
@@ -1203,13 +1203,17 @@ const shadowMaterial = new THREE.MeshBasicMaterial({ map: shadowTexture, transpa
 function createAvatar(color, accent, name) {
   // Sleek AEROSET stickman: slender tapered pear torso, compact floating head, thin continuous noodle limbs with crisp air gaps.
   const body = mat(color, { roughness: .075, metalness: .01, clearcoat: 1, clearcoatRoughness: .022, emissive: color, emissiveIntensity: .18 });
+  // Put the pale AEROSET rim on the body itself so it reads as soft gel light.
+  body.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\nfloat bodyRim = smoothstep(.50, 1.0, 1.0 - abs(dot(normal, normalize(vViewPosition))));\ngl_FragColor.rgb = mix(gl_FragColor.rgb, mix(diffuseColor.rgb, vec3(1.0), .50), bodyRim * .80);');
+  };
   const shell = createAeroShellMaterial();
   const root = new THREE.Group();
   const torso = new THREE.Mesh(createPearGeometry(), body); torso.scale.set(.83, 1.0, .70); root.add(torso);
-  const torsoShell = new THREE.Mesh(createPearGeometry(), shell); torsoShell.scale.set(.86, 1.04, .74); root.add(torsoShell);
+  const torsoShell = new THREE.Mesh(createPearGeometry(), shell); torsoShell.scale.set(.845, 1.015, .715); root.add(torsoShell);
   const head = new THREE.Mesh(new THREE.SphereGeometry(.15, 22, 16), body); root.add(head);
   const headShellMaterial = createAeroShellMaterial();
-  const headShell = new THREE.Mesh(new THREE.SphereGeometry(.172, 22, 16), headShellMaterial); root.add(headShell);
+  const headShell = new THREE.Mesh(new THREE.SphereGeometry(.156, 22, 16), headShellMaterial); root.add(headShell);
   const armL = createNoodleLimb(body, shell, RIG.armR0), armR = createNoodleLimb(body, shell, RIG.armR0);
   const legL = createNoodleLimb(body, shell, RIG.legR0), legR = createNoodleLimb(body, shell, RIG.legR0);
   for (const limb of [armL, armR, legL, legR]) { root.add(limb.core, limb.shell); limb.core.castShadow = true; limb.core.frustumCulled = false; limb.shell.frustumCulled = false; }
