@@ -2027,7 +2027,7 @@ function resetRound() {
     // Before Enter the ball belongs to the player. Keeping it in the hand
     // envelope gives the opening a readable authored pose instead of a ball
     // that falls and respawns in a loop while the player is deciding.
-    ballGroup.position.set(player.x, 1.72, player.z + .32);
+    ballGroup.position.set(player.x, 1.38, player.z + .32);
     ballState.vx = 0; ballState.vy = 0; ballState.vz = 0;
     setMessage('enter · serve the opening arc');
   }
@@ -3369,7 +3369,7 @@ function updateBall(dt) {
   if (!state.userActed && !state.cpuServe && !ballState.serve) {
     // Follow the player's hand until the authored toss starts. This removes
     // the old mid-air respawn loop and keeps the opening cue stable on every map.
-    const handY = 1.72 + Math.sin(performance.now() * .0028) * .018;
+    const handY = 1.38 + Math.sin(performance.now() * .0028) * .018;
     const hand = v(player.x, handY, player.z + .32);
     ballGroup.position.lerp(hand, clamp(dt * 18, 0, 1));
     ballState.vx = 0; ballState.vy = 0; ballState.vz = 0;
@@ -3628,7 +3628,7 @@ function updateBall(dt) {
         if (state.engaged) { finishPoint('cpu', 'serve missed · move under it'); return; }
         state.grace = 7.0;
       }
-      const handY = 1.72 + Math.sin(performance.now() * .0028) * .018;
+      const handY = 1.38 + Math.sin(performance.now() * .0028) * .018;
       ballGroup.position.lerp(v(player.x, handY, player.z + .32), clamp(dt * 18, 0, 1));
       ballState.vx = 0; ballState.vy = 0; ballState.vz = 0;
       state.roundRally = 0; state.lastTouch = 'cpu'; state.playerTouched = false; state.mateComboReady = 0; state.mateSetSpot = null;
