@@ -53,7 +53,10 @@ function renderPixelRatio() {
   // surfaces. The source look comes from lighting and glass layers, so the
   // extra supersampling is less valuable than responsive movement and mouse
   // look during a rally.
-  const cap = area >= 3000000 ? 1.05 : 1.0;
+  // AEROSET's gel limbs rely on clean silhouettes. A small amount of
+  // supersampling removes the 1x-DPR shimmer on Retina panels while staying
+  // below the cost of a full device-pixel render during a live rally.
+  const cap = area >= 3000000 ? 1.10 : 1.15;
   return Math.min(window.devicePixelRatio || 1, cap);
 }
 renderer.setPixelRatio(renderPixelRatio());
@@ -245,7 +248,9 @@ function makeRagdollRig(a) {
     recoverTimer: 0,
     // A slightly longer blend lets the mannequin settle through the elastic
     // snap-back seen in the source reels instead of standing up in one beat.
-    recoverDuration: .42,
+    // Give the articulated figure enough time to settle into the upright
+    // pose. The old .42s blend looked like a hard snap after a floor tumble.
+    recoverDuration: .52,
     recoverSnap: null,
     activeStrength: 0,
     elapsed: 0,
@@ -2445,8 +2450,10 @@ function updateMate(dt) {
     const landing = estimateBallLanding(ballGroup.position, ballState);
     const mateDistance = Math.hypot(landing.x - mate.x, landing.z - mate.z);
     const playerDistance = Math.hypot(ballGroup.position.x - player.x, ballGroup.position.z - player.z);
-    const boostWindow = state.screen === 'live' && state.userActed && Math.hypot(player.x - mate.x, player.z - mate.z) < 3.5 && ballGroup.position.y > 2.45 && player.y < .8;
-    if (boostWindow && mateLabelLife < .15 && mate.launchCooldown <= 0) showMateLabel('BOOST ME', '#fff36e');
+    // The actual V press already delivers the one-shot BOOST ME label. Do not
+    // re-add it every frame while the player simply happens to be nearby.
+    // Repeating this floating label was the main source of HUD noise in long
+    // rallies and made the special boost feel less special.
     const playerCalledSet = state.mateComboReady > 0 && state.lastTouch === 'you' && state.touchCooldown <= 0;
     // The teammate is cooperative after the player has made a readable play.
     // It must never steal the opening serve and turn an untouched fresh run
@@ -3272,7 +3279,6 @@ function updateBall(dt) {
         glideBallToContact(v(defender.x + toBallX / toBallLen * .42, defender.y + .78, defender.z + toBallZ / toBallLen * .42));
         sendBall(defender === cpuMate ? 'cpuMate' : 'cpu', 'receive');
         state.cpuCooldown = .82;
-        setMessage(defender === cpuMate ? 'cpu mate dug the corner' : 'cpu dug the corner');
         setMessage('rose dig · keep the rally alive');
       } else {
         ragdollImpulse(defender, ballwardImpulse(defender, 5.4, 2.5), .62, { activeStrength: .1, direct: true });
