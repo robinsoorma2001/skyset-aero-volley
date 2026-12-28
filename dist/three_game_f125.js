@@ -2555,6 +2555,9 @@ function explainBlockedBoost(text) {
 
 function launchMate() {
   if (state.screen !== 'live') return;
+  // The serve toss is an authored contact beat. Do not let V hijack it into a
+  // sky boost before the ball reaches the striking hand.
+  if (ballState.serve || player.action === 'serve') { explainBlockedBoost('serve toss · wait for contact'); return; }
   if (mate.launchCooldown > 0 || mate.launchT > 0) { explainBlockedBoost('boost recharging'); return; }
   if (mate.ragdoll?.active || mate.ragdoll?.mode === 'recover' || player.divePending || player.ragdoll?.active || player.ragdoll?.mode === 'recover') {
     explainBlockedBoost("you're down · recover first");
@@ -2908,7 +2911,14 @@ function updateWing(a, goldSide, dt) {
       const wingContactFx = ballState.fx;
       ballState.fx = () => {
         if (wingContactFx) wingContactFx();
-        ragdollImpulse(a, { x: (Math.random() - .5) * 2.6, y: 1.35, z: goldSide ? -2.1 : 2.1 }, .88, { spinX: -4.2, spinZ: (Math.random() - .5) * 3.8 });
+        // The player-side wing sells a dramatic save. A CPU wing finish is a
+        // successful volleyball touch and should recover into the next read,
+        // with only a small failure chance handing off to ragdoll.
+        if (goldSide || Math.random() < .26) {
+          ragdollImpulse(a, { x: (Math.random() - .5) * 2.6, y: 1.35, z: goldSide ? -2.1 : 2.1 }, .88, { spinX: -4.2, spinZ: (Math.random() - .5) * 3.8 });
+        } else {
+          a.action = 'spike'; a.actionTimer = Math.min(a.actionTimer, .18); a.vy = Math.max(0, a.vy);
+        }
       };
     }
   }
@@ -2965,11 +2975,8 @@ function updateAvatar(a, dt, input = false) {
     const ax = (keys.d ? 1 : 0) - (keys.a ? 1 : 0);
     const az = (keys.w ? 1 : 0) - (keys.s ? 1 : 0);
     inputLength = Math.hypot(ax, az);
-    // Walking under the opening arc is not an acknowledgement of the serve.
-    // Only a deliberate action starts the miss clock, so a newcomer can read
-    // the court and reposition without losing the first point to a timeout.
-    const deliberateOpeningAction = just.enter;
-    if (a === player && deliberateOpeningAction && !state.engaged) { state.engaged = true; state.grace = 7.0; }
+    // playerServe() owns the opening engagement and gives it a long read
+    // window. Movement under the arc never shortens that authored grace period.
     const n = inputLength > 0 ? 1 / inputLength : 0;
     const basis = getLookBasis(look.yaw, 0);
     wishX = (basis.right.x * ax + basis.flatForward.x * az) * n;
@@ -3199,7 +3206,7 @@ function driveCpu(a, partner, dt) {
     const read = state.lastTouch === 'mate' ? Math.tan(clamp(look.yaw, -1, 1)) * (5.4 - ball.z) : 0;
     targetX = clamp((ball.x + read) * .8, -4.8, 4.8) + side * 2.0;
     targetZ = 5.4;
-    if (state.cpuDifficulty > 1 && (state.lastTouch === 'mate' || state.lastTouch === 'you') && ball.z < .25) {
+    if (state.setUpSpike && state.cpuDifficulty > 1 && (state.lastTouch === 'mate' || state.lastTouch === 'you') && ball.z < .25) {
       const line = clamp(ball.x + Math.tan(clamp(look.yaw, -1, 1)) * (1 - ball.z), -9, 9);
       // Keep the defensive role assignment stable for the whole read. If each
       // avatar recomputes this independently as velocities cross, the pair can
@@ -3223,7 +3230,7 @@ function driveCpu(a, partner, dt) {
   const hit = ((cpuPlay.next === a && touches >= 2) || (state.cpuSetUp > 0 && a === cpu)) && ballState.vy < 0 && ball.y < 5 && ball.y > 2.7 && flat < 1.5;
   const rise = blocker && a.z < 2.2 && player.y > .9 && Math.hypot(ball.x - player.x, ball.y - player.y - 1.92, ball.z - player.z) < 2.3;
   const preBlock = preBlockRead && blocker && a.z < 2.5;
-  const block = rise || preBlock || cpuIncoming() && a.z < 2.4 && ball.y > 2.7 && flat < tier.reach + .35;
+  const block = rise || preBlock || (state.setUpSpike && cpuIncoming() && a.z < 2.4 && ball.y > 2.7 && flat < tier.reach + .35);
   if ((hit || block) && a.y < .03) {
     a.vy = tier.jump + (rise ? 1.3 : hit ? .9 : 0);
     a.action = block ? 'block' : 'jump';
@@ -4318,6 +4325,8 @@ function update(dt, t) {
     hoop.material.opacity = hoop.userData.hit ? .95 : .28 + Math.sin(t * 3 + i) * .10;
   });
   const boostArmed = state.screen === 'live'
+    && (state.roundRally > 0 || state.cpuServe) && !ballState.serve
+    && mate.launchCooldown <= 0 && mate.launchT <= 0
     && !avatarUnavailable(player) && !avatarUnavailable(mate)
     && Math.hypot(player.x - mate.x, player.z - mate.z) < 3.5
     && ballGroup.position.y > 2.45 && player.y < .8;
@@ -4360,6 +4369,8 @@ function update(dt, t) {
     updateAvatar(player, simDt, false);
     updateAvatar(cpu, simDt, false);
     updateAvatar(cpuMate, simDt, false);
+    updateAvatar(mateWing, simDt, false);
+    updateAvatar(cpuWing, simDt, false);
     // Stage the next CPU server during the point pause. Wait for the winner's
     // celebration hop to land, then move with bounded ground velocity so the
     // retreat reads as a run rather than an airborne drift.
@@ -4382,7 +4393,8 @@ function update(dt, t) {
     updateMate(simDt);
     // Hold the serve until the server is on the line, for at most one more second.
     const serverReady = !stageCpuServe || state.scoreCpu >= 5 || (serverUp && serveGap < .1) || state.pointTimer < -1.5;
-    if (state.pointTimer <= 0 && serverReady) {
+    const avatarsSettled = [player, mate, mateWing, cpu, cpuMate, cpuWing].every(a => !a.ragdoll?.active && a.ragdoll?.mode !== 'recover' && !a.divePending);
+    if (state.pointTimer <= 0 && serverReady && avatarsSettled) {
       if (state.scoreYou >= 5 || state.scoreCpu >= 5) {
         if (document.pointerLockElement === canvas) document.exitPointerLock?.();
         state.screen = 'end';
