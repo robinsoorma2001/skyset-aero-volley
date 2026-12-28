@@ -2379,7 +2379,6 @@ function triggerDive() {
   player.divePending = { dx, dz, saved: false, timer: .30, impulse: { x: dx * 1.4, y: 0, z: dz * 1.4 }, opts: { spinX: dz * .5, spinY: 0, spinZ: -dx * .5 } };
   player.vx = dx * 8.6; player.vz = dz * 8.6; player.vy = Math.max(player.vy, 2.6); player.facing = Math.atan2(dx, dz);
   player.diveCooldown = .78;
-  if (state.screen === 'live' && !state.engaged) { state.engaged = true; state.grace = 7; }
   player.action = 'dive'; player.actionDuration = .30; player.actionTimer = .30;
   groundBurst(v(player.x, .1, player.z), 0x9cffff, 10); state.screenShake = .2; flashFrame(180);
 }
@@ -3641,11 +3640,11 @@ function poseAvatar(a, t, dt = .016) {
   } else {
     // Sleek athletic hang & energetic bent-arm running pump.
     const pump = stride * .28;
-    const bend = clamp(speedNorm, 0, 1) * .16;
-    elbowL = shoulderL.clone().add(v(-.05, -.30 + Math.abs(pump) * .08, .03 - pump * .65));
-    elbowR = shoulderR.clone().add(v(.05, -.30 + Math.abs(pump) * .08, .03 + pump * .65));
-    handL = elbowL.clone().add(v(-.05, -.335 + bend, .04 - pump * .9 + bend * 1.4));
-    handR = elbowR.clone().add(v(.05, -.335 + bend, .04 + pump * .9 + bend * 1.4));
+    const bend = clamp(speedNorm, 0, 1) * .22;
+    elbowL = shoulderL.clone().add(v(-.05, -.27 + Math.abs(pump) * .08, .03 - pump * .65));
+    elbowR = shoulderR.clone().add(v(.05, -.27 + Math.abs(pump) * .08, .03 + pump * .65));
+    handL = elbowL.clone().add(v(-.05, -.31 + bend, .04 - pump * .9 + bend * 1.4));
+    handR = elbowR.clone().add(v(.05, -.31 + bend, .04 + pump * .9 + bend * 1.4));
   }
 
   // Contact poses are solved from the live ball instead of stopping at a
@@ -3773,10 +3772,15 @@ function poseAvatar(a, t, dt = .016) {
     const stepZL = stepZ;
     const stepZR = -stepZ;
     const bendCrouch = isReceive ? .14 : 0;
-    footL = v(-.16, .06 + strideLiftL * .24, .08 + stepZL);
-    footR = v(.16, .06 + strideLiftR * .24, .08 + stepZR);
-    kneeL = hipL.clone().lerp(footL, .50).add(v(-.01, -.015 + strideLiftL * .08, .04 + bendCrouch + Math.max(0, stepZL) * .35));
-    kneeR = hipR.clone().lerp(footR, .50).add(v(.01, -.015 + strideLiftR * .08, .04 + bendCrouch + Math.max(0, stepZR) * .35));
+    // The reels use a clear runner's heel fold. Keep the planted foot stable,
+    // then curl only the trailing leg so the long detached capsule silhouette
+    // reads as locomotion instead of two straight pendulums.
+    const heelCurlL = Math.max(0, -stride) * .20;
+    const heelCurlR = Math.max(0, stride) * .20;
+    footL = v(-.16, .06 + strideLiftL * .24 + heelCurlL * .12, .08 + stepZL - heelCurlL);
+    footR = v(.16, .06 + strideLiftR * .24 + heelCurlR * .12, .08 + stepZR - heelCurlR);
+    kneeL = hipL.clone().lerp(footL, .50).add(v(-.01, -.015 + strideLiftL * .08, .04 + bendCrouch + Math.max(0, stepZL) * .35 + heelCurlL * .28));
+    kneeR = hipR.clone().lerp(footR, .50).add(v(.01, -.015 + strideLiftR * .08, .04 + bendCrouch + Math.max(0, stepZR) * .35 + heelCurlR * .28));
   }
   kneeL = smoothTarget('kneeL', kneeL); footL = smoothTarget('footL', footL);
   kneeR = smoothTarget('kneeR', kneeR); footR = smoothTarget('footR', footR);
