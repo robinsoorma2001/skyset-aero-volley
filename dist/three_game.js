@@ -2475,9 +2475,11 @@ function launchMate() {
   // Keep the root a short step behind the predicted ball so the raised hands
   // meet it in front of the head. The source silhouette reads as a forward
   // reach, not a ball passing through the mannequin's skull.
-  const aimDx = meetX - mate.x, aimDz = meetZ - mate.z, aimLen = Math.max(.001, Math.hypot(aimDx, aimDz));
-  const forwardX = aimDx / aimLen, forwardZ = aimDz / aimLen;
-  mate.facing = Math.atan2(forwardX, forwardZ);
+  // Keep the launch silhouette readable toward the net instead of twisting
+  // fully sideways toward the predicted ball. Opus measured this ±0.6 rad
+  // envelope as the cleanest compromise between contact rate and landings.
+  mate.facing = clamp(Math.atan2(meetX - mate.x, meetZ - mate.z), -.6, .6);
+  const forwardX = Math.sin(mate.facing), forwardZ = Math.cos(mate.facing);
   const handMeetX = meetX - forwardX * .26, handMeetZ = meetZ - forwardZ * .26;
   mate.launchTarget.set(clamp(mate.x + (handMeetX - mate.x) / meetP, -9, 9), 0, clamp(mate.z + (handMeetZ - mate.z) / meetP, -7, -.7));
   // The launch pose's raised hands sit about 2.30 m above the root at the
