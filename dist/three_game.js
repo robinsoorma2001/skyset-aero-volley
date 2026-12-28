@@ -2094,6 +2094,15 @@ function playerServe() {
   // mannequin is down or already in the serve beat so Enter cannot create an
   // invisible second contact during recovery.
   if (state.screen !== 'live' || state.roundRally > 0 || player.ragdoll?.active || player.ragdoll?.mode === 'recover' || player.divePending || player.action === 'serve' || ballState.serve) return false;
+  // Serving is a backline action in AEROSET. If the player manually walks
+  // into the attack lane before Enter, return them to a safe launch point so
+  // the authored arc cannot strike the front face of the net.
+  if (player.z > -3.2) {
+    player.z = -5.4;
+    player.x = clamp(player.x, -8.2, 8.2);
+    player.vx = player.vz = 0;
+    setMessage('serve reset · backline launch');
+  }
   state.userActed = true; state.engaged = true; state.grace = 99;
   const basis = getLookBasis(look.yaw, look.pitch);
   const side = player.z <= 0 ? 1 : -1;
@@ -3150,7 +3159,6 @@ function updateBall(dt) {
       sendBall(hitter === cpuWing ? 'cpuWing' : hitter === cpuMate ? 'cpuMate' : 'cpu', 'spike');
       hitter.actionTimer = hitter.actionDuration * .52;
       state.cpuSetUp = 0; state.cpuCooldown = .82;
-      setMessage('cpu finish · read the hitter');
       setMessage('rose spike · close the tape');
     } else if (contact < reach && atClosestApproach) {
       hitter.action = 'dive'; hitter.actionDuration = .42; hitter.actionTimer = .42;
@@ -3223,7 +3231,6 @@ function updateBall(dt) {
       glideBallToContact(v(defender.x + toBallX / toBallLen * .58, handY, defender.z + toBallZ / toBallLen * .58));
       sendBall(defender === cpuWing ? 'cpuWing' : defender === cpuMate ? 'cpuMate' : 'cpu', action);
       defender.actionTimer = defender.actionDuration * .48;
-      setMessage(action === 'set' ? 'cpu set · close the hitter' : defender === cpuMate ? 'cpu mate return · zone covered' : 'cpu return · body contact');
       if (action === 'set') setMessage('rose set · read the approach');
       aeroTone(action === 'set' ? 430 : 300, .06, .018, 'sine');
     } else if (defender && bestContact < bestReach && canAttempt) {
