@@ -3252,7 +3252,10 @@ function driveCpu(a, partner, dt) {
   const hit = ((cpuPlay.next === a && touches >= 2) || (state.cpuSetUp > 0 && a === cpu)) && ballState.vy < 0 && ball.y < 5 && ball.y > 2.7 && flat < 1.5;
   const rise = blocker && a.z < 2.2 && player.y > .9 && Math.hypot(ball.x - player.x, ball.y - player.y - 1.92, ball.z - player.z) < 2.3;
   const preBlock = preBlockRead && blocker && a.z < 2.5;
-  const block = rise || preBlock || (cpuBlockWindow && cpuIncoming() && a.z < 2.4 && ball.y > 2.7 && flat < tier.reach + .35);
+  // A regular rally should read as a grounded receive. The tape jump is an
+  // attack response only after the setter has committed to a spike, otherwise
+  // the CPU can launch early on a harmless exchange and look like it teleports.
+  const block = rise || preBlock || (state.setUpSpike && cpuBlockWindow && cpuIncoming() && a.z < 2.4 && ball.y > 2.7 && flat < tier.reach + .35);
   if ((hit || block) && a.y < .03) {
     a.vy = tier.jump + (rise ? 1.3 : hit ? .9 : 0);
     a.action = block ? 'block' : 'jump';
