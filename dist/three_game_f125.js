@@ -3944,7 +3944,7 @@ function update(dt, t) {
       }
     }
   }
-  if (state.mode === 'local' && state.screen === 'live') {
+  if (state.mode === 'local' && state.screen === 'live' && state.roundRally > 0) {
     if (just.enter || just.j) tryLocalCpuTouch('receive');
     if (just.k) tryLocalCpuTouch('set');
     if (just.l) tryLocalCpuTouch('spike');
@@ -4198,7 +4198,7 @@ window.addEventListener('keydown', e => {
   if (k === 'escape' && document.pointerLockElement === canvas) document.exitPointerLock?.();
   if (k === 'p' && !e.repeat && state.screen === 'live' && !practice.active) {
     state.paused = !state.paused;
-    if (state.paused) clearBufferedInput();
+    if (state.paused) { clearBufferedInput(); state.screenShake = 0; }
     if (state.paused && document.pointerLockElement === canvas) document.exitPointerLock?.();
     updateHud();
     return;
