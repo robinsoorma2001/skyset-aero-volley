@@ -2746,7 +2746,7 @@ function updateAvatar(a, dt, input = false) {
     // Walking under the opening arc is not an acknowledgement of the serve.
     // Only a deliberate action starts the miss clock, so a newcomer can read
     // the court and reposition without losing the first point to a timeout.
-    const deliberateOpeningAction = just.shift || just.f || just.q || just.v || just[' '] || just.space || just.enter || inputBuffer.z !== undefined || inputBuffer.x !== undefined || inputBuffer.c !== undefined;
+    const deliberateOpeningAction = just.enter || inputBuffer.z !== undefined || inputBuffer.x !== undefined || inputBuffer.c !== undefined;
     if (a === player && deliberateOpeningAction && !state.engaged) { state.engaged = true; state.grace = 7.0; }
     const n = inputLength > 0 ? 1 / inputLength : 0;
     const basis = getLookBasis(look.yaw, 0);
