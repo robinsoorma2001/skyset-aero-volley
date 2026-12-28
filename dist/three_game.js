@@ -8,7 +8,7 @@ const frame = document.getElementById('game-frame');
 const ui = {
   player: document.getElementById('player-score'), enemy: document.getElementById('enemy-score'), rally: document.getElementById('rally'), rallyScore: document.getElementById('rally-score'), rallyYou: document.getElementById('rally-you'), rallyCpu: document.getElementById('rally-cpu'), rallyPractice: document.getElementById('rally-practice'), message: document.getElementById('message'),
   energy: document.getElementById('energy-bar'), energyLabel: document.getElementById('energy-label'), styleBar: document.getElementById('style-bar'), styleLabel: document.getElementById('style-label'), start: document.getElementById('start-overlay'), end: document.getElementById('end-overlay'), endTitle: document.getElementById('end-title'), endRank: document.getElementById('end-rank'), endCopy: document.getElementById('end-copy'),
-  callout: document.getElementById('action-callout'), word: document.getElementById('action-word'), sub: document.getElementById('action-sub'), mapDetail: document.getElementById('map-detail'),
+  callout: document.getElementById('action-callout'), word: document.getElementById('action-word'), sub: document.getElementById('action-sub'), pauseBadge: document.getElementById('pause-badge'), mapDetail: document.getElementById('map-detail'),
   practicePanel: document.getElementById('practice-panel'), practiceCrosshair: document.getElementById('practice-crosshair'), practiceSpeed: document.getElementById('practice-speed'), practiceAccel: document.getElementById('practice-accel'), practiceBrake: document.getElementById('practice-brake'), practiceReadout: document.getElementById('practice-readout')
 };
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
@@ -1344,7 +1344,7 @@ function updateBallTrail() {
   trailRibbonGeometry.attributes.color.needsUpdate = true;
 }
 
-const state = { screen: 'menu', mode: 'cpu', map: 'atrium', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, still: false, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', messageTimer: 0, messageCooldown: 0, vQuiet: 0, cpuCooldown: .6, cpuSetUp: 0, setUpSpike: false, mateComboReady: 0, mateSetSpot: null, mateSetAssist: false, mateSetAssistRally: -1, mateWingAssistRally: -1, mateWingAssistDelay: 0, cpuWingAssistRally: -1, cpuWingAssistDelay: 0, touchCooldown: 0, lastTouch: 'cpu', playerTouched: false, userActed: false, serveTossed: false, serveOwner: 'you', cpuServe: false, cpuSaveAttemptRally: -1, cpuBlockAttemptRally: -1, bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 1.5 };
+const state = { screen: 'menu', mode: 'cpu', map: 'atrium', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, still: false, paused: false, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', messageTimer: 0, messageCooldown: 0, vQuiet: 0, cpuCooldown: .6, cpuSetUp: 0, setUpSpike: false, mateComboReady: 0, mateSetSpot: null, mateSetAssist: false, mateSetAssistRally: -1, mateWingAssistRally: -1, mateWingAssistDelay: 0, cpuWingAssistRally: -1, cpuWingAssistDelay: 0, touchCooldown: 0, lastTouch: 'cpu', playerTouched: false, userActed: false, serveTossed: false, serveOwner: 'you', cpuServe: false, cpuSaveAttemptRally: -1, cpuBlockAttemptRally: -1, bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 1.5 };
 const MAPS = {
   atrium: { title: 'SUN DECK', detail: 'open sky · balanced flight', gravity: 17.5, wind: 0, jumpMult: 1, accelMult: 1, brakeMult: 1, wallTimer: .9, netUpdraft: 0, styleBonus: 0, floor: 0x075ac4, frame: 0x052e87, glass: 0x28c6f1, bg: 0x0879ce, accent: 0xffe238 },
   pool: { title: 'BLISS MEADOW', detail: 'emerald waterlight · slow loft · ripple lanes', gravity: 15.8, wind: .16, jumpMult: 1, accelMult: .86, brakeMult: .78, wallTimer: .9, netUpdraft: 2.4, styleBonus: 2, floor: 0x0a9b9a, frame: 0x06438d, glass: 0x3be7f0, bg: 0x13b7d3, accent: 0x8efaff },
@@ -1719,6 +1719,7 @@ function updatePracticeHud() {
 function updateHud() {
   frame.classList.toggle('in-game', state.screen === 'live' || state.screen === 'practice');
   frame.classList.toggle('point-pause', state.screen === 'point');
+  frame.classList.toggle('paused', state.paused && state.screen === 'live');
   ui.player.textContent = state.scoreYou;
   ui.enemy.textContent = state.scoreCpu;
   if (ui.rallyYou && ui.rallyCpu && ui.rallyPractice) {
@@ -1767,7 +1768,7 @@ function resetAvatarRagdoll(a) {
   a.poseTargetCache = null;
 }
 function resetPracticeState() {
-  state.screen = 'practice'; state.scoreYou = 0; state.scoreCpu = 0; state.rally = 0;
+  state.screen = 'practice'; state.paused = false; state.scoreYou = 0; state.scoreCpu = 0; state.rally = 0;
   look.yaw = 0; look.pitch = .04; look.dragging = false;
   if (document.pointerLockElement === canvas) document.exitPointerLock?.();
   player.x = 0; player.z = -5.4; player.y = 0; player.vx = player.vz = player.vy = 0; player.facing = 0; player.energy = 100;
@@ -1776,6 +1777,7 @@ function resetPracticeState() {
 }
 function setPracticeMode(active) {
   practice.active = active;
+  state.paused = false;
   practiceGroup.visible = active;
   ui.practicePanel.hidden = !active;
   ui.start.hidden = active;
@@ -1906,7 +1908,7 @@ function resetRound() {
 
 function resetGame() {
   if (practice.active) { resetPracticeState(); updateHud(); return; }
-  state.scoreYou = 0; state.scoreCpu = 0; state.set = 1; state.rally = 0; state.roundRally = 0; state.maxRally = 0; state.boosts = 0; state.trickSpikes = 0; state.wipeouts = 0; state.styleMeter = 0; state.matchGrade = 'B'; state.serveOwner = 'you'; state.cpuServe = false; state.screen = 'live'; state.pointTimer = 0; replayBuffer.events.length = 0;
+  state.scoreYou = 0; state.scoreCpu = 0; state.set = 1; state.rally = 0; state.roundRally = 0; state.maxRally = 0; state.boosts = 0; state.trickSpikes = 0; state.wipeouts = 0; state.styleMeter = 0; state.matchGrade = 'B'; state.serveOwner = 'you'; state.cpuServe = false; state.screen = 'live'; state.paused = false; state.pointTimer = 0; replayBuffer.events.length = 0;
   look.yaw = 0; look.pitch = .04; look.dragging = false;
   if (document.pointerLockElement === canvas) document.exitPointerLock?.();
   player.x = -2.1; player.z = -5.4; player.y = 0; player.vx = player.vz = player.vy = 0; player.facing = 0;
@@ -3888,6 +3890,15 @@ function updateCamera(dt) {
 
 function update(dt, t) {
   limbNormalFrame = (limbNormalFrame + 1) & 1;
+  // P pauses a live rally without advancing ball, avatar, ragdoll, or point
+  // timers. Rendering and the camera keep running so the pause badge stays
+  // responsive and a released pointer lock never traps the player.
+  if (state.paused && state.screen === 'live') {
+    updateCamera(dt);
+    updateHud();
+    Object.keys(just).forEach(k => delete just[k]);
+    return;
+  }
   state.slowMo = Math.max(0, state.slowMo - dt);
   const simDt = state.hitstop > 0 ? 0 : (state.slowMo > 0 ? dt * state.slowFactor : dt);
   state.messageTimer = Math.max(0, state.messageTimer - dt);
@@ -4185,6 +4196,12 @@ window.addEventListener('keydown', e => {
   if (!e.repeat) just[k] = true;
   if ([' ', 'space', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
   if (k === 'escape' && document.pointerLockElement === canvas) document.exitPointerLock?.();
+  if (k === 'p' && !e.repeat && state.screen === 'live' && !practice.active) {
+    state.paused = !state.paused;
+    if (state.paused && document.pointerLockElement === canvas) document.exitPointerLock?.();
+    updateHud();
+    return;
+  }
   if (k === 'p' && !e.repeat && (state.screen === 'menu' || practice.active)) { setPracticeMode(!practice.active); return; }
   if (!e.repeat && k === 'enter' && state.mode !== 'local' && state.screen === 'live' && state.roundRally === 0) { playerServe(); return; }
   if (!e.repeat && k === 'r') resetGame();
