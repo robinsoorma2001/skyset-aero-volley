@@ -1682,8 +1682,8 @@ function setMessage(text) {
   // Enter launches the first authored arc.
   // Keep the single actionable opening hint present until the player serves.
   // All ordinary rally cues still use the short event-only dwell below.
-  state.messageTimer = openingServe ? 999 : inRally ? .55 : 0;
-  state.messageCooldown = inRally ? .82 : 0;
+  state.messageTimer = openingServe ? 999 : inRally ? .42 : 0;
+  state.messageCooldown = inRally ? 1.45 : 0;
   ui.message.textContent = text;
   ui.message.classList.toggle('message-live', state.messageTimer > 0);
 }
@@ -3959,6 +3959,9 @@ function update(dt, t) {
   state.still = state.hitstop > 0; // this frame is drawn frozen even if the timer runs out in it
   state.hitstop = Math.max(0, state.hitstop - dt);
   state.messageCooldown = Math.max(0, state.messageCooldown - dt);
+  // A touch-driven opening should dismiss the persistent serve hint immediately.
+  // Enter already replaces it synchronously, while Z/X/C can open the rally in the same frame.
+  if (state.roundRally > 0 && state.message === 'enter · serve the opening arc') state.messageTimer = 0;
   state.vQuiet = Math.max(0, (state.vQuiet || 0) - dt);
   state.mateComboReady = Math.max(0, state.mateComboReady - simDt);
   state.cpuSetUp = Math.max(0, state.cpuSetUp - simDt);
