@@ -92,6 +92,28 @@ const courtLineMat = mat(0xe9ffff, { roughness: .18, clearcoat: .8 });
 const cyanMat = new THREE.MeshBasicMaterial({ color: 0x9cffff, transparent: true, opacity: .84 });
 const glowMat = new THREE.MeshBasicMaterial({ color: 0xa8ffff, transparent: true, opacity: .18, side: THREE.DoubleSide });
 
+// Soft additive aero glows provide the reel-like sun bloom and fluorescent
+// streaks without enabling a full-screen post-processing pass. Sprite layers
+// stay cheap on integrated GPUs and keep the playable silhouettes crisp.
+function radialTexture(stops) {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d'); const gradient = g.createRadialGradient(64, 64, 2, 64, 64, 64);
+  for (const [at, color] of stops) gradient.addColorStop(at, color);
+  g.fillStyle = gradient; g.fillRect(0, 0, 128, 128);
+  const texture = new THREE.CanvasTexture(c); texture.colorSpace = THREE.SRGBColorSpace; return texture;
+}
+const aeroGlowTexture = radialTexture([[0, 'rgba(255,255,232,.95)'], [.22, 'rgba(255,246,184,.58)'], [.58, 'rgba(255,224,122,.18)'], [1, 'rgba(255,210,90,0)']]);
+const aeroStreakTexture = radialTexture([[0, 'rgba(255,255,255,.68)'], [.3, 'rgba(174,255,255,.34)'], [.72, 'rgba(86,222,255,.10)'], [1, 'rgba(86,222,255,0)']]);
+const cloudSoftTexture = radialTexture([[0, 'rgba(255,255,255,.78)'], [.38, 'rgba(244,255,255,.42)'], [.74, 'rgba(220,250,255,.14)'], [1, 'rgba(220,250,255,0)']]);
+const aeroGlowGroup = new THREE.Group(); scene.add(aeroGlowGroup);
+const sunHalo = new THREE.Sprite(new THREE.SpriteMaterial({ map: aeroGlowTexture, color: 0xfff3bd, transparent: true, opacity: .58, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+sunHalo.position.set(-15, 10.5, 21); sunHalo.scale.set(15, 10, 1); aeroGlowGroup.add(sunHalo);
+const aeroStreaks = [];
+for (const [x, y, z, sx, sy] of [[-11, 7.2, 20, 8.5, .44], [-2.5, 8.5, 23, 6.2, .32], [6.8, 6.7, 25, 7.2, .38]]) {
+  const streak = new THREE.Sprite(new THREE.SpriteMaterial({ map: aeroStreakTexture, color: 0xcfffff, transparent: true, opacity: .22, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  streak.position.set(x, y, z); streak.scale.set(sx, sy, 1); aeroGlowGroup.add(streak); aeroStreaks.push(streak);
+}
+
 function box(size, pos, material, parent = scene) { const m = new THREE.Mesh(new THREE.BoxGeometry(...size), material); m.position.set(...pos); parent.add(m); return m; }
 function line(a, b, material, parent = scene) { const g = new THREE.BufferGeometry().setFromPoints([a.clone ? a : v(...a), b.clone ? b : v(...b)]); const m = new THREE.Line(g, material); parent.add(m); return m; }
 function torus(radius, tube, material, parent = scene) { const m = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, 12, 48), material); parent.add(m); return m; }
@@ -594,9 +616,20 @@ function redrawSky(mapId) {
     const [sx, sy, sr] = mapId === 'arcade' ? [320, 400, 30] : [250, 330, 20];
     ctx.fillStyle = 'rgba(255,249,218,.22)'; ctx.beginPath(); ctx.arc(sx, sy, sr * 1.7, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#fffbe6'; ctx.beginPath(); ctx.arc(sx, sy, sr, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = mapId === 'arcade' ? 'rgba(255,236,205,.5)' : 'rgba(255,255,255,.82)';
+    const cloudCore = mapId === 'arcade' ? '255,236,205' : '255,255,255';
     const flat = mapId === 'pool' ? .62 : .24;
-    for (const half of [0, 1024]) for (const [x, y, s] of [[90, 425, 30], [330, 395, 38], [470, 445, 20], [610, 340, 26], [770, 430, 34], [930, 370, 28]]) { ctx.beginPath(); for (let i = -3; i <= 3; i++) ctx.ellipse(half + x + i * s * .62, y - (3 - Math.abs(i)) * s * .2 * flat, s * (1 - Math.abs(i) * .2), s * (1 - Math.abs(i) * .2) * flat, 0, 0, Math.PI * 2); ctx.fill(); }
+    for (const half of [0, 1024]) for (const [x, y, s] of [[90, 425, 30], [330, 395, 38], [470, 445, 20], [610, 340, 26], [770, 430, 34], [930, 370, 28]]) {
+      // Radial fade on each cloud cluster removes the hard cartoon scallop and
+      // gives the horizon the soft photographic roll seen through the reels.
+      const cloudGradient = ctx.createRadialGradient(half + x, y, 2, half + x, y, s * 3.2);
+      cloudGradient.addColorStop(0, `rgba(${cloudCore},.42)`);
+      cloudGradient.addColorStop(.5, `rgba(${cloudCore},.20)`);
+      cloudGradient.addColorStop(1, `rgba(${cloudCore},0)`);
+      ctx.fillStyle = cloudGradient;
+      ctx.beginPath();
+      for (let i = -3; i <= 3; i++) ctx.ellipse(half + x + i * s * .62, y - (3 - Math.abs(i)) * s * .2 * flat, s * (1 - Math.abs(i) * .2), s * (1 - Math.abs(i) * .2) * flat, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
     if (mapId === 'atrium') {
       // A soft cloud-sea band gives the glass hall the layered horizon seen in
       // the reels instead of a single flat green dome behind the court.
@@ -734,6 +767,16 @@ function applyMap(mapId = 'atrium') {
   // airy instead of reading as debug dressing.
   hill.visible = false;
   cloudGroups.forEach(c => { c.visible = false; });
+  // Keep the additive atmosphere behind the court. Open maps get the warm
+  // Frutiger sun and horizontal light streaks, while Skyrail keeps a restrained
+  // cyan glint so the night palette stays deep instead of washing out.
+  aeroGlowGroup.visible = true;
+  sunHalo.material.color.setHex(state.map === 'skyrail' ? 0x6e7dff : state.map === 'arcade' ? 0xffc26c : 0xfff3bd);
+  sunHalo.material.opacity = state.map === 'skyrail' ? .16 : state.map === 'beach' ? .72 : .58;
+  aeroStreaks.forEach((streak, i) => {
+    streak.material.color.setHex(state.map === 'skyrail' ? 0x8ea0ff : state.map === 'arcade' ? 0xffb36e : 0xcfffff);
+    streak.material.opacity = state.map === 'skyrail' ? .08 : .18 + i * .025;
+  });
   cyanLight.color.setHex(state.map === 'arcade' ? 0x7f8cff : 0x26dbff);
   pinkLight.color.setHex(state.map === 'pool' ? 0x55fff0 : 0xff4fa7);
   goldLight.color.setHex(state.map === 'skyrail' ? 0xfff06a : 0xffbb31);
@@ -785,9 +828,11 @@ function applyMap(mapId = 'atrium') {
     // visible from the court camera where a texture-only sky longitude can be
     // hidden by the hall's green horizon mesh.
     const cloudBand = new THREE.Group();
-    const cloudPuffMat = new THREE.MeshBasicMaterial({ color: 0xf4ffff, transparent: true, opacity: .74, depthWrite: false });
+    const cloudPuffMat = new THREE.MeshBasicMaterial({ color: 0xf4ffff, transparent: true, opacity: .28, depthWrite: false });
     for (const [x, y, s] of [[-9, 4.55, 1.2], [-4, 4.35, .82], [1.5, 4.7, 1.05], [7, 4.45, 1.35], [11.5, 4.8, .72]]) {
       const cluster = new THREE.Group(); cluster.position.set(x, y, 18.4); cloudBand.add(cluster);
+      const softCloud = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudSoftTexture, color: 0xf4ffff, transparent: true, opacity: .72, depthWrite: false, fog: false }));
+      softCloud.scale.set(4.6 * s, 1.65 * s, 1); softCloud.position.z = -.12; cluster.add(softCloud);
       for (const [ox, oy, oz, os, sy, sz] of [[-.72, 0, 0, 1, .42, .38], [0, .16, 0, 1.24, .48, .42], [.72, .02, 0, .86, .36, .34], [-.28, .27, .04, .78, .34, .3], [.34, -.16, -.03, .72, .30, .28]]) {
         const cloud = new THREE.Mesh(new THREE.SphereGeometry(s * os, 16, 10), cloudPuffMat);
         cloud.scale.set(1.22, sy, sz); cloud.position.set(ox * s, oy * s, oz * s); cluster.add(cloud);
@@ -847,6 +892,15 @@ function applyMap(mapId = 'atrium') {
   } else if (state.map === 'beach') {
     const sandMat = mat(0xd4aa65, { roughness: .9, clearcoat: .04, transparent: true, opacity: .82 });
     for (const side of [-1, 1]) box([3.2, .05, 28], [side * 14.35, .05, 0], sandMat, mapSetGroup);
+    // Long wet-sand glints catch the new additive sun streak and break the
+    // side aprons into layered sculpted bands instead of a single flat card.
+    const sandGlint = new THREE.MeshBasicMaterial({ color: 0xfff0b0, transparent: true, opacity: .28, depthWrite: false });
+    for (let i = 0; i < 10; i++) {
+      const z = -12.4 + i * 2.65;
+      const lineL = box([2.25 + (i % 3) * .42, .012, .028], [-14.35, .11, z], sandGlint, mapSetGroup);
+      const lineR = box([2.25 + ((i + 1) % 3) * .42, .012, .028], [14.35, .11, z + .34], sandGlint, mapSetGroup);
+      lineL.rotation.y = -.035 + (i % 2) * .02; lineR.rotation.y = .035 - (i % 2) * .02;
+    }
     for (const x of [-13.7, 13.7]) {
       const palm = new THREE.Group(); palm.position.set(x, .1, 9.5); mapSetGroup.add(palm);
       const trunk = new THREE.Mesh(new THREE.CylinderGeometry(.15, .24, 3.8, 8), glow(0xa96e3b)); trunk.position.y = 1.9; trunk.rotation.z = x < 0 ? -.08 : .08; palm.add(trunk);
