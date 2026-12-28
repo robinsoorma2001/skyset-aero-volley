@@ -1889,13 +1889,14 @@ function recordReplayEvent(type, data = {}) {
 function computeMatchGrade() {
   const won = state.scoreYou >= 5, lost = state.scoreCpu >= 5;
   const margin = won ? state.scoreYou - state.scoreCpu : lost ? state.scoreCpu - state.scoreYou : 0;
-  const score = state.maxRally + state.boosts * 2 + state.trickSpikes * 3 + Math.round(state.styleMeter / 25) - state.wipeouts * 2 + margin * 2;
+  const baseScore = state.maxRally + state.boosts * 2 + state.trickSpikes * 3 + Math.round(state.styleMeter / 25) - state.wipeouts * 2;
+  const score = baseScore + margin * 2;
   // Grade the side that actually closed the set. Local Duel can be won by
   // Rose, and a one-sided result should read as a decisive finish instead of
   // incorrectly inheriting Gold's losing grade.
   if (lost) {
     if (state.mode === 'local') return margin >= 4 ? (score >= 28 ? 'S' : 'A') : (score >= 19 ? 'A' : 'B');
-    return score >= 19 ? 'B' : 'C'; // a ranked loss never grades above B
+    return baseScore >= 19 ? 'B' : 'C'; // a ranked loss never grades above B
   }
   // A closed set should feel like a result, even when the player chose a
   // low-style route. Keep the earned-rally score above the result floor.
@@ -4420,6 +4421,11 @@ function updateCamera(dt) {
   cameraDistance = Math.min(wallClipLimit, damp(cameraDistance, targetDistance, 14, dt));
   camera.position.copy(pivot).addScaledVector(back, cameraDistance);
   camera.position.x = clamp(camera.position.x, -12.3, 12.3);
+  // At the playable side edge the glass clip can otherwise put the camera
+  // almost inside the mannequin when the player turns back toward court.
+  if (Math.abs(player.x) > 7.5 && Math.abs(camera.position.x - player.x) < 1.15) {
+    camera.position.x = clamp(player.x - Math.sign(player.x || 1) * 1.15, -12.3, 12.3);
+  }
   // Never let the over-shoulder camera pass through the floor when the player
   // looks sharply upward. Preserve the distance and raise the eye line instead.
   camera.position.y = Math.max(.95, camera.position.y);
