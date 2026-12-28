@@ -2473,7 +2473,10 @@ function launchMate() {
   const meetX = ballGroup.position.x + ballState.vx * meetT, meetZ = ballGroup.position.z + ballState.vz * meetT;
   const meetY = ballGroup.position.y + ballState.vy * meetT - .5 * mapGravity() * meetT * meetT;
   mate.launchTarget.set(clamp(mate.x + (meetX - mate.x) / meetP, -9, 9), 0, clamp(mate.z + (meetZ - mate.z) / meetP, -7, -.7));
-  mate.launchPeak = clamp((meetY - 1.8) / .81, .9, 4.6);
+  // The launch pose uses the overhead set hand envelope at roughly 2.02 m
+  // above the root. Calibrate the arc to that hand height so the ball stays
+  // above and in front of the head instead of passing through the mannequin.
+  mate.launchPeak = clamp((meetY - 2.02) / .81, .9, 4.6);
   mate.launchHit = false;
   mate.launchCooldown = 2.8;
   mate.action = 'launch';
