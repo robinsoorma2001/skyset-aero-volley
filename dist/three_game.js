@@ -512,6 +512,8 @@ function applyRagdollVisuals(a) {
   updateNoodleLimb(p.legR, toL(hpR), toL(kneeR), toL(footR), RIG.legR0, RIG.legR1);
 
   // Store world points for smooth recovery blend once ragdoll settles.
+  // Keep the saved head above the same floor guard used for the active draw.
+  hWorld.y = Math.max(.165, hWorld.y);
   p.ragdollLast = {
     head: hWorld.clone(),
     armL: [shL, elbowL, handL],
