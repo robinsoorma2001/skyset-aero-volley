@@ -2482,7 +2482,7 @@ function launchMate() {
   mate.launchTarget.set(clamp(mate.x + (handMeetX - mate.x) / meetP, -9, 9), 0, clamp(mate.z + (handMeetZ - mate.z) / meetP, -7, -.7));
   // The launch pose's raised hands sit about 2.30 m above the root at the
   // contact beat. Calibrate to that envelope for clean head clearance.
-  mate.launchPeak = clamp((meetY - 2.30) / .81, .9, 4.6);
+  mate.launchPeak = clamp((meetY - 2.30) / .81, .2, 4.6);
   mate.launchHit = false;
   mate.launchCooldown = 2.8;
   mate.action = 'launch';
