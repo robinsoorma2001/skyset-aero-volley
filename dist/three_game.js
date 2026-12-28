@@ -1663,7 +1663,7 @@ const NAME_ONLY_CUES = new Set([
   // Rally state is already communicated by the ball, rings, and action
   // bursts. These repeated subtitles were the biggest source of visual noise.
   'rose spike · close the tape', 'rose set · read the approach',
-  'rose dig · keep the rally alive', 'serve away · read the return',
+  'rose dig · keep the rally alive',
   'wing finish · cover the return', 'teammate finish · cover the return'
 ]);
 function setMessage(text) {
@@ -2178,7 +2178,7 @@ function playerServe() {
   state.localServeFrame = state.mode === 'local';
   player.action = 'serve'; player.actionDuration = .30; player.actionTimer = .30; player.facing = look.yaw;
   showCallout('SERVE', 'aim the opening line', '#fff36a'); setMessage('serve away · read the return');
-  // The serve ball glides into the hand for .16s. Fire the launch cue at the
+  // The serve ball glides into the hand for .20s. Fire the launch cue at the
   // actual contact beat so the flash does not finish before the hand reaches
   // the ball on slower frames.
   ballState.fx = () => { starFlash(ballGroup.position, 1.85); burst(ballGroup.position, 0xffef52, 12); aeroTone(520, .10, .03, 'triangle'); };
