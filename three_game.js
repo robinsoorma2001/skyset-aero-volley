@@ -4793,7 +4793,7 @@ window.addEventListener('keydown', e => {
   }
   if (k === 'p' && !e.repeat && (state.screen === 'menu' || practice.active)) { setPracticeMode(!practice.active); return; }
   if (state.paused) return;
-  if (!e.repeat && k === 'enter' && state.screen === 'live' && state.roundRally === 0) { playerServe(); return; }
+  if (!e.repeat && k === 'enter' && state.screen === 'live' && state.roundRally === 0 && !state.localCpuServeReady) { playerServe(); return; }
   if (!e.repeat && k === 'r') resetGame();
   if (!e.repeat && k === 't' && practice.active) {
     const basis = getLookBasis(look.yaw, 0);
