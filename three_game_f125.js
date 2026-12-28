@@ -1893,7 +1893,10 @@ function computeMatchGrade() {
   // Grade the side that actually closed the set. Local Duel can be won by
   // Rose, and a one-sided result should read as a decisive finish instead of
   // incorrectly inheriting Gold's losing grade.
-  if (lost) return margin >= 4 ? (score >= 28 ? 'S' : 'A') : (score >= 19 ? 'A' : 'B');
+  if (lost) {
+    if (state.mode === 'local') return margin >= 4 ? (score >= 28 ? 'S' : 'A') : (score >= 19 ? 'A' : 'B');
+    return score >= 19 ? 'B' : 'C'; // a ranked loss never grades above B
+  }
   // A closed set should feel like a result, even when the player chose a
   // low-style route. Keep the earned-rally score above the result floor.
   if (won && margin >= 4) return score >= 28 ? 'S' : 'A';
