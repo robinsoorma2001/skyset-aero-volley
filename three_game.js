@@ -1671,13 +1671,15 @@ function setMessage(text) {
   // Repeated simulation branches can call setMessage every frame, so keep the
   // current cue's original expiry instead of pinning it on screen.
   if (state.screen === 'live' && NAME_ONLY_CUES.has(text)) return;
-  if (state.screen === 'live' && (state.message === text || state.messageCooldown > 0)) return;
+  const openingServe = state.screen === 'live' && state.roundRally === 0 && !state.userActed && text === 'enter · serve the opening arc';
+  // resetRound is also called once while the menu is visible, so the opening
+  // text can already match here. Re-arm it when PLAY transitions into live.
+  if (state.screen === 'live' && !openingServe && (state.message === text || state.messageCooldown > 0)) return;
   state.message = text;
   const inRally = state.screen === 'live' && (state.roundRally > 0 || state.userActed || state.engaged);
   // The opening serve is the one instruction worth showing. It must be
   // visible immediately after PLAY so a new player is never guessing that
   // Enter launches the first authored arc.
-  const openingServe = state.screen === 'live' && state.roundRally === 0 && !state.userActed && text === 'enter · serve the opening arc';
   // Keep the single actionable opening hint present until the player serves.
   // All ordinary rally cues still use the short event-only dwell below.
   state.messageTimer = openingServe ? 999 : inRally ? .55 : 0;
