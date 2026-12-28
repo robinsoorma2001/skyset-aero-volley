@@ -164,7 +164,7 @@ const RIG = {
   // every joint. Keep the taper visible at the over-shoulder distance instead
   // of letting the rim turn each limb into a uniform tube.
   armR0: .054, armR1: .067,
-  legR0: .067, legR1: .087
+  legR0: .078, legR1: .104
 };
 
 const ragdollKeys = ['torso', 'pelvis', 'head', 'upperL', 'lowerL', 'upperR', 'lowerR', 'thighL', 'shinL', 'thighR', 'shinR'];
@@ -212,10 +212,10 @@ function makeRagdollRig(a) {
   makeBody('lowerL', RAPIER.ColliderDesc.capsule(.115, .048), 0.48, .3,  .95);
   makeBody('upperR', RAPIER.ColliderDesc.capsule(.115, .050), 0.55, .3,  .95);
   makeBody('lowerR', RAPIER.ColliderDesc.capsule(.115, .048), 0.48, .3,  .95);
-  makeBody('thighL', RAPIER.ColliderDesc.capsule(.145, .062), 0.72, .28, .92);
-  makeBody('shinL',  RAPIER.ColliderDesc.capsule(.145, .053), 0.64, .28, .92);
-  makeBody('thighR', RAPIER.ColliderDesc.capsule(.145, .062), 0.72, .28, .92);
-  makeBody('shinR',  RAPIER.ColliderDesc.capsule(.145, .053), 0.64, .28, .92);
+  makeBody('thighL', RAPIER.ColliderDesc.capsule(.145, .070), 0.72, .28, .92);
+  makeBody('shinL',  RAPIER.ColliderDesc.capsule(.145, .060), 0.64, .28, .92);
+  makeBody('thighR', RAPIER.ColliderDesc.capsule(.145, .070), 0.72, .28, .92);
+  makeBody('shinR',  RAPIER.ColliderDesc.capsule(.145, .060), 0.64, .28, .92);
 
   // Real spherical impulse joints connecting every part with exact zero-error rest anchors.
   const link = (parentKey, childKey, a1, a2) => {
@@ -1854,7 +1854,7 @@ function resetRound() {
   player.swingLock = 0; player.airSwing = false; player.missedSpike = false; clearBufferedInput();
   trailReady = false;
   state.callout = 0; frame.classList.remove('callout');
-  state.hitstop = 0; state.slowMo = 0; state.cpuSetUp = 0; state.setUpSpike = false; state.mateComboReady = 0; state.mateSetSpot = null; state.mateSetAssist = false; state.mateSetAssistRally = -1; state.mateWingAssistRally = -1; state.mateWingAssistDelay = 0; state.cpuWingAssistRally = -1; state.cpuWingAssistDelay = 0; frame.classList.remove('slowmo'); ballState.bounces = 0; ballState.netLock = 0; ballState.curveX = 0; ballState.topspin = 0; ballState.contactTarget = null; ballState.contactStart = null; ballState.contactElapsed = 0; ballState.contactTimer = 0; ballState.contactDuration = .075; ballState.beat = null; ballState.fx = null; ballState.wind = activeMap().wind * (Math.random() < .5 ? -1 : 1);
+  state.hitstop = 0; state.slowMo = 0; state.cpuSetUp = 0; state.setUpSpike = false; state.mateComboReady = 0; state.mateSetSpot = null; state.mateSetAssist = false; state.mateSetAssistRally = -1; state.mateWingAssistRally = -1; state.mateWingAssistDelay = 0; state.cpuWingAssistRally = -1; state.cpuWingAssistDelay = 0; frame.classList.remove('slowmo'); ballState.bounces = 0; ballState.netLock = 0; ballState.curveX = 0; ballState.topspin = 0; ballState.serve = null; ballState.contactTarget = null; ballState.contactStart = null; ballState.contactElapsed = 0; ballState.contactTimer = 0; ballState.contactDuration = .075; ballState.beat = null; ballState.fx = null; ballState.wind = activeMap().wind * (Math.random() < .5 ? -1 : 1);
   for (const avatar of [player, mate, mateWing, cpu, cpuMate, cpuWing]) { avatar.y = 0; avatar.vx = 0; avatar.vz = 0; avatar.vy = 0; avatar.action = 'idle'; avatar.actionTimer = 0; avatar.launchT = 0; avatar.launchHit = false; avatar.wallRun = false; avatar.wallSide = 0; }
   if (cpuServe) {
     cpu.x = clamp(cpu.x, -4.5, 4.5); cpu.y = 0; const serveZ = clamp(cpu.z, 6.2, 7.4); const launch = v(cpu.x + (Math.random() - .5) * .16, 2.08, serveZ - .24);
@@ -2091,6 +2091,7 @@ function playerServe() {
   ballState.contactElapsed = 0;
   ballState.contactTimer = .16;
   ballState.contactDuration = .16;
+  ballState.serve = { target, fx: basis.flatForward.x, fz: basis.flatForward.z, side };
   ballState.fx = null; ballState.beat = null; trailReady = false;
   ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
   // A straight look should produce a straight serve. The previous right-axis
@@ -2980,6 +2981,7 @@ function ballwardImpulse(a, strength = 3.2, lift = 2.4) {
 }
 
 function glideBallToContact(target, duration = .075) {
+  ballState.serve = null;
   ballState.contactStart = ballGroup.position.clone();
   ballState.contactTarget = target.clone();
   ballState.contactElapsed = 0;
@@ -3001,6 +3003,7 @@ function updateBall(dt) {
     // Explicit progress keeps the hand-to-ball glide linear at every frame rate.
     // Repeated incremental lerps can slow down and then jump on the last frame.
     ballState.contactElapsed += dt;
+    if (ballState.serve) { const q = ballState.serve, z = player.z + q.fz * .32; ballState.contactTarget.set(player.x + q.fx * .32, 2.04 + Math.max(0, player.y - .37), q.side > 0 ? Math.min(z, -.32) : Math.max(z, .32)); }
     const contactProgress = clamp(ballState.contactElapsed / Math.max(.001, ballState.contactDuration), 0, 1);
     ballGroup.position.lerpVectors(ballState.contactStart || ballGroup.position, ballState.contactTarget, contactProgress);
     ballState.contactTimer = Math.max(0, ballState.contactDuration - ballState.contactElapsed);
@@ -3008,6 +3011,7 @@ function updateBall(dt) {
     ballGroup.rotation.z += dt * 3.5;
     if (ballState.contactTimer > 0) return;
     ballGroup.position.copy(ballState.contactTarget);
+    if (ballState.serve) { const q = ballState.serve, w = solveBallisticVelocity(ballGroup.position, q.target, .98, NET_TOP_Y + .22, true, 1.25); ballState.vx = w.vx; ballState.vy = w.vy; ballState.vz = w.vz; ballState.serve = null; }
     ballState.contactTarget = null;
     ballState.contactStart = null;
     ballState.contactElapsed = 0;
