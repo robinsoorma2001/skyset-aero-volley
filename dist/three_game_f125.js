@@ -2560,7 +2560,12 @@ function launchMate() {
     explainBlockedBoost("you're down · recover first");
     return;
   }
-  const playerBoost = Math.hypot(player.x - mate.x, player.z - mate.z) < 3.5 && ballGroup.position.y > 2.45 && player.y < .8;
+  // The high player boost belongs to an active rally. Before the opening
+  // serve, V must remain a quiet blocked input so it cannot award style or
+  // launch the player through the authored serve beat.
+  const playerBoost = (state.roundRally > 0 || state.cpuServe)
+    && Math.hypot(player.x - mate.x, player.z - mate.z) < 3.5
+    && ballGroup.position.y > 2.45 && player.y < .8;
   if (playerBoost) {
     player.vy = 16.2; player.action = 'launch'; player.actionDuration = .72; player.actionTimer = .72;
     player.spring.headVelY -= 4.8; player.spring.pitch -= .42;
