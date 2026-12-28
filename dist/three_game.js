@@ -1721,7 +1721,7 @@ function computePlayerShotFromLookRay(type, fromPos, pace = 1) {
   // ray still controls lateral intent and an explicit look over the tape still
   // sends the ball across, but the cooperative rhythm no longer asks the
   // player to stare at the floor just to find their teammate.
-  if (type === 'receive' && (target.z < -.4 || pitch < .16) && (state.lastTouch === 'cpu' || state.lastTouch === 'cpuMate' || state.lastTouch === 'cpuWing') && mate && !mate.ragdoll?.active) {
+  if (type === 'receive' && (target.z < -.4 || pitch < .16) && (state.lastTouch === 'cpu' || state.lastTouch === 'cpuMate' || state.lastTouch === 'cpuWing') && mate && !avatarUnavailable(mate)) {
     const setterX = clamp(lerp(mate.x, player.x, .18) + fx * .45, -8.6, 8.6);
     target = v(setterX, 1.72, -1.65);
     flightTime = clamp(.92 + Math.hypot(target.x - fromPos.x, target.z - fromPos.z) * .035, .92, 1.22);
@@ -2049,7 +2049,7 @@ function finishPoint(winner, reason) {
   // still belongs to the player, while later points follow the rally result.
   state.serveOwner = winner === 'you' ? 'you' : 'cpu';
   const winnerAvatar = winner === 'you' ? player : cpu;
-  if (!winnerAvatar.ragdoll?.active && !winnerAvatar.divePending) { if (winnerAvatar.y < .08) winnerAvatar.vy = 6.4; winnerAvatar.action = 'celebrate'; winnerAvatar.actionDuration = .62; winnerAvatar.actionTimer = .62; }
+  if (!avatarUnavailable(winnerAvatar) && !winnerAvatar.divePending) { if (winnerAvatar.y < .08) winnerAvatar.vy = 6.4; winnerAvatar.action = 'celebrate'; winnerAvatar.actionDuration = .62; winnerAvatar.actionTimer = .62; }
   state.screen = 'point'; state.pointTimer = 1.35; state.screenShake = .46; triggerSlowMo(.45, .30);
   setMessage(reason || (winner === 'you' ? 'clean finish' : 'ball down'));
   state.messageTimer = state.pointTimer;
@@ -2284,7 +2284,7 @@ function playerServe() {
 }
 
 function tryTouch(type) {
-  if (state.screen !== 'live' || state.touchCooldown > 0 || player.ragdoll?.active) return;
+  if (state.screen !== 'live' || state.touchCooldown > 0 || avatarUnavailable(player)) return;
   // One player may not play the ball twice in a row.
   if (state.lastTouch === 'you' && state.roundRally > 0) { setMessage('one touch each · leave the next one'); return; }
   let shotType = type;
@@ -2390,7 +2390,7 @@ function tryTouch(type) {
 // physical contact check with the CPU path so a second player cannot teleport
 // a return from across the court.
 function tryLocalCpuTouch(type = 'receive') {
-  if (state.screen !== 'live' || state.mode !== 'local' || state.touchCooldown > 0 || cpu.ragdoll?.active) return;
+  if (state.screen !== 'live' || state.mode !== 'local' || state.touchCooldown > 0 || avatarUnavailable(cpu)) return;
   // Every rose hit in a duel is aimed over the net, so a second one in a row is a fault.
   if (state.lastTouch === 'cpu' && state.roundRally > 0) return;
   const handY = cpu.y + (type === 'spike' ? 1.82 : 1.22);
@@ -2563,7 +2563,7 @@ function launchMate() {
 }
 
 function updateMate(dt) {
-  if (mate.ragdoll?.active) {
+  if (avatarUnavailable(mate)) {
     mate.launchCooldown = Math.max(0, mate.launchCooldown - dt);
     return;
   }
@@ -2636,7 +2636,7 @@ function updateMate(dt) {
     const mateSetFinish = state.mateSetAssist && state.mateSetAssistRally === state.roundRally
       && state.lastTouch === 'mate' && state.mateSetAssistRally > 0 && playerDistance > 3.25;
     const toBallX = landing.x - player.x, toBallZ = landing.z - player.z, toBall = Math.hypot(toBallX, toBallZ);
-    const playerOwnsBall = ballIncoming && !player.ragdoll?.active && !playerCalledSet && toBall < landing.time * 8 + 1.1
+    const playerOwnsBall = ballIncoming && !avatarUnavailable(player) && !playerCalledSet && toBall < landing.time * 8 + 1.1
       && (toBall < 1.3 || (player.vx * toBallX + player.vz * toBallZ) / toBall > 2);
     const assisting = !playerOwnsBall && state.userActed && (ballIncoming || playerCalledSet || mateSetFinish) && mate.assistCooldown <= 0 && state.touchCooldown <= 0 && mateDistance < 8.5 && (playerDistance > 2.2 || playerCalledSet || mateSetFinish);
     const setterCall = playerCalledSet && state.lastTouch === 'you' && state.mateSetSpot;
@@ -2764,7 +2764,7 @@ function updateMate(dt) {
 // They never claim a touch, but their movement makes the 3v3 court read as a
 // living team instead of two decorative statues.
 function updateWing(a, goldSide, dt) {
-  if (a.ragdoll?.active || state.screen !== 'live') return;
+  if (avatarUnavailable(a) || state.screen !== 'live') return;
   const cpuWingFinish = a === cpuWing && !goldSide && state.cpuWingAssistRally === state.roundRally && (state.lastTouch === 'cpu' || state.lastTouch === 'cpuMate') && state.cpuSetUp > 0;
   const wingFinish = (a === mateWing && goldSide && state.mateWingAssistRally === state.roundRally && state.lastTouch === 'mate' && state.userActed) || cpuWingFinish;
   if (wingFinish) {
@@ -2868,6 +2868,16 @@ function updateAvatar(a, dt, input = false) {
   if (a.ragdoll?.active) {
     a.energy = clamp(a.energy + dt * 18, 0, 100);
     a.actionTimer = Math.max(0, a.actionTimer - dt);
+    return;
+  }
+  // The stand-up blend owns the root until it completes.  Do not let input,
+  // gravity, or a buffered jump move a recovering mannequin into a live touch
+  // window before the ragdoll has visually settled.
+  if (a.ragdoll?.mode === 'recover') {
+    a.vx = 0; a.vz = 0; a.vy = 0;
+    a.energy = clamp(a.energy + dt * 18, 0, 100);
+    a.actionTimer = Math.max(0, a.actionTimer - dt);
+    a.trickCooldown = Math.max(0, (a.trickCooldown || 0) - dt);
     return;
   }
   const recoveryBlend = a.ragdoll?.mode === 'recover'
@@ -3063,10 +3073,10 @@ function updateCpu(dt) {
     cpu.vz = lerp(cpu.vz, az * 6.2, dt * 10);
     if (just.enter && !state.localServeFrame && state.roundRally > 0 && cpu.y < .03) cpu.vy = 10;
   } else {
-    if (cpuIncoming() && (!cpuPlay.next || cpuPlay.next.ragdoll?.active)) {
+    if (cpuIncoming() && (!cpuPlay.next || avatarUnavailable(cpuPlay.next))) {
       const landing = estimateBallLanding(ballGroup.position, ballState, 1.1);
-      const cpuGap = cpu.ragdoll?.active ? Infinity : Math.hypot(landing.x - cpu.x, landing.z - cpu.z);
-      const mateGap = cpuMate.ragdoll?.active ? Infinity : Math.hypot(landing.x - cpuMate.x, landing.z - cpuMate.z);
+      const cpuGap = avatarUnavailable(cpu) ? Infinity : Math.hypot(landing.x - cpu.x, landing.z - cpu.z);
+      const mateGap = avatarUnavailable(cpuMate) ? Infinity : Math.hypot(landing.x - cpuMate.x, landing.z - cpuMate.z);
       cpuPlay.next = cpuGap <= mateGap ? cpu : cpuMate;
       cpuPlay.gap = Math.min(cpuGap, mateGap);
     }
@@ -3080,7 +3090,7 @@ function cpuIncoming() {
 }
 
 function driveCpu(a, partner, dt) {
-  if (a.ragdoll?.active) return;
+  if (avatarUnavailable(a)) return;
   const tier = cpuTier();
   const ball = ballGroup.position;
   const touches = cpuPlay.touches;
@@ -3195,7 +3205,7 @@ function keepCpuLanes() {
 }
 
 function faceAvatarToBall(a) {
-  if (a.ragdoll?.active) return;
+  if (avatarUnavailable(a)) return;
   // Keep the player chest heading stable during the spike so the hitting elbow clears the head.
   if (a === player && a.action === 'spike') return;
   // A set commits the teammate's torso toward the launch lane. Do not let the
@@ -3214,6 +3224,14 @@ function ballwardImpulse(a, strength = 3.2, lift = 2.4) {
   const dx = ballGroup.position.x - a.x, dz = ballGroup.position.z - a.z;
   const len = Math.max(.001, Math.hypot(dx, dz));
   return { x: dx / len * strength, y: lift, z: dz / len * strength };
+}
+
+// A recovering mannequin is still down for gameplay purposes.  Treating only
+// `active` as unavailable let a just-landed ragdoll accept a touch or get
+// selected by the CPU during its stand-up blend, which bypassed the recovery
+// beat and made contact look like a teleport.
+function avatarUnavailable(a) {
+  return !!a?.ragdoll?.active || a?.ragdoll?.mode === 'recover';
 }
 
 function glideBallToContact(target, duration = .075) {
@@ -3298,7 +3316,7 @@ function updateBall(dt) {
   // every attack into a magnet save.
   if (state.mode === 'cpu' && (state.lastTouch === 'you' || state.lastTouch === 'mate' || state.lastTouch === 'mateWing') && state.setUpSpike && state.cpuBlockAttemptRally !== state.roundRally && ballGroup.position.z > -.55 && ballGroup.position.z < .85 && ballGroup.position.y > 2.75 && ballState.vz > .5 && state.cpuCooldown <= 0) {
     const tier = cpuTier();
-    const blockers = [cpu, cpuMate].filter(a => !a.ragdoll?.active);
+    const blockers = [cpu, cpuMate].filter(a => !avatarUnavailable(a));
     const blocker = blockers.sort((a, b) => Math.hypot(ballGroup.position.x - a.x, ballGroup.position.z - (a.z - .32)) - Math.hypot(ballGroup.position.x - b.x, ballGroup.position.z - (b.z - .32)))[0];
     // Resolve the hands at the actual tape plane, in front of the blocker.
     // The old root-relative point was almost a metre behind the net, so a
@@ -3330,7 +3348,7 @@ function updateBall(dt) {
     // A high set belongs to the opposite gold player. Resolve the finish
     // against that player's forward hand envelope so the pair visibly plays
     // receive -> set -> spike instead of the first defender self-setting.
-    const hitter = cpuPlay.next && !cpuPlay.next.ragdoll?.active ? cpuPlay.next : cpu;
+    const hitter = cpuPlay.next && !avatarUnavailable(cpuPlay.next) ? cpuPlay.next : cpu;
     const facingX = Math.sin(hitter.facing || 0), facingZ = Math.cos(hitter.facing || 0);
     const contactY = hitter.y + (hitter.y > .5 ? 2.42 : ballGroup.position.y > 2.25 ? 1.95 : 1.28);
     const contactX = hitter.x + facingX * .42;
@@ -3364,11 +3382,11 @@ function updateBall(dt) {
   const cpuPartnerBall = (state.lastTouch === 'cpu' || state.lastTouch === 'cpuMate' || state.lastTouch === 'cpuWing') && !!cpuPlay.next;
   if (state.mode === 'cpu' && state.cpuSetUp <= 0 && ballGroup.position.z > .7 && (ballState.vz > 0 || cpuPartnerBall) && state.cpuCooldown <= 0 && ballGroup.position.y < 4.8) {
     const tier = cpuTier();
-    const planned = cpuPlay.next && !cpuPlay.next.ragdoll?.active ? cpuPlay.next : null;
+    const planned = cpuPlay.next && !avatarUnavailable(cpuPlay.next) ? cpuPlay.next : null;
     const defenders = planned ? [planned, planned === cpu ? cpuMate : cpu] : [cpu, cpuMate];
     let defender = null, bestContact = Infinity, bestHorizontal = Infinity, bestReach = 0;
     for (const candidate of defenders) {
-      if (candidate.ragdoll?.active) continue;
+      if (avatarUnavailable(candidate)) continue;
       // A blocker in the air at the tape blocks or misses; only a grounded defender digs.
       if (cpuPlay.touches === 0 && candidate.y > .25 && candidate.z < 2.4 && ballGroup.position.y > 2.75) continue;
       const facingX = Math.sin(candidate.facing || 0), facingZ = Math.cos(candidate.facing || 0);
@@ -4170,7 +4188,7 @@ function update(dt, t) {
     // Space, only explains itself.
     inputBuffer[key] -= dt;
     const before = state.rally;
-    const couldTouch = state.screen === 'live' && state.hitstop <= 0 && state.touchCooldown <= 0 && !player.ragdoll?.active;
+    const couldTouch = state.screen === 'live' && state.hitstop <= 0 && state.touchCooldown <= 0 && !avatarUnavailable(player);
     if (state.screen === 'live' && state.hitstop <= 0) tryTouch(action);
     if (state.rally !== before) delete inputBuffer[key];
     else if (inputBuffer[key] <= 0) {
