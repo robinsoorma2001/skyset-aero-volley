@@ -2323,6 +2323,9 @@ function playerServe() {
 
 function tryTouch(type) {
   if (state.screen !== 'live' || state.touchCooldown > 0 || avatarUnavailable(player)) return;
+  // The opening ball is a deliberate Enter serve. Do not let a buffered
+  // receive or set accidentally skip the serve and start a free rally.
+  if (state.roundRally === 0 && !state.cpuServe) { setMessage('serve first · Enter'); return; }
   // One player may not play the ball twice in a row.
   if (state.lastTouch === 'you' && state.roundRally > 0) { setMessage('one touch each · leave the next one'); return; }
   let shotType = type;
@@ -3348,7 +3351,15 @@ function updateBall(dt) {
     ballState.contactElapsed += dt;
     let contactProgress = clamp(ballState.contactElapsed / Math.max(.001, ballState.contactDuration), 0, 1);
     if (ballState.serve) {
-      const q = ballState.serve, z = player.z + q.fz * .32;
+      const q = ballState.serve;
+      // A serve called right beside the tape needs a real runway. Walk the
+      // player back during the visible toss instead of snapping the avatar or
+      // feeding landOnTarget a near-zero net crossing time.
+      if (q.toss && q.side * player.z > -1.8) {
+        player.z -= q.side * 2.6 * dt;
+        player.vz = Math.min(0, player.vz * q.side) * q.side;
+      }
+      const z = player.z + q.fz * .32;
       const rise = q.toss ? clamp((contactProgress - .39) / .61, 0, 1) : 1;
       ballState.contactTarget.set(player.x + q.fx * .32, 2.30 + player.y - .90 * (1 - rise) * (1 - rise), q.side > 0 ? Math.min(z, -.32) : Math.max(z, .32));
       if (q.toss) contactProgress = smoothstep(contactProgress / .39);
@@ -3362,13 +3373,7 @@ function updateBall(dt) {
     if (ballState.serve) {
       const q = ballState.serve;
       const w = solveBallisticVelocity(ballGroup.position, q.target, .98, NET_TOP_Y + .50, true, 1.25);
-      // A serve claimed within a step of the tape already has a deliberately
-      // high net-clear solution. The driven-path correction is meant for
-      // normal court-length shots, and its near-edge clearance sample can
-      // divide by a tiny crossing time and create a roof-piercing moonball.
-      const nearNetServe = Math.abs(ballGroup.position.z) < 1.5;
-      if (!nearNetServe) landOnTarget(w, ballGroup.position, q.target, ballState.topspin, true, ballState.curveX);
-      else w.vy = clamp(w.vy, 5.8, 10.8);
+      landOnTarget(w, ballGroup.position, q.target, ballState.topspin, true, ballState.curveX);
       ballState.vx = w.vx; ballState.vy = w.vy; ballState.vz = w.vz; ballState.serve = null;
     }
     ballState.contactTarget = null;
@@ -3385,7 +3390,8 @@ function updateBall(dt) {
     // Follow the player's hand until the authored toss starts. This removes
     // the old mid-air respawn loop and keeps the opening cue stable on every map.
     const handY = player.y + 1.38 + Math.sin(performance.now() * .0028) * .018;
-    const hand = v(player.x, handY, player.z + .32);
+    const face = getLookBasis(look.yaw, 0).flatForward;
+    const hand = v(player.x + face.x * .32, handY, player.z + face.z * .32);
     ballGroup.position.lerp(hand, clamp(dt * 18, 0, 1));
     ballState.vx = 0; ballState.vy = 0; ballState.vz = 0;
     ballState.bounces = 0; ballState.netLock = 0; trailReady = false;
