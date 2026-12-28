@@ -457,9 +457,12 @@ function applyRagdollVisuals(a) {
   // head at a readable minimum gap from the chest.
   const headDelta = hWorld.clone().sub(tWorld);
   const headGap = headDelta.length();
-  if (headGap < .46) {
+  // The torso shell reaches roughly .36m from its center and the head shell
+  // is about .15m in radius. A .54m center gap keeps the glossy pieces visibly
+  // separate through fast spins instead of letting their shells kiss.
+  if (headGap < .54) {
     const fallback = headGap > .0001 ? headDelta.normalize() : v(0, 1, 0).applyQuaternion(torsoQ).normalize();
-    hWorld.copy(tWorld).addScaledVector(fallback, .46);
+    hWorld.copy(tWorld).addScaledVector(fallback, .54);
   }
 
   // Track the real simulated torso position in world XZ and height.
@@ -3844,6 +3847,19 @@ function poseAvatar(a, t, dt = .016) {
     lR = blendLimb(snap.legR, lR);
   }
 
+  // Keep the source-style detached head readable while the physical snapshot
+  // blends back to the upright pose. Rapier can leave the recovery snapshot
+  // inside the torso for a few frames even when the active tumble was clear.
+  const recoveryHeadDelta = finalHead.clone().sub(finalTorso);
+  const recoveryHeadGap = recoveryHeadDelta.length();
+  if (recoveryHeadGap < .54) {
+    const fallback = recoveryHeadGap > .0001
+      ? recoveryHeadDelta.normalize()
+      : v(0, 1, 0).applyQuaternion(finalTorsoQ).normalize();
+    finalHead.copy(finalTorso).addScaledVector(fallback, .54);
+  }
+  finalHead.y = Math.max(.165, finalHead.y);
+
   // Contacts have a short wind-up in the reels. Blend the solved target pose
   // over roughly 80ms so hands, torso and feet travel into the action instead
   // of snapping on the contact frame. This is visual smoothing only, so the
@@ -3858,6 +3874,18 @@ function poseAvatar(a, t, dt = .016) {
   finalTorso = smoothPoint('torso', finalTorso);
   finalTorsoQ = cache.torsoQ ? cache.torsoQ.slerp(finalTorsoQ, poseBlend).clone() : (cache.torsoQ = finalTorsoQ.clone());
   finalHead = smoothPoint('head', finalHead);
+  // The pose cache smooths torso and head independently. Re-apply the same
+  // clearance after that smoothing so recovery cannot briefly pull the head
+  // back through the chest on the rendered frame.
+  const renderedHeadDelta = finalHead.clone().sub(finalTorso);
+  const renderedHeadGap = renderedHeadDelta.length();
+  if (renderedHeadGap < .54) {
+    const fallback = renderedHeadGap > .0001
+      ? renderedHeadDelta.normalize()
+      : v(0, 1, 0).applyQuaternion(finalTorsoQ).normalize();
+    finalHead.copy(finalTorso).addScaledVector(fallback, .54);
+  }
+  finalHead.y = Math.max(.165, finalHead.y);
   const smoothPelvis = smoothPoint('pelvis', pelvisPos);
 
   p.torso.position.copy(finalTorso);
