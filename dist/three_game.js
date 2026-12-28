@@ -2971,6 +2971,8 @@ function keepCpuLanes() {
 
 function faceAvatarToBall(a) {
   if (a.ragdoll?.active) return;
+  // Keep the player chest heading stable during the spike so the hitting elbow clears the head.
+  if (a === player && a.action === 'spike') return;
   // A set commits the teammate's torso toward the launch lane. Do not let the
   // generic post-touch look-at pass swivel it back toward a moving ball during
   // the same contact glide. The hands and ball remain aligned to this heading.
@@ -3402,7 +3404,7 @@ function poseAvatar(a, t, dt = .016) {
   // source-like silhouette without changing the hit envelope or trajectory.
   const airSpikeArch = isSpike && airborne ? Math.sin(Math.PI * smoothstep(actionProg)) * .20 : 0;
   const targetPitch = clamp(localFwd * .034 + accelFwd * .005 + readyLean + (isReceive ? .32 : isServe ? lerp(.12, -.12, smoothstep(actionProg)) : isSet ? -.08 : isSpike ? lerp(-.28, .38, smoothstep(actionProg)) + airSpikeArch : cocked ? -.24 : isDive ? 1.36 : isTrick ? .42 * trickWave : 0), -.70, isDive ? 1.36 : .86);
-  const targetRoll = clamp(-localRight * .032 - accelRight * .004 + (a.wallRun ? -a.wallSide * .48 : 0), -.62, .62);
+  const targetRoll = clamp(-localRight * .032 - accelRight * .004 + (a.wallRun ? -a.wallSide * .48 : 0) + (isSpike ? (a.strikeSide ?? 1) * .26 : 0), -.62, .62);
   const spikeSide = a.strikeSide ?? a.cockSide ?? 1;
   // AEROSET loads the hitting shoulder back during the wind-up, then drives
   // it forward through contact. The old sign reversed that readable torso arc.
