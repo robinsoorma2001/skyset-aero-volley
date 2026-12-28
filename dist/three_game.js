@@ -2472,11 +2472,17 @@ function launchMate() {
   const meetP = .42, meetT = meetP * .78;
   const meetX = ballGroup.position.x + ballState.vx * meetT, meetZ = ballGroup.position.z + ballState.vz * meetT;
   const meetY = ballGroup.position.y + ballState.vy * meetT - .5 * mapGravity() * meetT * meetT;
-  mate.launchTarget.set(clamp(mate.x + (meetX - mate.x) / meetP, -9, 9), 0, clamp(mate.z + (meetZ - mate.z) / meetP, -7, -.7));
-  // The launch pose uses the overhead set hand envelope at roughly 2.02 m
-  // above the root. Calibrate the arc to that hand height so the ball stays
-  // above and in front of the head instead of passing through the mannequin.
-  mate.launchPeak = clamp((meetY - 2.02) / .81, .9, 4.6);
+  // Keep the root a short step behind the predicted ball so the raised hands
+  // meet it in front of the head. The source silhouette reads as a forward
+  // reach, not a ball passing through the mannequin's skull.
+  const aimDx = meetX - mate.x, aimDz = meetZ - mate.z, aimLen = Math.max(.001, Math.hypot(aimDx, aimDz));
+  const forwardX = aimDx / aimLen, forwardZ = aimDz / aimLen;
+  mate.facing = Math.atan2(forwardX, forwardZ);
+  const handMeetX = meetX - forwardX * .26, handMeetZ = meetZ - forwardZ * .26;
+  mate.launchTarget.set(clamp(mate.x + (handMeetX - mate.x) / meetP, -9, 9), 0, clamp(mate.z + (handMeetZ - mate.z) / meetP, -7, -.7));
+  // The launch pose's raised hands sit about 2.30 m above the root at the
+  // contact beat. Calibrate to that envelope for clean head clearance.
+  mate.launchPeak = clamp((meetY - 2.30) / .81, .9, 4.6);
   mate.launchHit = false;
   mate.launchCooldown = 2.8;
   mate.action = 'launch';
