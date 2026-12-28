@@ -1357,7 +1357,7 @@ function createAvatar(color, accent, name) {
     },
     poseCache: null,
     poseTargetCache: null,
-    launchT: 0, launchFrom: v(), launchTarget: v(), launchHit: false, launchCooldown: 0, assistCooldown: 0, assistCount: 0, wallRun: false, wallSide: 0, wallTimer: 0, wallCooldown: 0, trickName: '', trickChargeTimer: 0, trickCharge: 0, strikeSide: null, divePending: null, diveCooldown: 0
+    launchT: 0, launchFrom: v(), launchTarget: v(), launchHit: false, launchCooldown: 0, assistCooldown: 0, assistCount: 0, wallRun: false, wallSide: 0, wallTimer: 0, wallCooldown: 0, trickName: '', trickChargeTimer: 0, trickCharge: 0, strikeSide: null, divePending: null, diveCooldown: 0, diveRecoverFast: false
   };
   root.traverse(o => { if (o.isMesh) { o.castShadow = o.material !== shell; o.receiveShadow = true; } });
   scene.add(root);
@@ -1890,6 +1890,7 @@ function resetAvatarRagdoll(a) {
   a.wallCooldown = 0;
   a.divePending = null;
   a.diveCooldown = 0;
+  a.diveRecoverFast = false;
   a.poseCache = null;
   a.poseTargetCache = null;
 }
@@ -2988,7 +2989,9 @@ function updateAvatar(a, dt, input = false) {
     const wallMap = state.map === 'atrium' || state.map === 'skyrail';
     // Bring the parkour trigger into the playable glass apron. The old 11.25m
     // gate sat outside most rally lanes, making wall-runs a demo-only move.
-    const wallThreshold = 10.25;
+    // Keep the attach step under half a metre so the glass-run entry reads as
+    // a quick magnetic catch rather than a lateral teleport.
+    const wallThreshold = 11.1;
     const outward = a.x > wallThreshold ? wishX > .05 : a.x < -wallThreshold ? wishX < -.05 : false;
     const nearWall = wallMap && Math.abs(a.x) > wallThreshold && a.y > .22 && a.y < 4.2 && (outward || a.wallRun);
     if (!a.wallRun && a.wallCooldown <= 0 && nearWall && inputLength > 0) {
