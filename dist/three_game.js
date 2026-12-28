@@ -645,14 +645,14 @@ const scoreCanvas = document.createElement('canvas'); scoreCanvas.width = 640; s
 function paintWorldScore(you, cpu) {
   scoreCtx.clearRect(0, 0, 640, 170);
   scoreCtx.fillStyle = '#052367'; scoreCtx.fillRect(0, 0, 640, 170);
-  scoreCtx.fillStyle = '#06377f'; scoreCtx.fillRect(18, 18, 604, 134);
+  scoreCtx.fillStyle = '#041a3c'; scoreCtx.fillRect(18, 18, 604, 134);
   scoreCtx.strokeStyle = '#7cf7ff'; scoreCtx.lineWidth = 8; scoreCtx.strokeRect(6, 6, 628, 158);
   scoreCtx.strokeStyle = '#3c8fca'; scoreCtx.lineWidth = 3; scoreCtx.beginPath(); scoreCtx.moveTo(320, 28); scoreCtx.lineTo(320, 142); scoreCtx.stroke();
   scoreCtx.font = '900 82px ui-monospace, monospace'; scoreCtx.textAlign = 'center';
-  scoreCtx.fillStyle = '#ffe238'; scoreCtx.fillText(String(you).padStart(2, '0'), 210, 112);
-  scoreCtx.fillStyle = '#ff9ac9'; scoreCtx.fillText(String(cpu).padStart(2, '0'), 430, 112);
+  scoreCtx.fillStyle = '#d6fffa'; scoreCtx.shadowColor = '#19e6d0'; scoreCtx.shadowBlur = 18; scoreCtx.fillText(String(you).padStart(2, '0'), 210, 112);
+  scoreCtx.fillText(String(cpu).padStart(2, '0'), 430, 112); scoreCtx.shadowBlur = 0;
 }
-paintWorldScore(0, 0); const scoreTexture = new THREE.CanvasTexture(scoreCanvas); const scorePanel = new THREE.Mesh(new THREE.PlaneGeometry(6.1, 1.62), new THREE.MeshBasicMaterial({ map: scoreTexture, transparent: true, side: THREE.DoubleSide })); scorePanel.position.set(0, 8.72, 14.32); scorePanel.rotation.y = Math.PI; hall.add(scorePanel);
+paintWorldScore(0, 0); const scoreTexture = new THREE.CanvasTexture(scoreCanvas); scoreTexture.colorSpace = THREE.SRGBColorSpace; const scorePanel = new THREE.Mesh(new THREE.PlaneGeometry(6.1, 1.62), new THREE.MeshBasicMaterial({ map: scoreTexture, transparent: true, toneMapped: false, side: THREE.DoubleSide })); scorePanel.position.set(0, 8.72, 14.32); scorePanel.rotation.y = Math.PI; hall.add(scorePanel);
 for (const x of [-2.6, 2.6]) box([.14, 9, .14], [x, 4.5, 14.45], frameMat, hall);
 let worldScoreKey = '';
 function updateWorldScore() {
@@ -3576,8 +3576,8 @@ function poseAvatar(a, t, dt = .016) {
     const bend = clamp(speedNorm, 0, 1) * .16;
     elbowL = shoulderL.clone().add(v(-.05, -.30 + Math.abs(pump) * .08, .03 - pump * .65));
     elbowR = shoulderR.clone().add(v(.05, -.30 + Math.abs(pump) * .08, .03 + pump * .65));
-    handL = elbowL.clone().add(v(-.01, -.31 + bend, .07 - pump * .9 + bend * 1.4));
-    handR = elbowR.clone().add(v(.01, -.31 + bend, .07 + pump * .9 + bend * 1.4));
+    handL = elbowL.clone().add(v(-.05, -.335 + bend, .04 - pump * .9 + bend * 1.4));
+    handR = elbowR.clone().add(v(.05, -.335 + bend, .04 + pump * .9 + bend * 1.4));
   }
 
   // Contact poses are solved from the live ball instead of stopping at a
