@@ -1633,10 +1633,16 @@ function computePlayerShotFromLookRay(type, fromPos, pace = 1) {
   return { ...solved, target };
 }
 
+const NAME_ONLY_CUES = new Set([
+  'spike line', 'high set', 'perfect receive', 'cpu return · body contact', 'cpu mate return · zone covered',
+  'cpu set · close the hitter', 'cpu dug the corner', 'cpu mate dug the corner', 'cpu finish · read the hitter',
+  'cpu wing finish · find the next seam', 'teammate dig · stay in the play'
+]);
 function setMessage(text) {
   // Action prompts should be event cues, not a constantly refreshed subtitle.
   // Repeated simulation branches can call setMessage every frame, so keep the
   // current cue's original expiry instead of pinning it on screen.
+  if (state.screen === 'live' && NAME_ONLY_CUES.has(text)) return;
   if (state.screen === 'live' && (state.message === text || state.messageCooldown > 0)) return;
   state.message = text;
   const inRally = state.screen === 'live' && (state.roundRally > 0 || state.userActed || state.engaged);
