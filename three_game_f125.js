@@ -1900,6 +1900,7 @@ function computeMatchGrade() {
   }
   // A closed set should feel like a result, even when the player chose a
   // low-style route. Keep the earned-rally score above the result floor.
+  if (won) return score >= 28 ? 'S' : 'A';
   return score >= 28 ? 'S' : score >= 19 ? 'A' : score >= 10 ? 'B' : 'C';
 }
 window.__aeroReplay = () => replayBuffer.events.map(event => ({ ...event }));
