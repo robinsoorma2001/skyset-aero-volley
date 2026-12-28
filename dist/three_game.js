@@ -2632,9 +2632,12 @@ function updateWing(a, goldSide, dt) {
     if (a.y < 0) { a.y = 0; a.vy = 0; }
   }
   if (wingFinish && (goldSide ? state.mateWingAssistDelay : state.cpuWingAssistDelay) <= 0) {
+    // Only the player-side wing should yield to a nearby player contest.
+    // A CPU wing must keep its own contact window even when the opponent is
+    // close to the tape on the other side of the net.
     const playerDistance = goldSide
       ? Math.hypot(ballGroup.position.x - player.x, ballGroup.position.z - player.z)
-      : Math.min(Math.hypot(ballGroup.position.x - player.x, ballGroup.position.z - player.z), Math.hypot(ballGroup.position.x - mate.x, ballGroup.position.z - mate.z));
+      : Infinity;
     const contactY = a.y + (a.y > .25 ? 2.08 : 1.5);
     const contact = Math.hypot(ballGroup.position.x - a.x, ballGroup.position.z - a.z, ballGroup.position.y - contactY);
     const flat = Math.hypot(ballGroup.position.x - a.x, ballGroup.position.z - a.z), by = ballGroup.position.y;
