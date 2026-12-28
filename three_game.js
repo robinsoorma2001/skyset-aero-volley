@@ -319,7 +319,7 @@ function captureRagdollSnapshot(a) {
   return {
     torso: toLocal(readW('torso')),
     torsoQ: torsoLocalQ,
-    head: toLocal(readW('head')),
+    head: r.active && p.ragdollLast?.head ? toLocal(p.ragdollLast.head) : toLocal(readW('head')),
     armL: p.ragdollLast ? p.ragdollLast.armL.map(pt => toLocal(pt)) : [toLocal(readW('torso')), toLocal(readW('upperL')), toLocal(readW('lowerL'))],
     armR: p.ragdollLast ? p.ragdollLast.armR.map(pt => toLocal(pt)) : [toLocal(readW('torso')), toLocal(readW('upperR')), toLocal(readW('lowerR'))],
     legL: p.ragdollLast ? p.ragdollLast.legL.map(pt => toLocal(pt)) : [toLocal(readW('pelvis')), toLocal(readW('thighL')), toLocal(readW('shinL'))],
@@ -450,6 +450,18 @@ function applyRagdollVisuals(a) {
   const pRot = b.pelvis.rotation();
   const pelvisQ = new THREE.Quaternion(pRot.x, pRot.y, pRot.z, pRot.w);
 
+  // Keep the floating source-style head visibly detached during tumbles.
+  // Rapier's spherical neck joint is intentionally loose for the floppy
+  // silhouette, but it can let the head center pass inside the torso during
+  // a fast spin. Preserve the physical tumble while keeping the rendered
+  // head at a readable minimum gap from the chest.
+  const headDelta = hWorld.clone().sub(tWorld);
+  const headGap = headDelta.length();
+  if (headGap < .46) {
+    const fallback = headGap > .0001 ? headDelta.normalize() : v(0, 1, 0).applyQuaternion(torsoQ).normalize();
+    hWorld.copy(tWorld).addScaledVector(fallback, .46);
+  }
+
   // Track the real simulated torso position in world XZ and height.
   a.x = tWorld.x;
   a.z = tWorld.z;
@@ -501,6 +513,7 @@ function applyRagdollVisuals(a) {
 
   // Store world points for smooth recovery blend once ragdoll settles.
   p.ragdollLast = {
+    head: hWorld.clone(),
     armL: [shL, elbowL, handL],
     armR: [shR, elbowR, handR],
     legL: [hpL, kneeL, footL],
@@ -2505,7 +2518,7 @@ function updateMate(dt) {
     // The close player owns the third touch. A distant player gets a real wing-player finish.
     const mateSetFinish = false;
     const toBallX = landing.x - player.x, toBallZ = landing.z - player.z, toBall = Math.hypot(toBallX, toBallZ);
-    const playerOwnsBall = ballIncoming && !playerCalledSet && toBall < landing.time * 8 + 1.1
+    const playerOwnsBall = ballIncoming && !player.ragdoll?.active && !playerCalledSet && toBall < landing.time * 8 + 1.1
       && (toBall < 1.3 || (player.vx * toBallX + player.vz * toBallZ) / toBall > 2);
     const assisting = !playerOwnsBall && state.userActed && (ballIncoming || playerCalledSet || mateSetFinish) && mate.assistCooldown <= 0 && state.touchCooldown <= 0 && mateDistance < 8.5 && (playerDistance > 2.2 || playerCalledSet || mateSetFinish);
     const setterCall = playerCalledSet && state.lastTouch === 'you' && state.mateSetSpot;
