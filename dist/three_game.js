@@ -1029,18 +1029,14 @@ function wallRipple(side, y, z) {
 }
 
 function createAeroShellMaterial() {
-  return new THREE.MeshPhysicalMaterial({
-    color: 0xffffff,
-    roughness: .02,
-    metalness: 0,
-    clearcoat: 1,
-    clearcoatRoughness: .015,
-    transparent: true,
-    opacity: .20,
-    depthWrite: false,
-    envMapIntensity: 2.6,
-    side: THREE.FrontSide
-  });
+  // AEROSET's candy-gloss reads as a soft pale rim around saturated cores.
+  // Keep the effect shell-only so joint gaps and detached limbs stay readable.
+  const m = new THREE.MeshBasicMaterial({ color: 0xfff4fb, transparent: true, depthWrite: false });
+  m.onBeforeCompile = shader => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRimN; varying vec3 vRimV;').replace('#include <project_vertex>', '#include <project_vertex>\nvRimN = normalMatrix * normal; vRimV = -mvPosition.xyz;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRimN; varying vec3 vRimV;').replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = smoothstep(.45, .95, 1.0 - abs(dot(normalize(vRimN), normalize(vRimV)))) * .9;');
+  };
+  return m;
 }
 
 // AEROSET torso: narrow rounded shoulders widening to a broad, nearly flat base.
@@ -1195,13 +1191,13 @@ const shadowMaterial = new THREE.MeshBasicMaterial({ map: shadowTexture, transpa
 
 function createAvatar(color, accent, name) {
   // Sleek AEROSET stickman: slender tapered pear torso, compact floating head, thin continuous noodle limbs with crisp air gaps.
-  const body = mat(color, { roughness: .075, metalness: .01, clearcoat: 1, clearcoatRoughness: .022, emissive: color, emissiveIntensity: .045 });
+  const body = mat(color, { roughness: .075, metalness: .01, clearcoat: 1, clearcoatRoughness: .022, emissive: color, emissiveIntensity: .18 });
   const shell = createAeroShellMaterial();
   const root = new THREE.Group();
   const torso = new THREE.Mesh(createPearGeometry(), body); torso.scale.set(.83, 1.0, .70); root.add(torso);
   const torsoShell = new THREE.Mesh(createPearGeometry(), shell); torsoShell.scale.set(.86, 1.04, .74); root.add(torsoShell);
   const head = new THREE.Mesh(new THREE.SphereGeometry(.15, 22, 16), body); root.add(head);
-  const headShellMaterial = shell.clone(); headShellMaterial.opacity = .14;
+  const headShellMaterial = createAeroShellMaterial();
   const headShell = new THREE.Mesh(new THREE.SphereGeometry(.172, 22, 16), headShellMaterial); root.add(headShell);
   const armL = createNoodleLimb(body, shell, RIG.armR0), armR = createNoodleLimb(body, shell, RIG.armR0);
   const legL = createNoodleLimb(body, shell, RIG.legR0), legR = createNoodleLimb(body, shell, RIG.legR0);
