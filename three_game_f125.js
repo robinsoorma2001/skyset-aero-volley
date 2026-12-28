@@ -88,7 +88,7 @@ floorMat.specularIntensity = .23;
 const frameMat = mat(0x052e87, { roughness: .18, metalness: .45, clearcoat: .86 });
 const glassMat = mat(0x28c6f1, { roughness: .05, transparent: true, opacity: .07, side: THREE.DoubleSide });
 const whiteMat = mat(0xe9ffff, { roughness: .16, clearcoat: 1 });
-const courtLineMat = mat(0xe9ffff, { roughness: .18, clearcoat: .8 });
+const courtLineMat = mat(0xe9ffff, { roughness: .4, clearcoat: .3, emissive: 0xe9ffff, emissiveIntensity: .55 });
 const cyanMat = new THREE.MeshBasicMaterial({ color: 0x9cffff, transparent: true, opacity: .84 });
 const glowMat = new THREE.MeshBasicMaterial({ color: 0xa8ffff, transparent: true, opacity: .18, side: THREE.DoubleSide });
 
@@ -701,7 +701,7 @@ function redrawFloor(mapId) {
     const tile = 64; for (let y = 0; y < 512; y += tile) for (let x = 0; x < 512; x += tile) if (((x / tile) + (y / tile)) % 2 === 0) { ctx.fillStyle = 'rgba(255,223,152,.25)'; ctx.fillRect(x, y, tile, tile); }
     ctx.strokeStyle = 'rgba(255,255,255,.62)'; ctx.lineWidth = 3; for (let i = 0; i <= 512; i += tile) { ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 512); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(512, i); ctx.stroke(); }
   } else {
-    ctx.strokeStyle = 'rgba(175,255,255,.22)'; ctx.lineWidth = 5;
+    ctx.strokeStyle = 'rgba(175,255,255,.05)'; ctx.lineWidth = 5;
     for (let i = -120; i < 620; i += 72) { ctx.beginPath(); ctx.moveTo(i, 512); ctx.quadraticCurveTo(i + 80, 360, i + 160, 0); ctx.stroke(); }
   }
   floorTexture.repeat.set(mapId === 'pool' ? 8 : mapId === 'beach' ? 5 : 1.4, mapId === 'pool' ? 6.7 : mapId === 'beach' ? 4.2 : 1.1);
@@ -782,6 +782,7 @@ function applyMap(mapId = 'atrium') {
   // the deep arcade blue here made the near baseline read as a dark bar at the
   // bottom of the over-shoulder viewport.
   courtLineMat.color.setHex(state.map === 'arcade' ? 0x16458f : state.map === 'beach' ? 0xfff1bd : 0xe9ffff);
+  courtLineMat.emissive.copy(courtLineMat.color); // glow in the line's own color, so Solar Matrix keeps its dark lines
   scene.background.setHex(cfg.bg); scene.fog.color.set(WORLDS[state.map].sky[2]); scene.fog.near = 45; scene.fog.far = 135; horizonSkirt.material.color.set(WORLDS[state.map].sky[2]);
   redrawSky(state.map); redrawLand(state.map); redrawFloor(state.map);
   hill.material.color.setHex(state.map === 'pool' ? 0x3bd8a1 : state.map === 'beach' ? 0x55c98c : state.map === 'arcade' ? 0x7f54c8 : 0x4cc56b);
@@ -834,7 +835,7 @@ function applyMap(mapId = 'atrium') {
     }
     // Thick cobalt steel columns give the hall a real architectural rhythm.
     // They stay behind the play lanes and leave the scoreboard sightline open.
-    const steelColumnMat = mat(0x062d7d, { roughness: .14, metalness: .52, clearcoat: .88, clearcoatRoughness: .04 });
+    const steelColumnMat = mat(0x6f9cc8, { roughness: .42, metalness: .12, clearcoat: .5, clearcoatRoughness: .2 });
     for (const x of [-12, -6, 6, 12]) {
       box([.26, 11.8, .30], [x, 5.9, 14.22], steelColumnMat, mapSetGroup);
       box([.26, 11.8, .30], [x, 5.9, -14.22], steelColumnMat, mapSetGroup);
@@ -1172,10 +1173,10 @@ function wallRipple(side, y, z) {
 function createAeroShellMaterial() {
   // AEROSET's candy-gloss reads as a soft pale rim around saturated cores.
   // Keep the effect shell-only so joint gaps and detached limbs stay readable.
-  const m = new THREE.MeshBasicMaterial({ color: 0xfff4fb, transparent: true, depthWrite: false });
+  const m = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false });
   m.onBeforeCompile = shader => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRimN; varying vec3 vRimV;').replace('#include <project_vertex>', '#include <project_vertex>\nvRimN = normalMatrix * normal; vRimV = -mvPosition.xyz;');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRimN; varying vec3 vRimV;').replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = smoothstep(.45, .95, 1.0 - abs(dot(normalize(vRimN), normalize(vRimV)))) * .9;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRimN; varying vec3 vRimV;').replace('#include <opaque_fragment>', '#include <opaque_fragment>\nfloat rim = 1.0 - abs(dot(normalize(vRimN), normalize(vRimV)));\ngl_FragColor.rgb = mix(vec3(.62, .54, .84), vec3(1.0, .88, .95), smoothstep(.70, .98, rim));\ngl_FragColor.a = smoothstep(.34, .52, rim) * .50 + smoothstep(.78, 1.0, rim) * .42;');
   };
   return m;
 }
@@ -1319,7 +1320,7 @@ function updateNoodleLimb(limb, p0, p1, p2, r0, r1, forceNormals = false) {
   };
   updateMesh(limb.core, 1.0);
   // A visible gel rim keeps the pill silhouette readable against the cobalt glass.
-  updateMesh(limb.shell, 1.05);
+  updateMesh(limb.shell, 1.22);
 }
 
 const shadowCanvas = document.createElement('canvas'); shadowCanvas.width = 64; shadowCanvas.height = 64;
@@ -1342,10 +1343,10 @@ function createAvatar(color, accent, name) {
   const shell = createAeroShellMaterial();
   const root = new THREE.Group();
   const torso = new THREE.Mesh(createPearGeometry(), body); torso.scale.set(1.0, 1.0, .84); root.add(torso);
-  const torsoShell = new THREE.Mesh(createPearGeometry(), shell); torsoShell.scale.set(1.015, 1.015, .855); root.add(torsoShell);
+  const torsoShell = new THREE.Mesh(createPearGeometry(), shell); torsoShell.scale.set(1.22, 1.09, 1.05); root.add(torsoShell);
   const head = new THREE.Mesh(new THREE.SphereGeometry(.15, 22, 16), body); root.add(head);
   const headShellMaterial = createAeroShellMaterial();
-  const headShell = new THREE.Mesh(new THREE.SphereGeometry(.156, 22, 16), headShellMaterial); root.add(headShell);
+  const headShell = new THREE.Mesh(new THREE.SphereGeometry(.180, 28, 20), headShellMaterial); root.add(headShell);
   const armL = createNoodleLimb(body, shell, RIG.armR0), armR = createNoodleLimb(body, shell, RIG.armR0);
   const legL = createNoodleLimb(body, shell, RIG.legR0), legR = createNoodleLimb(body, shell, RIG.legR0);
   for (const limb of [armL, armR, legL, legR]) { root.add(limb.core, limb.shell); limb.core.castShadow = true; limb.core.frustumCulled = false; limb.shell.frustumCulled = false; }
@@ -1473,7 +1474,7 @@ function updateBallTrail() {
 
 const state = { screen: 'menu', mode: 'cpu', map: 'atrium', scoreYou: 0, scoreCpu: 0, set: 1, rally: 0, roundRally: 0, grace: 0, pointTimer: 0, roundTime: 0, callout: 0, screenShake: 0, hitstop: 0, still: false, paused: false, slowMo: 0, slowFactor: .28, styleMeter: 0, message: 'ready on serve', messageTimer: 0, messageCooldown: 0, vQuiet: 0, cpuCooldown: .6, cpuSetUp: 0, setUpSpike: false, mateComboReady: 0, mateSetSpot: null, mateSetAssist: false, mateSetAssistRally: -1, mateWingAssistRally: -1, mateWingAssistDelay: 0, cpuWingAssistRally: -1, cpuWingAssistDelay: 0, touchCooldown: 0, lastTouch: 'cpu', playerTouched: false, userActed: false, serveTossed: false, localServeFrame: false, serveOwner: 'you', cpuServe: false, cpuSaveAttemptRally: -1, cpuBlockAttemptRally: -1, bounces: 0, servePulse: 0, maxRally: 0, boosts: 0, trickSpikes: 0, wipeouts: 0, matchGrade: 'B', cpuDifficulty: 1.5 };
 const MAPS = {
-  atrium: { title: 'SUN DECK', detail: 'open sky · balanced flight', gravity: 17.5, wind: 0, jumpMult: 1, accelMult: 1, brakeMult: 1, wallTimer: .9, netUpdraft: 0, styleBonus: 0, floor: 0x075ac4, frame: 0x052e87, glass: 0x28c6f1, bg: 0x0879ce, accent: 0xffe238 },
+  atrium: { title: 'SUN DECK', detail: 'open sky · balanced flight', gravity: 17.5, wind: 0, jumpMult: 1, accelMult: 1, brakeMult: 1, wallTimer: .9, netUpdraft: 0, styleBonus: 0, floor: 0x075ac4, frame: 0x3f7fb6, glass: 0x28c6f1, bg: 0x0879ce, accent: 0xffe238 },
   pool: { title: 'BLISS MEADOW', detail: 'emerald waterlight · slow loft · ripple lanes', gravity: 15.8, wind: .16, jumpMult: 1, accelMult: .86, brakeMult: .78, wallTimer: .9, netUpdraft: 2.4, styleBonus: 2, floor: 0x0a9b9a, frame: 0x06438d, glass: 0x3be7f0, bg: 0x13b7d3, accent: 0x8efaff },
   beach: { title: 'TIDEGLASS COVE', detail: 'sandbar court · sea breeze · high bounce', gravity: 16.2, wind: .48, jumpMult: 1.04, accelMult: .96, brakeMult: .9, wallTimer: .72, netUpdraft: 1.4, styleBonus: 4, floor: 0xd8c47b, frame: 0x0b5da4, glass: 0x61e8ef, bg: 0x17b9df, accent: 0xfff06a },
   skyrail: { title: 'AURORA HEX', detail: 'midnight glass · wall-kick routes · crosswind', gravity: 14.8, wind: 1.25, jumpMult: 1.08, accelMult: 1, brakeMult: 1, wallTimer: 1.35, netUpdraft: 0, styleBonus: 5, floor: 0x1555c7, frame: 0x24359a, glass: 0x55c9ff, bg: 0x394fd1, accent: 0xfff06a },
@@ -2095,6 +2096,9 @@ function sendBall(from, type = 'receive', opts = {}) {
   // from the pre-glide frame, or a high spike can be calculated as a moonball
   // and die into the tape.
   const launchFrom = ballState.contactTarget ? ballState.contactTarget.clone() : ballGroup.position.clone();
+  // setUpSpike describes the current attack only. Every other touch clears it, so a
+  // dug spike cannot make a CPU blocker jump at a teammate's next receive.
+  if (from !== 'you') state.setUpSpike = type === 'spike' && (from === 'mate' || from === 'mateWing');
   if (from === 'you' || from === 'mate' || from === 'mateWing') {
     cpuPlay.touches = 0; cpuPlay.next = null; cpuPlay.gap = Infinity; cpuPlay.blocker = null;
   } else if (from === 'cpu' || from === 'cpuMate' || from === 'cpuWing') {
@@ -2322,7 +2326,8 @@ function playerServe() {
   const toss = !airborneServe, beat = toss ? .46 : .20;
   ballState.contactTimer = beat;
   ballState.contactDuration = beat;
-  ballState.serve = { target, fx: basis.flatForward.x, fz: basis.flatForward.z, side, toss };
+  // The toss leaves a hand that is still running, so keep its start relative to the player.
+  ballState.serve = { target, fx: basis.flatForward.x, fz: basis.flatForward.z, side, toss, from: ballGroup.position.clone().sub(v(player.x, player.y, player.z)) };
   ballState.fx = null; ballState.beat = null; trailReady = false;
   ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
   // A straight look should produce a straight serve. The previous right-axis
@@ -2343,6 +2348,7 @@ function playerServe() {
 }
 
 // True while the player is holding the ball before Enter.
+const HOLD_X = -.36; // palm offset while holding the serve
 function holdingServe() { return state.screen === 'live' && state.roundRally === 0 && !state.userActed && !state.cpuServe && !ballState.serve; }
 function tryTouch(type) {
   if (state.screen !== 'live' || state.touchCooldown > 0 || avatarUnavailable(player)) return;
@@ -3133,7 +3139,9 @@ function updateAvatar(a, dt, input = false) {
     const contactAction = a === player && ['receive', 'set', 'spike', 'block'].includes(a.action);
     // Square up to the net while hanging under a teammate's set, so the one-arm
     // wind-up reads from behind instead of showing the run-up's side profile.
-    const squareUp = a === player && spikeWindUp(a);
+    // Holding and tossing the serve square up too: the ball, the palm and the serve line then
+    // share one heading, so Enter never swings the body or drags the ball through the chest.
+    const squareUp = a === player && (spikeWindUp(a) || holdingServe() || !!ballState.serve);
     const moveHeading = contactAction || squareUp ? look.yaw : (Math.hypot(a.vx, a.vz) > .18 ? Math.atan2(a.vx, a.vz) : look.yaw);
     a.facing = dampAngle(a.facing, moveHeading, contactAction || squareUp ? 28 : 18, dt);
   }
@@ -3319,7 +3327,8 @@ function keepCpuLanes() {
 function faceAvatarToBall(a) {
   if (avatarUnavailable(a)) return;
   // Keep the player chest heading stable during the spike so the hitting elbow clears the head.
-  if (a === player && a.action === 'spike') return;
+  // The serve toss is already squared to the aim line; last frame's contact point would skew it.
+  if (a === player && (a.action === 'spike' || ballState.serve)) return;
   // A set commits the teammate's torso toward the launch lane. Do not let the
   // generic post-touch look-at pass swivel it back toward a moving ball during
   // the same contact glide. The hands and ball remain aligned to this heading.
@@ -3391,6 +3400,7 @@ function updateBall(dt) {
       ballState.contactTarget.set(player.x + q.fx * .32, 2.30 + player.y - .90 * (1 - rise) * (1 - rise), q.side > 0 ? Math.min(z, -.32) : Math.max(z, .32));
       if (q.toss) contactProgress = smoothstep(contactProgress / .39);
     }
+    if (ballState.serve?.from && ballState.contactStart) ballState.contactStart.set(player.x, player.y, player.z).add(ballState.serve.from);
     ballGroup.position.lerpVectors(ballState.contactStart || ballGroup.position, ballState.contactTarget, contactProgress);
     ballState.contactTimer = Math.max(0, ballState.contactDuration - ballState.contactElapsed);
     ballGroup.rotation.x += dt * 4.4;
@@ -3417,9 +3427,11 @@ function updateBall(dt) {
     // Follow the player's hand until the authored toss starts. This removes
     // the old mid-air respawn loop and keeps the opening cue stable on every map.
     const handY = player.y + 1.38 + Math.sin(performance.now() * .0028) * .018;
-    const face = getLookBasis(look.yaw, 0).flatForward;
-    const hand = v(player.x + face.x * .32, handY, player.z + face.z * .32);
-    ballGroup.position.lerp(hand, clamp(dt * 18, 0, 1));
+    // Carry the ball on the palm, out to the side where the camera sees it. Follow the body's
+    // own heading and never lag, so a run, turn or jump cannot leave the ball behind.
+    const sin = Math.sin(player.facing), cos = Math.cos(player.facing);
+    const hand = v(player.x + HOLD_X * cos + .32 * sin, handY, player.z - HOLD_X * sin + .32 * cos);
+    ballGroup.position.copy(hand);
     ballState.vx = 0; ballState.vy = 0; ballState.vz = 0;
     ballState.bounces = 0; ballState.netLock = 0; trailReady = false;
     state.roundRally = 0; state.lastTouch = 'cpu'; state.playerTouched = false;
@@ -3885,7 +3897,7 @@ function poseAvatar(a, t, dt = .016) {
     // Gather (0-.18 s), left hand lifts the ball (.18-.46 s), right hand strikes at .46 s.
     const beatT = actionProg * a.actionDuration;
     const lift = clamp((beatT - .18) / .28, 0, 1), swing = smoothstep((beatT - .31) / .13), thru = smoothstep((beatT - .47) / .13);
-    handL = v(-.03, lerp(Math.min(1.16 + .90 * (1 - (1 - lift) * (1 - lift)), 1.76), 1.28, thru), .30);
+    handL = v(lerp(HOLD_X, -.03, smoothstep(clamp(beatT / .18, 0, 1))), lerp(Math.min(1.16 + .90 * (1 - (1 - lift) * (1 - lift)), 1.76), 1.28, thru), .30);
     elbowL = shoulderL.clone().lerp(handL, .5).add(v(-.12, -.08, -.02));
     const hitBall = v(0, 2.30, .32), hitHand = hitBall.clone().addScaledVector(hitBall.clone().sub(shoulderR).normalize(), -(.195 + RIG.armR1));
     handR = v(.26, 1.92, -.22).lerp(hitHand, swing).lerp(v(.02, 1.62, .56), thru);
@@ -3977,8 +3989,8 @@ function poseAvatar(a, t, dt = .016) {
   if (a === player && !isDive && holdingServe()) {
     // Rest one palm under the held ball so the opening silhouette reads as a
     // physical serve preparation instead of a floating ball over idle arms.
-    handL = v(-.03, 1.16, .30);
-    elbowL = shoulderL.clone().lerp(handL, .5).add(v(-.12, -.08, -.02));
+    handL = v(HOLD_X, 1.16, .30);
+    elbowL = shoulderL.clone().lerp(handL, .5).add(v(-.10, -.12, -.02));
   }
 
   // Contact poses are solved from the live ball instead of stopping at a
