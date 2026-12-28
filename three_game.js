@@ -2081,7 +2081,7 @@ function playerServe() {
   // A serve is a deliberate authored opening touch. Ignore it while the
   // mannequin is down or already in the serve beat so Enter cannot create an
   // invisible second contact during recovery.
-  if (state.screen !== 'live' || state.roundRally > 0 || player.ragdoll?.active || player.ragdoll?.mode === 'recover' || player.action === 'serve' || ballState.serve) return false;
+  if (state.screen !== 'live' || state.roundRally > 0 || player.ragdoll?.active || player.ragdoll?.mode === 'recover' || player.divePending || player.action === 'serve' || ballState.serve) return false;
   state.userActed = true; state.engaged = true; state.grace = 99;
   const basis = getLookBasis(look.yaw, look.pitch);
   const side = player.z <= 0 ? 1 : -1;
