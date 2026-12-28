@@ -104,7 +104,17 @@ function radialTexture(stops) {
 }
 const aeroGlowTexture = radialTexture([[0, 'rgba(255,255,232,.95)'], [.22, 'rgba(255,246,184,.58)'], [.58, 'rgba(255,224,122,.18)'], [1, 'rgba(255,210,90,0)']]);
 const aeroStreakTexture = radialTexture([[0, 'rgba(255,255,255,.68)'], [.3, 'rgba(174,255,255,.34)'], [.72, 'rgba(86,222,255,.10)'], [1, 'rgba(86,222,255,0)']]);
-const cloudSoftTexture = radialTexture([[0, 'rgba(255,255,255,.78)'], [.38, 'rgba(244,255,255,.42)'], [.74, 'rgba(220,250,255,.14)'], [1, 'rgba(220,250,255,0)']]);
+// A flat-based cumulus: blue-grey body puffs with white lit tops.
+function cumulusTexture(seed) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256; const g = c.getContext('2d'), rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647, puffs = [];
+  const heads = [[.30 + rnd() * .1, .75], [.55 + rnd() * .12, 1], [.76, .55]];
+  for (let i = 0; i < 46; i++) { const t = rnd(), lift = Math.max(...heads.map(([h, k]) => k * Math.exp(-(((t - h) / .16) ** 2)))), r = 16 + lift * 24 + rnd() * 12; puffs.push([44 + t * 424, 192 - r * .5 - rnd() * lift * 104, r]); }
+  puffs.sort((a, b) => a[1] - b[1]);
+  const puff = (x, y, r, rgb, a) => { const q = g.createRadialGradient(x, y, r * .3, x, y, r); q.addColorStop(0, `rgba(${rgb},${a})`); q.addColorStop(.8, `rgba(${rgb},${a * .8})`); q.addColorStop(1, `rgba(${rgb},0)`); g.fillStyle = q; g.fillRect(x - r, y - r, 2 * r, 2 * r); };
+  for (const [x, y, r] of puffs) { puff(x, y, r, '176,212,242', .95); puff(x - r * .12, y - r * .2, r * .84, '255,255,255', .96); }
+  g.globalCompositeOperation = 'destination-out'; const cut = g.createLinearGradient(0, 184, 0, 206); cut.addColorStop(0, 'rgba(0,0,0,0)'); cut.addColorStop(1, 'rgba(0,0,0,1)'); g.fillStyle = cut; g.fillRect(0, 184, 512, 72);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
 const aeroGlowGroup = new THREE.Group(); scene.add(aeroGlowGroup);
 const sunHalo = new THREE.Sprite(new THREE.SpriteMaterial({ map: aeroGlowTexture, color: 0xfff3bd, transparent: true, opacity: .58, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
 sunHalo.position.set(-15, 10.5, 21); sunHalo.scale.set(15, 10, 1); aeroGlowGroup.add(sunHalo);
@@ -627,8 +637,8 @@ for (const side of [-1, 1]) { box([.045, 9.2, 21.5], [side * 12.65, 4.6, 0], gla
   // Glazing bars over the tiled lower wall. The side walls are tiled up to the gallery.
   const ends = [-14.36, 14.36], sides = [-17.36, 17.36], END_TOP = 2.4, SIDE_TOP = 5.05;
   bars(0xe6f3ff, [
-    ...ends.flatMap(z => [...steps(-16, 16, 2).map(x => [x, (END_TOP + 11.2) / 2, z, .07, 11.2 - END_TOP, .06]), ...[END_TOP, 5.2, 8, 10.8].map(y => [0, y, z, 35, .07, .07])]),
-    ...sides.flatMap(x => [...steps(-14, 14, 2).map(z => [x, (SIDE_TOP + 11.2) / 2, z, .06, 11.2 - SIDE_TOP, .07]), ...[8, 10.8].map(y => [x, y, 0, .07, .07, 28.8])])
+    ...ends.flatMap(z => [...steps(-16, 16, 2).map(x => [x, (END_TOP + 11.88) / 2, z, .07, 11.88 - END_TOP, .06]), ...[END_TOP, 5.2, 8, 10.8, 11.84].map(y => [0, y, z, 35, .07, .07])]),
+    ...sides.flatMap(x => [...steps(-14, 14, 2).map(z => [x, (SIDE_TOP + 11.88) / 2, z, .06, 11.88 - SIDE_TOP, .07]), ...[8, 10.8, 11.84].map(y => [x, y, 0, .07, .07, 28.8])])
   ]);
   const wall = (metres, height, tile, base, line) => paint(metres * 56, Math.round(height * 56), (g, w, h) => {
     const q = g.createLinearGradient(0, 0, 0, h); q.addColorStop(0, base[0]); q.addColorStop(1, base[1]); g.fillStyle = q; g.fillRect(0, 0, w, h);
@@ -647,10 +657,20 @@ for (const side of [-1, 1]) { box([.045, 9.2, 21.5], [side * 12.65, 4.6, 0], gla
   bars(0xc6dcef, [-1, 1].flatMap(s => steps(-14, 14, 1).map(z => [s * 15.9, 5.72, z, .035, .96, .035])));
 }
 for (const side of [-1, 1]) for (const y of [5.75, 6.2]) box([.06, .06, 28.8], [side * 15.9, y, 0], whiteMat, hall);
-const leaves = new THREE.InstancedMesh(new THREE.SphereGeometry(.13, 6, 4), new THREE.MeshLambertMaterial({ color: 0xffffff }), 1800); hall.add(leaves);
-{ const m = new THREE.Object3D(); let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-  const spots = [[-15.6, 13.4], [-10.5, 13.8], [15.4, 13.4], [11, 13.8], [-16.6, 3], [16.6, -2]];
-  const tint = new THREE.Color(); for (let i = 0; i < 1800; i++) { const [x, z] = spots[i % 6], drop = rnd() ** 1.8 * 4.6; m.position.set(x + (rnd() - .5) * (3.4 - drop * .55), 11.5 - drop, z + (rnd() - .5) * .9); m.rotation.set(rnd() * 3, rnd() * 3, rnd() * 3); m.scale.set(1, .32, .7 + rnd() * .8); m.updateMatrix(); leaves.setMatrixAt(i, m.matrix); leaves.setColorAt(i, tint.setHSL(.29 + rnd() * .07, .62, .26 + rnd() * .2)); } }
+// Ivy: a dense mat under the roof edge with strands hanging out of it. Unlit leaves in mixed light and dark greens.
+const ivyLeaf = new THREE.BufferGeometry();
+ivyLeaf.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, -.40, -.36, .12, 0, -.46, -.04, .40, -.36, .12, 0, -1, .06], 3));
+ivyLeaf.setIndex([0, 1, 2, 0, 2, 3, 1, 4, 2, 2, 4, 3]);
+const leaves = new THREE.InstancedMesh(ivyLeaf, new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }), 7200); hall.add(leaves);
+{ const m = new THREE.Object3D(), tint = new THREE.Color(); let seed = 7, n = 0; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const put = (x, y, z, size, light) => { if (n >= 7200) return; m.position.set(x, y, z); m.rotation.set((rnd() - .5) * 1.1, rnd() * 6.28, (rnd() - .5) * 1.5); m.scale.setScalar(size * (.8 + rnd() * .5)); m.updateMatrix(); leaves.setMatrixAt(n, m.matrix); leaves.setColorAt(n++, tint.setHSL(.285 + rnd() * .055, .82, light * (rnd() < .34 ? .42 : .72 + rnd() * .42))); };
+  // x, z, width, and whether the wall runs along z
+  for (const [x, z, w, side] of [[-15.2, 13.6, 3.4], [-10.2, 13.8, 2.8], [15.2, 13.6, 3.4], [10.8, 13.8, 2.8], [-16.6, 3, 3.2, 1], [16.6, -2, 3.2, 1]]) {
+    const at = (a, y, d, size, light) => side ? put(x + d, y, z + a, size, light) : put(x + a, y, z + d, size, light);
+    for (let i = 0; i < 420; i++) { const a = (rnd() + rnd() - 1) * w * .75, fall = rnd() * .95 * (1 - Math.abs(a) / w), d = (rnd() - .5) * .9; at(a, 11.75 - fall, d, .30, .20 + .20 * fall); }
+    for (let k = 0; k < 17; k++) { const a0 = (rnd() - .5) * w * 1.15, d0 = (rnd() - .5) * .7, len = .9 + rnd() ** 1.5 * 4.2 * (1 - Math.abs(a0) / w * .7), sway = (rnd() - .5) * .5, ph = rnd() * 6; const count = Math.floor(len / .062);
+      for (let i = 0; i < count; i++) { const t = i / count; at(a0 + sway * t + Math.sin(t * 5 + ph) * .07 + (i % 2 ? .055 : -.055), 11.5 - t * len, d0 + Math.cos(t * 4 + ph) * .05, .27 * (1 - t * .5), .24 + .16 * t); } } }
+  leaves.count = n; leaves.instanceMatrix.needsUpdate = true; }
 // One sky dome and one low-poly land ring surround every court. applyMap repaints
 // the sky and reshapes the land, so each map is a place in every direction.
 const WORLDS = {
@@ -781,8 +801,14 @@ const cloudGroups = [];
 for (const [x, y, s] of [[-12, 6.3, 1.3], [-5, 4.8, .8], [4, 6.2, 1.4], [12, 5.2, .9]]) { const c = new THREE.Group(); c.position.set(x, y, 14.33); for (let i = 0; i < 4; i++) { const q = new THREE.Mesh(new THREE.SphereGeometry(s * (.6 + i * .12), 12, 8), cloudMat); q.position.set((i - 1.5) * s * .7, Math.sin(i) * .13, 0); c.add(q); } scene.add(c); cloudGroups.push(c); }
 const hill = new THREE.Mesh(new THREE.SphereGeometry(12, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x43b74a })); hill.scale.set(1, .14, .25); hill.position.set(0, .05, 14.28); scene.add(hill);
 const aeroBubbles = [];
-const bubbleMat = new THREE.MeshPhysicalMaterial({ color: 0x9cfaff, transparent: true, opacity: .24, roughness: .05, metalness: .05, clearcoat: 1, depthWrite: false });
-for (let i = 0; i < 26; i++) { const bubbleSize = i % 6 === 0 ? .22 : .08 + (i % 4) * .035; const b = new THREE.Mesh(new THREE.SphereGeometry(bubbleSize, 12, 8), bubbleMat.clone()); b.position.set((Math.random() - .5) * 30, 1.2 + Math.random() * 8, -12 + Math.random() * 26); b.userData.phase = Math.random() * 6.28; b.userData.speed = .08 + Math.random() * .12; scene.add(b); aeroBubbles.push(b); }
+const bubbleGeometry = new THREE.SphereGeometry(1, 28, 20);
+const bubbleSkin = () => { const m = new THREE.MeshBasicMaterial({ color: 0xe8ffff, transparent: true, opacity: .24, depthWrite: false }); m.onBeforeCompile = shader => {
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRimN; varying vec3 vRimV;').replace('#include <project_vertex>', '#include <project_vertex>\nvRimN = normalMatrix * normal; vRimV = -mvPosition.xyz;');
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRimN; varying vec3 vRimV;').replace('#include <opaque_fragment>', `#include <opaque_fragment>
+vec3 rn = normalize(vRimN); float rim = 1.0 - abs(dot(rn, normalize(vRimV))), glint = smoothstep(.955, .985, dot(rn, normalize(vec3(-.45, .62, .64))));
+gl_FragColor.a = min(1.0, (.10 + smoothstep(.45, .95, rim) * 3.0 + glint * 3.2) * opacity);`);
+}; return m; };
+for (let i = 0; i < 26; i++) { const bubbleSize = i % 6 === 0 ? .22 : .08 + (i % 4) * .035; const b = new THREE.Mesh(bubbleGeometry, bubbleSkin()); b.scale.setScalar(bubbleSize); b.position.set((Math.random() - .5) * 30, 1.2 + Math.random() * 8, -12 + Math.random() * 26); b.userData.phase = Math.random() * 6.28; b.userData.speed = .08 + Math.random() * .12; scene.add(b); aeroBubbles.push(b); }
 const scoreCanvas = document.createElement('canvas'); scoreCanvas.width = 640; scoreCanvas.height = 170; const scoreCtx = scoreCanvas.getContext('2d');
 function paintWorldScore(you, cpu) {
   scoreCtx.clearRect(0, 0, 640, 170);
@@ -804,9 +830,6 @@ function updateWorldScore() {
   worldScoreKey = nextKey;
   paintWorldScore(state.scoreYou, state.scoreCpu); scoreTexture.needsUpdate = true;
 }
-// Hanging plants and vines sell the open-air reference without blocking play.
-const vineMat = mat(0x1dbe66, { roughness: .32, clearcoat: .35 });
-for (const [x, z, len] of [[-14, 12.7, 1.8], [9.8, 13.9, 1.4], [14, 13.3, 1.6]]) { const g = new THREE.Group(); g.position.set(x, 11.7, z); const stem = new THREE.Mesh(new THREE.CylinderGeometry(.045, .07, len, 8), vineMat); stem.position.y = -len / 2; g.add(stem); for (let i = 0; i < 7; i++) { const leaf = new THREE.Mesh(new THREE.SphereGeometry(.17 + (i % 3) * .025, 10, 7), vineMat); leaf.scale.set(.82, .25, 1.18); leaf.position.set(Math.sin(i * 1.75) * (.22 + i * .025), -len * (.12 + i * .13), Math.cos(i * 1.3) * .11); g.add(leaf); } hall.add(g); }
 // AERO trick course accents. Cyan wall rails and floating hoops make the glass hall read as a playable movement space.
 const trickCourse = new THREE.Group(); hall.add(trickCourse);
 const railMat = new THREE.MeshBasicMaterial({ color: 0x65f5ff, transparent: true, opacity: .42, depthWrite: false });
@@ -910,16 +933,10 @@ function applyMap(mapId = 'atrium') {
     // visible from the court camera where a texture-only sky longitude can be
     // hidden by the hall's green horizon mesh.
     const cloudBand = new THREE.Group();
-    const cloudPuffMat = new THREE.MeshBasicMaterial({ color: 0xf4ffff, transparent: true, opacity: .28, depthWrite: false });
-    for (const [x, y, s] of [[-9, 4.55, 1.2], [-4, 4.35, .82], [1.5, 4.7, 1.05], [7, 4.45, 1.35], [11.5, 4.8, .72]]) {
-      const cluster = new THREE.Group(); cluster.position.set(x, y, 18.4); cloudBand.add(cluster);
-      const softCloud = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudSoftTexture, color: 0xf4ffff, transparent: true, opacity: .72, depthWrite: false, fog: false }));
-      softCloud.scale.set(4.6 * s, 1.65 * s, 1); softCloud.position.z = -.12; cluster.add(softCloud);
-      for (const [ox, oy, oz, os, sy, sz] of [[-.72, 0, 0, 1, .42, .38], [0, .16, 0, 1.24, .48, .42], [.72, .02, 0, .86, .36, .34], [-.28, .27, .04, .78, .34, .3], [.34, -.16, -.03, .72, .30, .28]]) {
-        const cloud = new THREE.Mesh(new THREE.SphereGeometry(s * os, 16, 10), cloudPuffMat);
-        cloud.scale.set(1.22, sy, sz); cloud.position.set(ox * s, oy * s, oz * s); cluster.add(cloud);
-      }
-    }
+    [[-12.5, 5.3, 1.25], [-5.2, 4.7, .85], [1.8, 5.6, 1.1], [8.4, 4.9, 1.35], [15, 5.7, .95], [-1.6, 8.3, .7], [11.8, 8.7, .8]].forEach(([x, y, k], i) => {
+      const cloud = new THREE.Sprite(new THREE.SpriteMaterial({ map: cumulusTexture(11 + i * 37), transparent: true, opacity: .94, depthWrite: false, fog: false, toneMapped: false }));
+      cloud.scale.set(5.6 * k, 2.8 * k, 1); cloud.position.set(x, y, 18.4 + i * .05); cloudBand.add(cloud);
+    });
     mapSetGroup.add(cloudBand);
   } else if (state.map === 'pool') {
     const meadowMat = mat(0x52d987, { roughness: .82, clearcoat: .08, transparent: true, opacity: .76 });
@@ -1105,7 +1122,7 @@ function applyMap(mapId = 'atrium') {
   document.querySelectorAll('.map-choice').forEach(button => button.classList.toggle('active', button.dataset.map === state.map));
 }
 // Net, top tape, posts.
-box([.16, 3.4, .16], [-13.25, 1.7, 0], whiteMat); box([.16, 3.4, .16], [13.25, 1.7, 0], whiteMat); box([26.5, .14, .14], [0, NET_TOP_Y, 0], whiteMat); box([26.5, .07, .08], [0, .25, 0], cyanMat);
+box([.16, 3.4, .16], [-13.25, 1.7, 0], whiteMat); box([.16, 3.4, .16], [13.25, 1.7, 0], whiteMat); const netTape = box([26.5, .14, .14], [0, NET_TOP_Y, 0], mat(0xe9ffff, { roughness: .16, clearcoat: 1, transparent: true })), netCable = box([26.5, .07, .08], [0, .25, 0], cyanMat.clone());
 // One textured mesh instead of 1px lines, so the net keeps its weight at every distance.
 const netCanvas = document.createElement('canvas'); netCanvas.width = netCanvas.height = 64;
 { const g = netCanvas.getContext('2d'); g.strokeStyle = '#ffffff'; g.lineWidth = 6; g.strokeRect(0, 0, 64, 64); }
@@ -1214,14 +1231,18 @@ function wallRipple(side, y, z) {
   scene.add(r); particles.push(r);
 }
 
-function createAeroShellMaterial() {
-  // AEROSET's candy-gloss reads as a soft pale rim around saturated cores.
-  // Keep the effect shell-only so joint gaps and detached limbs stay readable.
+function createAeroShellMaterial(color = 0xffffff) {
+  // AEROSET's shell is thick clear gel: tinted by the body where they meet, clear in the middle, a crisp white outer edge.
   // Drawing the far side only keeps it a halo: the core hides it, so limbs pointing at the camera keep their colour.
-  const m = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, side: THREE.BackSide });
+  const m = new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, side: THREE.BackSide });
   m.onBeforeCompile = shader => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRimN; varying vec3 vRimV;').replace('#include <project_vertex>', '#include <project_vertex>\nvRimN = normalMatrix * normal; vRimV = -mvPosition.xyz;');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRimN; varying vec3 vRimV;').replace('#include <opaque_fragment>', '#include <opaque_fragment>\nfloat rim = 1.0 - abs(dot(normalize(vRimN), normalize(vRimV)));\ngl_FragColor.rgb = mix(vec3(.62, .54, .84), vec3(1.0, .88, .95), smoothstep(.70, .98, rim));\ngl_FragColor.a = (smoothstep(.34, .52, rim) * .50 + smoothstep(.78, 1.0, rim) * .42) * opacity;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRimN; varying vec3 vRimV;').replace('#include <opaque_fragment>', `#include <opaque_fragment>
+float facing = dot(normalize(vRimN), normalize(vRimV)), across = sqrt(max(0.0, 1.0 - facing * facing));
+float inner = smoothstep(.80, .90, across), edge = smoothstep(.952, .992, across);
+vec3 gel = mix(mix(diffuseColor.rgb, vec3(1.0, .52, .62), .50), vec3(.90, .70, .92), inner);
+gl_FragColor.rgb = mix(gel, vec3(1.0, .985, 1.0), edge);
+gl_FragColor.a = (smoothstep(.60, .82, across) * mix(.80, .56, inner) + edge * .38) * opacity;`);
   };
   return m;
 }
@@ -1243,14 +1264,14 @@ function createPearGeometry() {
     new THREE.Vector2(0.026, 0.357),
     new THREE.Vector2(0, 0.36)
   ];
-  const geometry = new THREE.LatheGeometry(profile, 24);
+  const geometry = new THREE.LatheGeometry(new THREE.SplineCurve(profile).getPoints(40), 40);
   geometry.computeVertexNormals();
   return geometry;
 }
 
 function createNoodleLimb(coreMaterial, shellMaterial, radius = .06) {
-  const capRings = 4, bodyRings = 10;
-  const rings = capRings + bodyRings + capRings, segments = 20, count = (rings + 1) * (segments + 1) * 3;
+  const capRings = 7, bodyRings = 11;
+  const rings = capRings + bodyRings + capRings, segments = 26, count = (rings + 1) * (segments + 1) * 3;
   const makeMesh = material => {
     const geometry = new THREE.BufferGeometry();
     const positions = new Float32Array(count);
@@ -1385,13 +1406,13 @@ function createAvatar(color, accent, name) {
   body.onBeforeCompile = shader => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\nfloat bodyFacing = abs(dot(normal, normalize(vViewPosition)));\ngl_FragColor.rgb *= mix(mix(vec3(.55), diffuseColor.rgb, .55), vec3(1.05), smoothstep(.12, .80, bodyFacing));\nfloat bodyRim = smoothstep(.50, 1.0, 1.0 - bodyFacing);\ngl_FragColor.rgb = mix(gl_FragColor.rgb, mix(diffuseColor.rgb, vec3(1.0), .50), bodyRim * .42);');
   };
-  const shell = createAeroShellMaterial();
+  const shell = createAeroShellMaterial(color);
   const root = new THREE.Group();
   const torso = new THREE.Mesh(createPearGeometry(), body); torso.scale.set(1.0, 1.0, .84); root.add(torso);
   const torsoShell = new THREE.Mesh(createPearGeometry(), shell); torsoShell.scale.set(1.22, 1.09, 1.05); root.add(torsoShell);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(.15, 22, 16), body); root.add(head);
-  const headShellMaterial = createAeroShellMaterial();
-  const headShell = new THREE.Mesh(new THREE.SphereGeometry(.180, 28, 20), headShellMaterial); root.add(headShell);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(.15, 36, 24), body); root.add(head);
+  const headShellMaterial = createAeroShellMaterial(color);
+  const headShell = new THREE.Mesh(new THREE.SphereGeometry(.180, 44, 30), headShellMaterial); root.add(headShell);
   const armL = createNoodleLimb(body, shell, RIG.armR0), armR = createNoodleLimb(body, shell, RIG.armR0);
   const legL = createNoodleLimb(body, shell, RIG.legR0), legR = createNoodleLimb(body, shell, RIG.legR0);
   for (const limb of [armL, armR, legL, legR]) { root.add(limb.core, limb.shell); limb.core.castShadow = true; limb.core.frustumCulled = false; limb.shell.frustumCulled = false; }
@@ -4358,8 +4379,10 @@ function poseAvatar(a, t, dt = .016) {
 }
 
 let cameraDistance = 4.0, cameraPivotY = 1.48, cameraLift = 0;
+// Sun Deck's side glass stands at 12.5 m. The open courts keep the full camera distance.
+const cameraSideLimit = () => state.map === 'atrium' ? 12.3 : 17;
 function clipCameraDistance(origin, dir, maxDistance) {
-  const bounds = { x: [-12.3, 12.3], y: [-9, 11.0], z: [-14.0, 14.0] };
+  const side = cameraSideLimit(), bounds = { x: [-side, side], y: [-9, 11.0], z: [-14.0, 14.0] };
   let distance = maxDistance;
   for (const axis of ['x', 'y', 'z']) {
     const d = dir[axis];
@@ -4374,9 +4397,19 @@ function clipCameraDistance(origin, dir, maxDistance) {
 
 // Teammates can stand on the line from the camera to the player. Let the camera see through them
 // instead of losing the player. Their bodies are marked transparent up front, so fading never recompiles.
-for (const a of [mate, mateWing]) a.fadeMaterials[0].transparent = true;
+for (const a of [player, mate, mateWing]) a.fadeMaterials[0].transparent = true;
+// The ball is drawn before every other see-through object, exactly where a solid ball would be.
+ball.material.transparent = true; ball.renderOrder = -1;
+let ballSee = 1;
 function fadeBlockingTeammates(dt) {
   const dx = player.x - camera.position.x, dz = player.z - camera.position.z, gap = Math.hypot(dx, dz) || 1;
+  // Backed against the side glass, the camera ends up right behind you: see through your own body too.
+  const tight = Math.hypot(dx, player.y + 1.3 - camera.position.y, dz) < 1.6;
+  player.seeThrough = damp(player.seeThrough, tight ? .2 : 1, tight ? 18 : 9, dt);
+  for (const m of player.fadeMaterials) m.opacity = player.seeThrough;
+  // A ball in the hand fills the same corner view.
+  ballSee = damp(ballSee, tight && camera.position.distanceTo(ballGroup.position) < 1.5 ? .3 : 1, tight ? 18 : 9, dt);
+  ball.material.opacity = ballSee; ballOutline.material.opacity = .88 * ballSee; ballGlow.material.opacity = .12 * ballSee;
   for (const a of [mate, mateWing]) {
     const tx = a.x - camera.position.x, tz = a.z - camera.position.z;
     const along = (tx * dx + tz * dz) / gap, off = Math.abs(tx * dz - tz * dx) / gap;
@@ -4385,6 +4418,13 @@ function fadeBlockingTeammates(dt) {
     a.seeThrough = damp(a.seeThrough, blocking ? .22 : 1, blocking ? 18 : 9, dt);
     for (const m of a.fadeMaterials) m.opacity = a.seeThrough;
   }
+}
+// Facing your own back wall near the net puts the camera on the far side of it. See through it there.
+let netSee = 1;
+function fadeNet(dt) {
+  const between = camera.position.z > -.1 && player.z < 0;
+  netSee = damp(netSee, between ? .08 : 1, between ? 18 : 9, dt);
+  netCurtain.material.opacity = .70 * netSee; netTape.material.opacity = netSee; netCable.material.opacity = .84 * netSee;
 }
 function updateCamera(dt) {
   const basis = getLookBasis(look.yaw, look.pitch);
@@ -4419,7 +4459,7 @@ function updateCamera(dt) {
   const wallClipLimit = clipCameraDistance(pivot, back, 100);
   cameraDistance = Math.min(wallClipLimit, damp(cameraDistance, targetDistance, 14, dt));
   camera.position.copy(pivot).addScaledVector(back, cameraDistance);
-  camera.position.x = clamp(camera.position.x, -12.3, 12.3);
+  camera.position.x = clamp(camera.position.x, -cameraSideLimit(), cameraSideLimit());
   // Never let the over-shoulder camera pass through the floor when the player
   // looks sharply upward. Preserve the distance and raise the eye line instead.
   camera.position.y = Math.max(.95, camera.position.y);
@@ -4443,6 +4483,7 @@ function updateCamera(dt) {
   camera.updateMatrixWorld();
   updateAimReticle();
   fadeBlockingTeammates(dt);
+  fadeNet(dt);
   if (state.screenShake > 0) { const s = state.screenShake; camera.position.x += (Math.random() - .5) * s; camera.position.y += (Math.random() - .5) * s * .55; camera.position.z += (Math.random() - .5) * s; }
   const baseFov = (practice.active ? 59 : 59 + clamp(ballGroup.position.y * .22, 0, 4) + highBall * .8 + (player.action === 'spike' ? 6 : 0));
   // Portrait reels need a wider vertical field to preserve the court width and
