@@ -4419,11 +4419,6 @@ function updateCamera(dt) {
   cameraDistance = Math.min(wallClipLimit, damp(cameraDistance, targetDistance, 14, dt));
   camera.position.copy(pivot).addScaledVector(back, cameraDistance);
   camera.position.x = clamp(camera.position.x, -12.3, 12.3);
-  // At the playable side edge the glass clip can otherwise put the camera
-  // almost inside the mannequin when the player turns back toward court.
-  if (Math.abs(player.x) > 7.5 && Math.abs(camera.position.x - player.x) < 1.15) {
-    camera.position.x = clamp(player.x - Math.sign(player.x || 1) * 1.15, -12.3, 12.3);
-  }
   // Never let the over-shoulder camera pass through the floor when the player
   // looks sharply upward. Preserve the distance and raise the eye line instead.
   camera.position.y = Math.max(.95, camera.position.y);
