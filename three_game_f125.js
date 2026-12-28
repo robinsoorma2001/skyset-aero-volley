@@ -125,6 +125,9 @@ for (const [x, y, z, sx, sy] of [[-11, 7.2, 20, 8.5, .44], [-2.5, 8.5, 23, 6.2, 
 }
 
 function box(size, pos, material, parent = scene) { const m = new THREE.Mesh(new THREE.BoxGeometry(...size), material); m.position.set(...pos); parent.add(m); return m; }
+// Thin uprights beside the court. One that stands between the camera and you turns see-through.
+const uprights = [];
+const upright = m => { m.material = m.material.clone(); m.material.transparent = true; uprights.push([m, m.material.opacity]); return m; };
 function line(a, b, material, parent = scene) { const g = new THREE.BufferGeometry().setFromPoints([a.clone ? a : v(...a), b.clone ? b : v(...b)]); const m = new THREE.Line(g, material); parent.add(m); return m; }
 function torus(radius, tube, material, parent = scene) { const m = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, 12, 48), material); parent.add(m); return m; }
 
@@ -953,7 +956,7 @@ function applyMap(mapId = 'atrium') {
     for (const [x, z, sx, sz] of [[-12.7, -11.2, 1.8, .42], [12.8, -8.4, 1.4, .34], [-12.9, 1.4, 1.1, .28], [12.6, 8.8, 1.7, .38]]) {
       const ripple = new THREE.Mesh(new THREE.TorusGeometry(.55, .018, 6, 28), meadowRippleMat); ripple.rotation.x = -Math.PI / 2; ripple.scale.set(sx, sz, 1); ripple.position.set(x, .095, z); mapSetGroup.add(ripple);
     }
-    for (const x of [-13.35, 13.35]) box([.08, 2.8, .08], [x, 1.4, 0], glow(0x8efaff), mapSetGroup);
+    for (const x of [-13.35, 13.35]) upright(box([.08, 2.8, .08], [x, 1.4, 0], glow(0x8efaff), mapSetGroup));
     // Bliss Meadow dressing stays outside the playable apron. It reads as a soft
     // living horizon without adding colliders or stealing the ball silhouette.
     const flowerMat = glow(0xfff6b8), petalMat = glow(0xff9bd3);
@@ -1062,7 +1065,7 @@ function applyMap(mapId = 'atrium') {
       }
     }
     for (const [x, z] of [[-14.15, -4.0], [14.15, -1.0], [-14.15, 4.5], [14.15, 6.5]]) {
-      const pylon = box([.18, 6.8, .18], [x, 3.4, z], glow(0x8efaff), mapSetGroup);
+      const pylon = upright(box([.18, 6.8, .18], [x, 3.4, z], glow(0x8efaff), mapSetGroup));
       pylon.rotation.z = x < 0 ? -.08 : .08;
     }
     // Aurora curtains wrap the whole night sky. Additive colour fades to black at
@@ -1122,7 +1125,7 @@ function applyMap(mapId = 'atrium') {
   document.querySelectorAll('.map-choice').forEach(button => button.classList.toggle('active', button.dataset.map === state.map));
 }
 // Net, top tape, posts.
-box([.16, 3.4, .16], [-13.25, 1.7, 0], whiteMat); box([.16, 3.4, .16], [13.25, 1.7, 0], whiteMat); const netTape = box([26.5, .14, .14], [0, NET_TOP_Y, 0], mat(0xe9ffff, { roughness: .16, clearcoat: 1, transparent: true })), netCable = box([26.5, .07, .08], [0, .25, 0], cyanMat.clone());
+for (const x of [-13.25, 13.25]) upright(box([.16, 3.4, .16], [x, 1.7, 0], whiteMat)); const netTape = box([26.5, .14, .14], [0, NET_TOP_Y, 0], mat(0xe9ffff, { roughness: .16, clearcoat: 1, transparent: true })), netCable = box([26.5, .07, .08], [0, .25, 0], cyanMat.clone());
 // One textured mesh instead of 1px lines, so the net keeps its weight at every distance.
 const netCanvas = document.createElement('canvas'); netCanvas.width = netCanvas.height = 64;
 { const g = netCanvas.getContext('2d'); g.strokeStyle = '#ffffff'; g.lineWidth = 6; g.strokeRect(0, 0, 64, 64); }
@@ -4405,11 +4408,15 @@ function fadeBlockingTeammates(dt) {
   const dx = player.x - camera.position.x, dz = player.z - camera.position.z, gap = Math.hypot(dx, dz) || 1;
   // Backed against the side glass, the camera ends up right behind you: see through your own body too.
   const tight = Math.hypot(dx, player.y + 1.3 - camera.position.y, dz) < 1.6;
-  player.seeThrough = damp(player.seeThrough, tight ? .2 : 1, tight ? 18 : 9, dt);
+  player.seeThrough = damp(player.seeThrough, tight ? .05 : 1, tight ? 18 : 9, dt);
   for (const m of player.fadeMaterials) m.opacity = player.seeThrough;
-  // A ball in the hand fills the same corner view.
-  ballSee = damp(ballSee, tight && camera.position.distanceTo(ballGroup.position) < 1.5 ? .3 : 1, tight ? 18 : 9, dt);
-  ball.material.opacity = ballSee; ballOutline.material.opacity = .88 * ballSee; ballGlow.material.opacity = .12 * ballSee;
+  // While faded, neither the body nor the ball may hide the net or anything else behind it.
+  player.fadeMaterials[0].depthWrite = player.seeThrough > .95;
+  // The ball in your own hand goes with your body. A ball in play only softens right at the lens.
+  const inHand = state.roundRally === 0 && !practice.active && Math.hypot(ballGroup.position.x - player.x, ballGroup.position.z - player.z) < 1.2;
+  const atLens = camera.position.distanceTo(ballGroup.position) < 1.5;
+  ballSee = damp(ballSee, tight && inHand ? 0 : tight && atLens ? .55 : 1, tight ? 18 : 9, dt);
+  ball.material.opacity = ballSee; ball.material.depthWrite = ballSee > .95; ballOutline.material.opacity = .88 * ballSee ** 3; ballGlow.material.opacity = .12 * ballSee;
   for (const a of [mate, mateWing]) {
     const tx = a.x - camera.position.x, tz = a.z - camera.position.z;
     const along = (tx * dx + tz * dz) / gap, off = Math.abs(tx * dz - tz * dx) / gap;
@@ -4425,6 +4432,14 @@ function fadeNet(dt) {
   const between = camera.position.z > -.1 && player.z < 0;
   netSee = damp(netSee, between ? .08 : 1, between ? 18 : 9, dt);
   netCurtain.material.opacity = .70 * netSee; netTape.material.opacity = netSee; netCable.material.opacity = .84 * netSee;
+}
+function fadeUprights(dt) {
+  const cx = camera.position.x, cz = camera.position.z, dx = player.x - cx, dz = player.z - cz, gap = Math.hypot(dx, dz) || 1;
+  for (const [m, full] of uprights) {
+    const tx = m.position.x - cx, tz = m.position.z - cz, along = (tx * dx + tz * dz) / gap, off = Math.abs(tx * dz - tz * dx) / gap;
+    const blocking = along > -.3 && along < gap && off < .6;
+    m.material.opacity = damp(m.material.opacity, blocking ? .08 : full, blocking ? 18 : 9, dt);
+  }
 }
 function updateCamera(dt) {
   const basis = getLookBasis(look.yaw, look.pitch);
@@ -4484,6 +4499,7 @@ function updateCamera(dt) {
   updateAimReticle();
   fadeBlockingTeammates(dt);
   fadeNet(dt);
+  fadeUprights(dt);
   if (state.screenShake > 0) { const s = state.screenShake; camera.position.x += (Math.random() - .5) * s; camera.position.y += (Math.random() - .5) * s * .55; camera.position.z += (Math.random() - .5) * s; }
   const baseFov = (practice.active ? 59 : 59 + clamp(ballGroup.position.y * .22, 0, 4) + highBall * .8 + (player.action === 'spike' ? 6 : 0));
   // Portrait reels need a wider vertical field to preserve the court width and
