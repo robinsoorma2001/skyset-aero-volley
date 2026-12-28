@@ -2178,7 +2178,10 @@ function sendBall(from, type = 'receive', opts = {}) {
         const laneGap = defenders.length ? Math.min(...defenders.map(a => Math.abs(a.x - lane))) : 9;
         return laneGap > bestGap ? lane : best;
       }, lanes[0]);
-      const attackX = clamp(openLane + (Math.random() - .5) * 1.5, -7.2, 7.2);
+      // Casual keeps a readable lane closer to the player. Higher tiers still
+      // attack the true open seam and only add a small placement jitter.
+      const fairLane = lerp(openLane, player.x, clamp((2.4 - (Number(state.cpuDifficulty) || 1.5)) * .36, 0, .5));
+      const attackX = clamp(fairLane + (Math.random() - .5) * 1.5, -7.2, 7.2);
       const target = touch >= 3
         ? cpuShotType === 'setterDump'
           ? v(attackX, .44, -1.55)
@@ -2193,7 +2196,7 @@ function sendBall(from, type = 'receive', opts = {}) {
         ? cpuShotType === 'spike' ? cpuSpikeFlight : cpuShotType === 'setterDump' ? .68 : .88
         : touch === 1 ? 1.0 : .82;
       const minNetClear = touch >= 3
-        ? cpuShotType === 'spike' ? 3.74 : cpuShotType === 'setterDump' ? 3.05 : 3.18
+        ? cpuShotType === 'spike' ? 3.74 : cpuShotType === 'setterDump' ? 3.78 : 3.95
         : 0;
       const solved = solveBallisticVelocity(launchFrom, target, flight, minNetClear, true, cpuShotType === 'spike' ? 2.7 : cpuShotType === 'setterDump' ? 1.2 : 0);
       ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
@@ -2691,8 +2694,10 @@ function updateMate(dt) {
     // A teammate can finish its own set when the player is genuinely out of
     // position. This creates a readable receive -> set -> finish rhythm while
     // keeping the nearby player as the default owner of the attack window.
-    const mateSetFinish = state.mateSetAssist && state.mateSetAssistRally === state.roundRally
-      && state.lastTouch === 'mate' && state.mateSetAssistRally > 0 && playerDistance > 3.25;
+    // A set cannot be finished by the same teammate that just touched it.
+    // The wing player owns the distant third touch, preserving one-touch-per-
+    // actor while the nearby player still gets the clear spike window.
+    const mateSetFinish = false;
     const toBallX = landing.x - player.x, toBallZ = landing.z - player.z, toBall = Math.hypot(toBallX, toBallZ);
     const playerOwnsBall = ballIncoming && !avatarUnavailable(player) && !playerCalledSet && toBall < landing.time * 8 + 1.1
       && (toBall < 1.3 || (player.vx * toBallX + player.vz * toBallZ) / toBall > 2);
