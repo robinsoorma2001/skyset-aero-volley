@@ -2445,6 +2445,13 @@ function launchMate() {
     setMessage('mate set · finish the next arc');
     return;
   }
+  // Never let a teammate launch touch the looping opening feed before the
+  // player has explicitly served it. This closes the jump+V and low-arc V
+  // paths that bypass the grounded player-boost guard.
+  if (state.roundRally === 0 && !state.cpuServe) {
+    explainBlockedBoost('serve first · Enter');
+    return;
+  }
   mate.launchT = .001;
   mate.launchFrom.set(mate.x, mate.y, mate.z);
   mate.launchTarget.set(clamp(ballGroup.position.x, -8, 8), 0, -1.1);
@@ -2481,7 +2488,7 @@ function updateMate(dt) {
     mate.vz = (mate.z - prevZ) / Math.max(dt, .001);
     if (!mate.launchHit && p > .40) {
       const contact = Math.hypot(ballGroup.position.x - mate.x, ballGroup.position.z - mate.z, ballGroup.position.y - (mate.y + 1.35));
-      if (contact < 2.15 && state.touchCooldown <= 0 && state.lastTouch !== 'mate' && state.lastTouch !== 'mateWing') {
+      if (contact < 2.15 && state.touchCooldown <= 0 && state.lastTouch !== 'mate' && state.lastTouch !== 'mateWing' && (state.roundRally > 0 || state.cpuServe)) {
         mate.launchHit = true; state.userActed = true;
         mate.action = 'spike'; mate.actionDuration = .34; mate.actionTimer = .34;
         sendBall('mate', 'spike');
