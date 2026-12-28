@@ -2432,7 +2432,8 @@ function launchMate() {
     mate.launchCooldown = 2.8;
     triggerSlowMo(.38, .30); showCallout('BOOSTED', 'mate launch · finish from above', '#fff36e'); showMateLabel('BOOST ME', '#fff36e');
     burst(v(player.x, .42, player.z), 0xfff078, 28); state.screenShake = .22; flashFrame(220);
-    state.userActed = true; state.boosts++; state.styleMeter = clamp(state.styleMeter + 12, 0, 100);
+    if (state.roundRally > 0 || state.cpuServe) state.userActed = true;
+    state.boosts++; state.styleMeter = clamp(state.styleMeter + 12, 0, 100);
     recordReplayEvent('boost', { target: 'you', x: player.x, z: player.z }); aeroTone(650, .14, .034, 'triangle');
     return;
   }
@@ -2455,7 +2456,7 @@ function launchMate() {
   showCallout('TWIN BOOST', 'launch your teammate sky-high', '#ffffff'); showMateLabel('BOOST ME', '#ffffff');
   setMessage('teammate launch · aim for the spike');
   burst(v(mate.x, .4, mate.z), 0xfff078, 24); state.screenShake = .18; flashFrame(200);
-  state.userActed = true;
+  if (state.roundRally > 0 || state.cpuServe) state.userActed = true;
   state.boosts++; state.styleMeter = clamp(state.styleMeter + 8, 0, 100);
   recordReplayEvent('boost', { x: mate.x, z: mate.z });
   aeroTone(520, .12, .03, 'triangle');
@@ -2481,7 +2482,7 @@ function updateMate(dt) {
     if (!mate.launchHit && p > .40) {
       const contact = Math.hypot(ballGroup.position.x - mate.x, ballGroup.position.z - mate.z, ballGroup.position.y - (mate.y + 1.35));
       if (contact < 2.15 && state.touchCooldown <= 0 && state.lastTouch !== 'mate' && state.lastTouch !== 'mateWing') {
-        mate.launchHit = true;
+        mate.launchHit = true; state.userActed = true;
         mate.action = 'spike'; mate.actionDuration = .34; mate.actionTimer = .34;
         sendBall('mate', 'spike');
         showCallout('TWIN SPIKE', 'contact made in flight', '#fff06a');
