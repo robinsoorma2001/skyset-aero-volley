@@ -2884,7 +2884,7 @@ function updateCpu(dt) {
     const az = (keys.arrowup ? 1 : 0) - (keys.arrowdown ? 1 : 0);
     cpu.vx = lerp(cpu.vx, ax * 6.2, dt * 10);
     cpu.vz = lerp(cpu.vz, az * 6.2, dt * 10);
-    if (just.enter && cpu.y < .03) cpu.vy = 10;
+    if (just.enter && state.roundRally > 0 && cpu.y < .03) cpu.vy = 10;
   } else {
     if (cpuIncoming() && (!cpuPlay.next || cpuPlay.next.ragdoll?.active)) {
       const landing = estimateBallLanding(ballGroup.position, ballState, 1.1);
