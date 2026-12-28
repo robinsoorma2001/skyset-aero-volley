@@ -3427,7 +3427,7 @@ function updateCpuMate(dt) {
 }
 
 function updateLocalDuelVisibility() {
-  const showSupport = state.mode !== 'local';
+  const showSupport = !practice.active && state.mode !== 'local';
   for (const avatar of [mate, mateWing, cpuMate, cpuWing]) {
     avatar.root.visible = showSupport;
     avatar.ring.visible = showSupport;
