@@ -188,8 +188,11 @@ const RIG = {
   // The reference rig reads as a narrow glossy noodle with a clear air gap at
   // every joint. Keep the taper visible at the over-shoulder distance instead
   // of letting the rim turn each limb into a uniform tube.
-  armR0: .054, armR1: .067,
-  legR0: .072, legR1: .094
+  // AEROSET's close over-shoulder read uses fuller gel limbs than the early
+  // prototype. Keep the joints visibly separated while giving the capsules
+  // enough volume to catch the hall strips and read at portrait scale.
+  armR0: .070, armR1: .087,
+  legR0: .090, legR1: .117
 };
 
 const ragdollKeys = ['torso', 'pelvis', 'head', 'upperL', 'lowerL', 'upperR', 'lowerR', 'thighL', 'shinL', 'thighR', 'shinR'];
@@ -769,6 +772,10 @@ function applyMap(mapId = 'atrium') {
   const cfg = MAPS[mapId] || MAPS.atrium;
   state.map = mapId in MAPS ? mapId : 'atrium';
   floorMat.color.setHex(0xffffff); frameMat.color.setHex(cfg.frame); glassMat.color.setHex(cfg.glass);
+  // The reference hall reads as cobalt glass first, with the sky and plants
+  // visible through it. Give the enclosed court a slightly denser blue pane
+  // while keeping the open maps airy.
+  glassMat.opacity = state.map === 'atrium' ? .11 : .07;
   // Solar Matrix has a bright cyan floor, so its court geometry needs the
   // source-style cobalt edge contrast to survive the bloom and landing rings.
   // Tideglass uses warm white/turquoise court marks like the reels. Keeping
@@ -824,6 +831,17 @@ function applyMap(mapId = 'atrium') {
     for (const [x, z] of [[-7.0, 1.0], [0, 2.8], [7.0, 1.0]]) {
       const panel = box([.34, .055, 6.6], [x, 10.82, z], glow(0x8ffaff), mapSetGroup);
       panel.material.opacity = .62;
+    }
+    // Thick cobalt steel columns give the hall a real architectural rhythm.
+    // They stay behind the play lanes and leave the scoreboard sightline open.
+    const steelColumnMat = mat(0x062d7d, { roughness: .14, metalness: .52, clearcoat: .88, clearcoatRoughness: .04 });
+    for (const x of [-12, -6, 6, 12]) {
+      box([.26, 11.8, .30], [x, 5.9, 14.22], steelColumnMat, mapSetGroup);
+      box([.26, 11.8, .30], [x, 5.9, -14.22], steelColumnMat, mapSetGroup);
+    }
+    for (const z of [-10, -5, 0, 5, 10]) {
+      box([.30, 11.8, .26], [-17.22, 5.9, z], steelColumnMat, mapSetGroup);
+      box([.30, 11.8, .26], [17.22, 5.9, z], steelColumnMat, mapSetGroup);
     }
     // Frutiger Aero perimeter glazing. These waist-high balustrades and cyan
     // mullions give the Sun Deck a real architectural edge in the over-shoulder
@@ -1323,8 +1341,8 @@ function createAvatar(color, accent, name) {
   };
   const shell = createAeroShellMaterial();
   const root = new THREE.Group();
-  const torso = new THREE.Mesh(createPearGeometry(), body); torso.scale.set(.83, 1.0, .70); root.add(torso);
-  const torsoShell = new THREE.Mesh(createPearGeometry(), shell); torsoShell.scale.set(.845, 1.015, .715); root.add(torsoShell);
+  const torso = new THREE.Mesh(createPearGeometry(), body); torso.scale.set(1.0, 1.0, .84); root.add(torso);
+  const torsoShell = new THREE.Mesh(createPearGeometry(), shell); torsoShell.scale.set(1.015, 1.015, .855); root.add(torsoShell);
   const head = new THREE.Mesh(new THREE.SphereGeometry(.15, 22, 16), body); root.add(head);
   const headShellMaterial = createAeroShellMaterial();
   const headShell = new THREE.Mesh(new THREE.SphereGeometry(.156, 22, 16), headShellMaterial); root.add(headShell);
@@ -2282,7 +2300,10 @@ function playerServe() {
   // Ground serves keep the authored opening line. Airborne serves follow the
   // real hand height and current look target, so Enter feels like a contact
   // made by the player rather than a second invisible serve point.
-  const airborneServe = player.y >= .45;
+  // A falling jump is already committed to the floor-facing serve pose. Treat
+  // it as a grounded toss so the last quarter of a jump cannot create a
+  // roof-piercing launch from a near-net contact.
+  const airborneServe = player.y >= .45 && (player.vy > 0 || player.y + player.vy * .2 > 1.6);
   const launch = v(
     player.x + basis.flatForward.x * .32,
     2.04 + (airborneServe ? Math.max(0, player.y + player.vy * .16 - .37) : 0),
@@ -2321,6 +2342,8 @@ function playerServe() {
   return true;
 }
 
+// True while the player is holding the ball before Enter.
+function holdingServe() { return state.screen === 'live' && state.roundRally === 0 && !state.userActed && !state.cpuServe && !ballState.serve; }
 function tryTouch(type) {
   if (state.screen !== 'live' || state.touchCooldown > 0 || avatarUnavailable(player)) return;
   // The opening ball is a deliberate Enter serve. Do not let a buffered
@@ -2513,6 +2536,7 @@ function diveSave(a) {
 }
 
 function triggerDive() {
+  if (holdingServe()) { explainBlockedBoost('serve first · Enter'); return; }
   // Do not let a dive interrupt the opening serve contact glide. The source
   // rhythm gives the toss and strike a readable authored beat first.
   if (player.ragdoll?.active || player.divePending || (player.ragdoll?.mode === 'recover') || (player.action === 'serve' && ballState.serve) || (player.diveCooldown || 0) > 0 || (state.screen !== 'live' && state.screen !== 'practice')) return;
@@ -3181,7 +3205,7 @@ function driveCpu(a, partner, dt) {
   const side = a.x >= partner.x ? 1 : -1;
   let targetX, targetZ, blocker = false;
   const cpuBlockWindow = state.roundRally > 1 && (state.lastTouch === 'you' || state.lastTouch === 'mate' || state.lastTouch === 'mateWing');
-  const preBlockRead = cpuBlockWindow && ball.z < .25 && ball.y > 2.2;
+  const preBlockRead = cpuBlockWindow && state.setUpSpike && ball.z < .25 && ball.y > 2.2;
   if (preBlockRead) {
     const line = clamp(ball.x + Math.tan(clamp(look.yaw, -1, 1)) * (1 - ball.z), -9, 9);
     // Commit the blocker for this attack. Recomputing the winner independently
@@ -3947,6 +3971,13 @@ function poseAvatar(a, t, dt = .016) {
     handR = elbowR.clone().add(v(.05, -.31 + bend, .04 + pump * .9 + bend * 1.4));
   }
 
+  if (a === player && !isDive && holdingServe()) {
+    // Rest one palm under the held ball so the opening silhouette reads as a
+    // physical serve preparation instead of a floating ball over idle arms.
+    handL = v(-.03, 1.16, .30);
+    elbowL = shoulderL.clone().lerp(handL, .5).add(v(-.12, -.08, -.02));
+  }
+
   // Contact poses are solved from the live ball instead of stopping at a
   // canned silhouette. The reels read because the hand, ball, and torso form
   // one clear line at the exact beat of the touch. Convert the world ball
@@ -4303,6 +4334,7 @@ function update(dt, t) {
   if (player.trickChargeTimer <= 0) player.trickCharge = 0;
   for (const [key, action] of [['z', 'receive'], ['x', 'set'], ['c', 'spike']]) {
     if (!(key in inputBuffer)) continue;
+    if (holdingServe()) { delete inputBuffer[key]; explainBlockedBoost('serve first · Enter'); continue; }
     if (player.swingLock > 0) {
       // A missed spike can still be rescued by a buffered receive. Keep that Z
       // until the lock expires, while other inputs remain committed.
@@ -4533,6 +4565,7 @@ function update(dt, t) {
   poseAvatar(cpuWing, t, poseDt);
   const timing = estimateBallLanding(ballGroup.position, ballState);
   const incomingTiming = state.screen === 'live' && ballGroup.position.y > .32 && Math.abs(ballState.vz) > .4;
+  ballRing.visible = !practice.active && !holdingServe();
   ballRing.position.set(incomingTiming ? timing.x : ballGroup.position.x, .045, incomingTiming ? timing.z : ballGroup.position.z);
   ballRing.scale.setScalar(incomingTiming ? clamp(.12 + timing.time * .42, .14, 1.12) : 1 + Math.sin(t * 7) * .06);
   ballRing.material.opacity = incomingTiming ? .38 + .28 * Math.sin(t * 10) : .62;
