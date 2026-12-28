@@ -2706,8 +2706,6 @@ function launchMate() {
     return;
   }
   if (state.roundRally > 0 && state.lastTouch !== 'you') { explainBlockedBoost('receive first · then boost'); return; }
-  mate.launchT = .001;
-  mate.launchFrom.set(mate.x, mate.y, mate.z);
   // Aim at the ball's predicted hand-contact point instead of the current
   // ball position. This keeps the boost physical and prevents a fly-by when
   // the rally is already moving across the court.
@@ -2719,6 +2717,11 @@ function launchMate() {
     explainBlockedBoost('too far · lead the launch');
     return;
   }
+  // Only commit the launch state after the predicted meet passes validation.
+  // Setting launchT before the early return made a rejected V press continue
+  // through the arc with the previous target.
+  mate.launchT = .001;
+  mate.launchFrom.set(mate.x, mate.y, mate.z);
   // Keep the root a short step behind the predicted ball so the raised hands
   // meet it in front of the head. The source silhouette reads as a forward
   // reach, not a ball passing through the mannequin's skull.
