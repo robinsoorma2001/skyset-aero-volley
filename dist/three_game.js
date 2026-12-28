@@ -160,8 +160,11 @@ const RIG = {
   legLowerLen: .38,
   // The source mannequins use soft, readable pill limbs. These radii keep the
   // detached-limb silhouette visible at the over-shoulder camera distance.
-  armR0: .058, armR1: .073,
-  legR0: .072, legR1: .094
+  // The reference rig reads as a narrow glossy noodle with a clear air gap at
+  // every joint. Keep the taper visible at the over-shoulder distance instead
+  // of letting the rim turn each limb into a uniform tube.
+  armR0: .054, armR1: .067,
+  legR0: .067, legR1: .087
 };
 
 const ragdollKeys = ['torso', 'pelvis', 'head', 'upperL', 'lowerL', 'upperR', 'lowerR', 'thighL', 'shinL', 'thighR', 'shinR'];
@@ -205,14 +208,14 @@ function makeRagdollRig(a) {
   // Long capsules keep the released mannequin reading as an articulated
   // figure during a dive. The old point colliders let every limb collapse
   // into a compact ball on impact, which looked like a fake hit reaction.
-  makeBody('upperL', RAPIER.ColliderDesc.capsule(.115, .055), 0.55, .3,  .95);
-  makeBody('lowerL', RAPIER.ColliderDesc.capsule(.115, .052), 0.48, .3,  .95);
-  makeBody('upperR', RAPIER.ColliderDesc.capsule(.115, .055), 0.55, .3,  .95);
-  makeBody('lowerR', RAPIER.ColliderDesc.capsule(.115, .052), 0.48, .3,  .95);
-  makeBody('thighL', RAPIER.ColliderDesc.capsule(.145, .068), 0.72, .28, .92);
-  makeBody('shinL',  RAPIER.ColliderDesc.capsule(.145, .058), 0.64, .28, .92);
-  makeBody('thighR', RAPIER.ColliderDesc.capsule(.145, .068), 0.72, .28, .92);
-  makeBody('shinR',  RAPIER.ColliderDesc.capsule(.145, .058), 0.64, .28, .92);
+  makeBody('upperL', RAPIER.ColliderDesc.capsule(.115, .050), 0.55, .3,  .95);
+  makeBody('lowerL', RAPIER.ColliderDesc.capsule(.115, .048), 0.48, .3,  .95);
+  makeBody('upperR', RAPIER.ColliderDesc.capsule(.115, .050), 0.55, .3,  .95);
+  makeBody('lowerR', RAPIER.ColliderDesc.capsule(.115, .048), 0.48, .3,  .95);
+  makeBody('thighL', RAPIER.ColliderDesc.capsule(.145, .062), 0.72, .28, .92);
+  makeBody('shinL',  RAPIER.ColliderDesc.capsule(.145, .053), 0.64, .28, .92);
+  makeBody('thighR', RAPIER.ColliderDesc.capsule(.145, .062), 0.72, .28, .92);
+  makeBody('shinR',  RAPIER.ColliderDesc.capsule(.145, .053), 0.64, .28, .92);
 
   // Real spherical impulse joints connecting every part with exact zero-error rest anchors.
   const link = (parentKey, childKey, a1, a2) => {
@@ -1179,7 +1182,7 @@ function updateNoodleLimb(limb, p0, p1, p2, r0, r1, forceNormals = false) {
   };
   updateMesh(limb.core, 1.0);
   // A visible gel rim keeps the pill silhouette readable against the cobalt glass.
-  updateMesh(limb.shell, 1.14);
+  updateMesh(limb.shell, 1.10);
 }
 
 const shadowCanvas = document.createElement('canvas'); shadowCanvas.width = 64; shadowCanvas.height = 64;
@@ -1195,11 +1198,11 @@ function createAvatar(color, accent, name) {
   const body = mat(color, { roughness: .075, metalness: .01, clearcoat: 1, clearcoatRoughness: .022, emissive: color, emissiveIntensity: .045 });
   const shell = createAeroShellMaterial();
   const root = new THREE.Group();
-  const torso = new THREE.Mesh(createPearGeometry(), body); torso.scale.set(.86, 1.0, .73); root.add(torso);
-  const torsoShell = new THREE.Mesh(createPearGeometry(), shell); torsoShell.scale.set(.89, 1.04, .77); root.add(torsoShell);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(.155, 22, 16), body); root.add(head);
+  const torso = new THREE.Mesh(createPearGeometry(), body); torso.scale.set(.83, 1.0, .70); root.add(torso);
+  const torsoShell = new THREE.Mesh(createPearGeometry(), shell); torsoShell.scale.set(.86, 1.04, .74); root.add(torsoShell);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(.15, 22, 16), body); root.add(head);
   const headShellMaterial = shell.clone(); headShellMaterial.opacity = .14;
-  const headShell = new THREE.Mesh(new THREE.SphereGeometry(.178, 22, 16), headShellMaterial); root.add(headShell);
+  const headShell = new THREE.Mesh(new THREE.SphereGeometry(.172, 22, 16), headShellMaterial); root.add(headShell);
   const armL = createNoodleLimb(body, shell, RIG.armR0), armR = createNoodleLimb(body, shell, RIG.armR0);
   const legL = createNoodleLimb(body, shell, RIG.legR0), legR = createNoodleLimb(body, shell, RIG.legR0);
   for (const limb of [armL, armR, legL, legR]) { root.add(limb.core, limb.shell); limb.core.castShadow = true; limb.core.frustumCulled = false; limb.shell.frustumCulled = false; }
@@ -2067,8 +2070,18 @@ function playerServe() {
   const launchZ = side > 0
     ? Math.min(player.z + basis.flatForward.z * .32, -.32)
     : Math.max(player.z + basis.flatForward.z * .32, .32);
-  const launch = v(player.x + basis.flatForward.x * .32, 2.04, launchZ);
-  const target = v(clamp(player.x + basis.flatForward.x * 7.0, -8.8, 8.8), .32, side * 5.9);
+  // Ground serves keep the authored opening line. Airborne serves follow the
+  // real hand height and current look target, so Enter feels like a contact
+  // made by the player rather than a second invisible serve point.
+  const airborneServe = player.y >= .45;
+  const launch = v(
+    player.x + basis.flatForward.x * .32,
+    2.04 + (airborneServe ? Math.max(0, player.y + player.vy * .16 - .37) : 0),
+    launchZ
+  );
+  const target = airborneServe
+    ? v(clamp(aimState.target.x, -8.8, 8.8), .32, side * clamp(side * aimState.target.z, 3, 6.2))
+    : v(clamp(player.x + basis.flatForward.x * 7.0, -8.8, 8.8), .32, side * 5.9);
   const solved = solveBallisticVelocity(launch, target, .98, NET_TOP_Y + .22, true, 1.25);
   // The opening ball can already be in flight when the player claims the
   // serve. Glide it into the hand instead of teleporting it from the centre of

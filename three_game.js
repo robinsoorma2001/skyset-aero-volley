@@ -1198,11 +1198,11 @@ function createAvatar(color, accent, name) {
   const body = mat(color, { roughness: .075, metalness: .01, clearcoat: 1, clearcoatRoughness: .022, emissive: color, emissiveIntensity: .045 });
   const shell = createAeroShellMaterial();
   const root = new THREE.Group();
-  const torso = new THREE.Mesh(createPearGeometry(), body); torso.scale.set(.86, 1.0, .73); root.add(torso);
-  const torsoShell = new THREE.Mesh(createPearGeometry(), shell); torsoShell.scale.set(.89, 1.04, .77); root.add(torsoShell);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(.155, 22, 16), body); root.add(head);
+  const torso = new THREE.Mesh(createPearGeometry(), body); torso.scale.set(.83, 1.0, .70); root.add(torso);
+  const torsoShell = new THREE.Mesh(createPearGeometry(), shell); torsoShell.scale.set(.86, 1.04, .74); root.add(torsoShell);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(.15, 22, 16), body); root.add(head);
   const headShellMaterial = shell.clone(); headShellMaterial.opacity = .14;
-  const headShell = new THREE.Mesh(new THREE.SphereGeometry(.178, 22, 16), headShellMaterial); root.add(headShell);
+  const headShell = new THREE.Mesh(new THREE.SphereGeometry(.172, 22, 16), headShellMaterial); root.add(headShell);
   const armL = createNoodleLimb(body, shell, RIG.armR0), armR = createNoodleLimb(body, shell, RIG.armR0);
   const legL = createNoodleLimb(body, shell, RIG.legR0), legR = createNoodleLimb(body, shell, RIG.legR0);
   for (const limb of [armL, armR, legL, legR]) { root.add(limb.core, limb.shell); limb.core.castShadow = true; limb.core.frustumCulled = false; limb.shell.frustumCulled = false; }
