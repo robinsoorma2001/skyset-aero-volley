@@ -164,7 +164,7 @@ const RIG = {
   // every joint. Keep the taper visible at the over-shoulder distance instead
   // of letting the rim turn each limb into a uniform tube.
   armR0: .054, armR1: .067,
-  legR0: .078, legR1: .104
+  legR0: .067, legR1: .087
 };
 
 const ragdollKeys = ['torso', 'pelvis', 'head', 'upperL', 'lowerL', 'upperR', 'lowerR', 'thighL', 'shinL', 'thighR', 'shinR'];
@@ -212,10 +212,10 @@ function makeRagdollRig(a) {
   makeBody('lowerL', RAPIER.ColliderDesc.capsule(.115, .048), 0.48, .3,  .95);
   makeBody('upperR', RAPIER.ColliderDesc.capsule(.115, .050), 0.55, .3,  .95);
   makeBody('lowerR', RAPIER.ColliderDesc.capsule(.115, .048), 0.48, .3,  .95);
-  makeBody('thighL', RAPIER.ColliderDesc.capsule(.145, .070), 0.72, .28, .92);
-  makeBody('shinL',  RAPIER.ColliderDesc.capsule(.145, .060), 0.64, .28, .92);
-  makeBody('thighR', RAPIER.ColliderDesc.capsule(.145, .070), 0.72, .28, .92);
-  makeBody('shinR',  RAPIER.ColliderDesc.capsule(.145, .060), 0.64, .28, .92);
+  makeBody('thighL', RAPIER.ColliderDesc.capsule(.145, .062), 0.72, .28, .92);
+  makeBody('shinL',  RAPIER.ColliderDesc.capsule(.145, .053), 0.64, .28, .92);
+  makeBody('thighR', RAPIER.ColliderDesc.capsule(.145, .062), 0.72, .28, .92);
+  makeBody('shinR',  RAPIER.ColliderDesc.capsule(.145, .053), 0.64, .28, .92);
 
   // Real spherical impulse joints connecting every part with exact zero-error rest anchors.
   const link = (parentKey, childKey, a1, a2) => {
@@ -3003,7 +3003,7 @@ function updateBall(dt) {
     // Explicit progress keeps the hand-to-ball glide linear at every frame rate.
     // Repeated incremental lerps can slow down and then jump on the last frame.
     ballState.contactElapsed += dt;
-    if (ballState.serve) { const q = ballState.serve, z = player.z + q.fz * .32; ballState.contactTarget.set(player.x + q.fx * .32, 2.04 + Math.max(0, player.y - .37), q.side > 0 ? Math.min(z, -.32) : Math.max(z, .32)); }
+    if (ballState.serve) { const q = ballState.serve, z = player.z + q.fz * .32; ballState.contactTarget.set(player.x + q.fx * .32, 2.04 + player.y, q.side > 0 ? Math.min(z, -.32) : Math.max(z, .32)); }
     const contactProgress = clamp(ballState.contactElapsed / Math.max(.001, ballState.contactDuration), 0, 1);
     ballGroup.position.lerpVectors(ballState.contactStart || ballGroup.position, ballState.contactTarget, contactProgress);
     ballState.contactTimer = Math.max(0, ballState.contactDuration - ballState.contactElapsed);
