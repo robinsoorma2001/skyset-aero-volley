@@ -1451,7 +1451,7 @@ function updateAimReticle() {
   }
 
   const dotTarget = _aimDotTarget;
-  if (state.roundRally === 0 && state.serveOwner === 'you' && state.mode !== 'local' && !state.playerTouched && player.y < .45 && !inputBuffer.c) {
+  if (state.roundRally === 0 && state.serveOwner === 'you' && !state.playerTouched && player.y < .45 && !inputBuffer.c) {
     // The authored CPU-mode opening serve uses a fixed 5.9m depth and
     // seven-metre lateral look offset. Do not show it for LOCAL DUEL, an
     // opening spike, or a ball that has already been opened by a touch.
@@ -1667,8 +1667,8 @@ function setMessage(text) {
   if (state.screen === 'live' && (state.message === text || state.messageCooldown > 0)) return;
   state.message = text;
   const inRally = state.screen === 'live' && (state.roundRally > 0 || state.userActed || state.engaged);
-  state.messageTimer = inRally ? .78 : 0;
-  state.messageCooldown = inRally ? 1.05 : 0;
+  state.messageTimer = inRally ? .55 : 0;
+  state.messageCooldown = inRally ? .82 : 0;
   ui.message.textContent = text;
   ui.message.classList.toggle('message-live', state.messageTimer > 0);
 }
@@ -2153,9 +2153,9 @@ function playerServe() {
   ballState.contactStart = ballGroup.position.clone();
   ballState.contactTarget = launch.clone();
   ballState.contactElapsed = 0;
-  ballState.contactTimer = .16;
-  ballState.contactDuration = .16;
-  ballState.serve = { target, fx: basis.flatForward.x, fz: basis.flatForward.z, side };
+  ballState.contactTimer = .20;
+  ballState.contactDuration = .20;
+  ballState.serve = { target, fx: basis.flatForward.x, fz: basis.flatForward.z, side, tossHeight: .26 };
   ballState.fx = null; ballState.beat = null; trailReady = false;
   ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
   // A straight look should produce a straight serve. The previous right-axis
@@ -3084,7 +3084,7 @@ function updateBall(dt) {
     // Explicit progress keeps the hand-to-ball glide linear at every frame rate.
     // Repeated incremental lerps can slow down and then jump on the last frame.
     ballState.contactElapsed += dt;
-    if (ballState.serve) { const q = ballState.serve, z = player.z + q.fz * .32; ballState.contactTarget.set(player.x + q.fx * .32, 2.04 + player.y, q.side > 0 ? Math.min(z, -.32) : Math.max(z, .32)); }
+    if (ballState.serve) { const q = ballState.serve, z = player.z + q.fz * .32; const tossProgress = clamp(ballState.contactElapsed / Math.max(.001, ballState.contactDuration), 0, 1); ballState.contactTarget.set(player.x + q.fx * .32, 2.04 + player.y + Math.sin(tossProgress * Math.PI * .5) * (q.tossHeight || .26), q.side > 0 ? Math.min(z, -.32) : Math.max(z, .32)); }
     const contactProgress = clamp(ballState.contactElapsed / Math.max(.001, ballState.contactDuration), 0, 1);
     ballGroup.position.lerpVectors(ballState.contactStart || ballGroup.position, ballState.contactTarget, contactProgress);
     ballState.contactTimer = Math.max(0, ballState.contactDuration - ballState.contactElapsed);
@@ -3690,7 +3690,7 @@ function poseAvatar(a, t, dt = .016) {
     else { elbowL.lerp(strikeElbow, solveBlend); handL.lerp(strikeHand, solveBlend); }
   } else if ((isReceive || isSet) && (touching || (actionProg > .16 && actionProg <= .52)) && contactDistance < 2.7) {
     const target = contactLocal(liveContact);
-    const spread = isReceive ? .045 : .11;
+    const spread = isReceive ? .018 : .11;
     elbowL = shoulderL.clone().lerp(target, .44).add(v(-.07, .02, 0));
     elbowR = shoulderR.clone().lerp(target, .44).add(v(.07, .02, 0));
     handL = handFromBall(target, shoulderL).add(v(-spread, 0, .02));
