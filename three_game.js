@@ -342,7 +342,7 @@ function captureRagdollSnapshot(a) {
   const torsoWorldQ = new THREE.Quaternion(tQ.x, tQ.y, tQ.z, tQ.w);
   const torsoLocalQ = invRootQ.clone().multiply(torsoWorldQ);
   return {
-    torso: toLocal(readW('torso')),
+    torso: toLocal(r.active && p.ragdollLast?.torso ? p.ragdollLast.torso : readW('torso')),
     torsoQ: torsoLocalQ,
     head: r.active && p.ragdollLast?.head ? toLocal(p.ragdollLast.head) : toLocal(readW('head')),
     armL: p.ragdollLast ? p.ragdollLast.armL.map(pt => toLocal(pt)) : [toLocal(readW('torso')), toLocal(readW('upperL')), toLocal(readW('lowerL'))],
@@ -526,12 +526,18 @@ function applyRagdollVisuals(a) {
   const footL = extendTip(thLWorld, shLWorld, .14, v());
   const footR = extendTip(thRWorld, shRWorld, .14, v());
 
-  // Prevent limbs visually dipping below floor plane y = 0.04.
-  for (const pt of [handL, handR, footL, footR, elbowL, elbowR, kneeL, kneeR]) pt.y = Math.max(.045, pt.y);
+  // Rest the drawn body on the floor (y = -.03): keep each limb point one shell radius above it.
+  const rest = (radius, ...points) => { for (const pt of points) pt.y = Math.max(radius * 1.22 - .03, pt.y); };
+  rest(RIG.armR0, shL, shR); rest(RIG.armR1, elbowL, elbowR, handL, handR);
+  rest(RIG.legR0, hpL, hpR); rest(RIG.legR1, kneeL, kneeR, footL, footR);
 
   const toL = wp => wp.clone().sub(origin);
   const tLocal = toL(tWorld);
-  tLocal.y = Math.max(.14, tLocal.y);
+  // How far the pear torso reaches below its centre at this tilt, from its widest rings.
+  const down = v(0, -1, 0).applyQuaternion(torsoQ.clone().invert()), side = Math.hypot(down.x * 1.22, down.z * 1.05);
+  let reach = 0;
+  for (const [r, y] of [[.164, -.325], [.182, -.25], [.18, -.13], [.144, .15], [.088, .32], [0, .36]]) reach = Math.max(reach, r * side + y * 1.09 * down.y);
+  tLocal.y = Math.max(reach - .03, tLocal.y);
   const hLocal = toL(hWorld);
   hLocal.y = Math.max(.165, hLocal.y);
 
@@ -551,6 +557,7 @@ function applyRagdollVisuals(a) {
   // Keep the saved head above the same floor guard used for the active draw.
   hWorld.y = Math.max(.165, hWorld.y);
   p.ragdollLast = {
+    torso: tLocal.clone().add(origin),
     head: hWorld.clone(),
     armL: [shL, elbowL, handL],
     armR: [shR, elbowR, handR],
@@ -564,25 +571,82 @@ const floor = new THREE.Mesh(new THREE.PlaneGeometry(36, 30), floorMat); floor.r
 box([36, .08, .09], [0, .03, -14.5], courtLineMat); box([36, .08, .09], [0, .03, 14.5], courtLineMat); box([.09, .08, 29], [-17.5, .03, 0], courtLineMat); box([.09, .08, 29], [17.5, .03, 0], courtLineMat);
 box([20, .045, .075], [0, .04, -7.2], courtLineMat); box([20, .045, .075], [0, .04, 7.2], courtLineMat); box([.075, .045, 14.4], [-10, .04, 0], courtLineMat); box([.075, .045, 14.4], [10, .04, 0], courtLineMat); box([20, .045, .05], [0, .04, 0], new THREE.MeshBasicMaterial({ color: 0x99ffff, transparent: true, opacity: .52 }));
 // Blue glass walls and roof framing. Grouped so the open-air maps can hide them.
+// Sun Deck hall after the AEROSET key art: a seamed cobalt deck on grey girders, boxed lights, a few
+// open roof panels, white glazing bars and a tiled lower wall. Repeated parts are instanced, so the
+// structure stays at about a dozen draw calls. Nothing here collides, casts shadows or moves.
 const hall = new THREE.Group(), hallFrames = new THREE.Group(); scene.add(hall, hallFrames);
 box([36, 12, .08], [0, 6, 14.5], glassMat, hall); box([36, 12, .08], [0, 6, -14.5], glassMat, hall); box([.08, 12, 29], [-17.5, 6, 0], glassMat, hall); box([.08, 12, 29], [17.5, 6, 0], glassMat, hall);
-box([36, .10, 29], [0, 11.82, 0], new THREE.MeshBasicMaterial({ color: 0x063b91, transparent: true, opacity: .58, depthWrite: false }), hall).renderOrder = -1;
 // Inner court glass apron keeps the parkour lane visually attached to the playable walls.
 for (const side of [-1, 1]) { box([.045, 9.2, 21.5], [side * 12.65, 4.6, 0], glassMat, hall); }
-for (const x of [-16, -12, -8, -4, 0, 4, 8, 12, 16]) { box([.12, 12, .14], [x, 6, 14.35], frameMat, hallFrames); box([.12, 12, .14], [x, 6, -14.35], frameMat, hallFrames); }
-for (const z of [-12, -8, -4, 0, 4, 8, 12]) { box([.14, 12, .12], [-17.35, 6, z], frameMat, hallFrames); box([.14, 12, .12], [17.35, 6, z], frameMat, hallFrames); }
-box([36, .12, .12], [0, 11.7, 14.35], frameMat, hall); box([36, .12, .12], [0, 11.7, -14.35], frameMat, hall);
-for (const x of [-10, -5, 0, 5, 10]) {
-  box([.12, .08, 18], [x, 11.4, 0], frameMat, hall);
-  // Horizontal fluorescent bars match the source roof rhythm. The old
-  // rotated block read as vertical blades in the camera.
-  box([3.8, .055, .18], [x + 1.2, 11.28, 0], new THREE.MeshBasicMaterial({ color: 0xeaffff, toneMapped: false }), hall);
+{
+  // Baked face shading: undersides catch the floor light, sides fall off.
+  const unit = new THREE.BoxGeometry(1, 1, 1), shade = [];
+  for (const s of [.84, .84, .55, 1, .76, .76]) for (let i = 0; i < 4; i++) shade.push(s, s, s);
+  unit.setAttribute('color', new THREE.Float32BufferAttribute(shade, 3));
+  const slot = new THREE.Object3D();
+  const instances = (geometry, material, list) => {
+    const mesh = new THREE.InstancedMesh(geometry, material, list.length);
+    list.forEach(([x, y, z, w = 1, h = 1, d = 1, rz = 0], i) => { slot.position.set(x, y, z); slot.rotation.set(0, 0, rz); slot.scale.set(w, h, d); slot.updateMatrix(); mesh.setMatrixAt(i, slot.matrix); });
+    mesh.frustumCulled = false; hall.add(mesh); return mesh;
+  };
+  const bars = (color, list) => instances(unit, new THREE.MeshBasicMaterial({ color, vertexColors: true }), list);
+  const paint = (w, h, draw) => {
+    const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+  };
+  const steps = (from, to, by) => { const out = []; for (let v = from; v <= to + 1e-6; v += by) out.push(v); return out; };
+  const girderZ = steps(-12, 12, 4), lights = [];
+  steps(-10, 10, 4).forEach((z, row) => (row % 2 ? [-10, 0, 10] : [-5, 5]).forEach(x => lights.push([x, z])));
+
+  // Roof deck: 28 px per metre. Seams, uneven panel tone, light pools and open sky panels are painted in.
+  const px = 28, skylights = [[-13, -4], [-3, -8], [7, -4], [-8, 4], [3, 4], [13, 4], [-3, 12], [9, 12], [-13, 12]];
+  const deck = new THREE.Mesh(new THREE.PlaneGeometry(36, 29), new THREE.MeshBasicMaterial({ map: paint(36 * px, 29 * px, (g, w, h) => {
+    let seed = 11; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+    const at = (x, z) => [(x + 18) * px, (z + 14.5) * px];
+    g.fillStyle = '#0a3da0'; g.fillRect(0, 0, w, h);
+    for (let x = 0; x < 36; x++) for (let z = -14; z < 15; z += 4) { g.fillStyle = `rgba(${rnd() < .5 ? '4,22,96' : '70,120,180'},${(.05 + rnd() * .13).toFixed(3)})`; const [a, b] = at(x - 18, z - 2); g.fillRect(a, b, px, 4 * px); }
+    const pool = (x, z, r, c, o) => { const [a, b] = at(x, z), q = g.createRadialGradient(a, b, 0, a, b, r * px); q.addColorStop(0, `rgba(${c},${o})`); q.addColorStop(1, `rgba(${c},0)`); g.fillStyle = q; g.fillRect(a - r * px, b - r * px, 2 * r * px, 2 * r * px); };
+    for (const [x, z] of lights) pool(x, z, 4.2, '96,146,196', .42);
+    for (const x of [-18, 18]) for (const z of steps(-12, 12, 6)) pool(x, z, 7, '96,150,200', .26);
+    for (let x = 0; x <= 36; x++) { g.fillStyle = 'rgba(3,18,78,.72)'; g.fillRect(x * px - 1, 0, 2, h); g.fillStyle = 'rgba(128,176,226,.22)'; g.fillRect(x * px + 1, 0, 1, h); }
+    for (const [x, z] of skylights) for (let i = 0; i < 2; i++) { const [a, b] = at(x - 1 + i, z - 1.7), q = g.createLinearGradient(0, b, 0, b + 3.4 * px); q.addColorStop(0, '#0f63cb'); q.addColorStop(.6, '#2f93ea'); q.addColorStop(1, '#a9dcff'); g.fillStyle = '#06205c'; g.fillRect(a, b, px, 3.4 * px); g.fillStyle = q; g.fillRect(a + 2, b + 2, px - 4, 3.4 * px - 4); }
+  }) }));
+  deck.rotation.x = Math.PI / 2; deck.scale.y = -1; deck.material.side = THREE.DoubleSide; deck.position.y = 11.9; hall.add(deck);
+
+  bars(0x5b84b4, [...girderZ.map(z => [0, 11.16, z, 35.6, .07, .40]), ...[-1, 1].flatMap(s => girderZ.map(z => [s * 16.35, 10.36, z, 2.34, .12, .14, s * .78]))]);
+  bars(0x2c5596, girderZ.map(z => [0, 11.46, z, 35.6, .56, .09]));
+  bars(0x1c4590, [...steps(-16, 16, 2).map(x => [x, 11.76, 0, .10, .18, 28.8]), ...[-8.7, 8.7].map(x => [x, 11.24, 0, .13, .13, 28.8])]);
+
+  // Boxed lights: raised frame, three tubes on a pale reflector, one soft glow card each.
+  const down = new THREE.PlaneGeometry(1, 1); down.rotateX(Math.PI / 2);
+  bars(0xd3e2f2, lights.flatMap(([x, z]) => [[x, 10.94, z - .48, 2.7, .20, .10], [x, 10.94, z + .48, 2.7, .20, .10], [x - 1.3, 10.94, z, .10, .20, .86], [x + 1.3, 10.94, z, .10, .20, .86], [x, 11.06, z, 2.7, .05, 1.0]]));
+  const tubes = paint(128, 48, (g, w, h) => { g.fillStyle = '#bcd6f2'; g.fillRect(0, 0, w, h); for (let i = 0; i < 3; i++) { g.fillStyle = '#ffffff'; g.fillRect(4, 3 + i * 15, w - 8, 12); g.fillStyle = '#7fa3cd'; g.fillRect(0, 15.5 + i * 15, w, 1.5); } });
+  instances(down, new THREE.MeshBasicMaterial({ map: tubes, toneMapped: false }), lights.map(([x, z]) => [x, 10.97, z, 2.5, 1, .86]));
+  instances(down, new THREE.MeshBasicMaterial({ map: aeroStreakTexture, transparent: true, opacity: .55, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), lights.map(([x, z]) => [x, 10.80, z, 5.2, 1, 3.0]));
+
+  // Glazing bars over the tiled lower wall. The side walls are tiled up to the gallery.
+  const ends = [-14.36, 14.36], sides = [-17.36, 17.36], END_TOP = 2.4, SIDE_TOP = 5.05;
+  bars(0xe6f3ff, [
+    ...ends.flatMap(z => [...steps(-16, 16, 2).map(x => [x, (END_TOP + 11.2) / 2, z, .07, 11.2 - END_TOP, .06]), ...[END_TOP, 5.2, 8, 10.8].map(y => [0, y, z, 35, .07, .07])]),
+    ...sides.flatMap(x => [...steps(-14, 14, 2).map(z => [x, (SIDE_TOP + 11.2) / 2, z, .06, 11.2 - SIDE_TOP, .07]), ...[8, 10.8].map(y => [x, y, 0, .07, .07, 28.8])])
+  ]);
+  const wall = (metres, height, tile, base, line) => paint(metres * 56, Math.round(height * 56), (g, w, h) => {
+    const q = g.createLinearGradient(0, 0, 0, h); q.addColorStop(0, base[0]); q.addColorStop(1, base[1]); g.fillStyle = q; g.fillRect(0, 0, w, h);
+    g.fillStyle = line; for (let x = 0; x <= metres; x += tile) g.fillRect(x * 56 - 1.5, 0, 3, h); for (let y = height - .85; y > 0; y -= tile * .7) g.fillRect(0, y * 56, w, 3);
+    const top = h - .85 * 56; g.fillStyle = '#b9d2e4'; g.fillRect(0, top, w, h - top); g.fillStyle = '#e6f5ff'; g.fillRect(0, top, w, 4);
+    g.fillStyle = '#6f97bd'; g.font = 'italic 900 30px "Avenir Next", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (let x = 3; x < metres; x += 6) g.fillText('S K Y S E T', x * 56, top + (h - top) * .55);
+  });
+  const endMat = new THREE.MeshBasicMaterial({ map: wall(35, END_TOP, 1.75, ['#8fc3dd', '#a9cfe2'], 'rgba(70,128,170,.55)') });
+  const sideMat = new THREE.MeshBasicMaterial({ map: wall(29, SIDE_TOP, 1.8, ['#4a9fc6', '#5fb2d2'], 'rgba(20,84,132,.62)') });
+  for (const z of ends) { const m = new THREE.Mesh(new THREE.PlaneGeometry(35, END_TOP), endMat); m.position.set(0, END_TOP / 2, z); m.rotation.y = z > 0 ? Math.PI : 0; hall.add(m); }
+  for (const x of sides) { const m = new THREE.Mesh(new THREE.PlaneGeometry(29, SIDE_TOP), sideMat); m.position.set(x, SIDE_TOP / 2, 0); m.rotation.y = x > 0 ? -Math.PI / 2 : Math.PI / 2; hall.add(m); }
+
+  // Gallery slab, fascia and balusters over the tiled walls.
+  bars(0x7d9fc4, [-1, 1].flatMap(s => [[s * 16.6, 5.2, 0, 1.5, .12, 28.8], [s * 15.86, 5.12, 0, .07, .34, 28.8]]));
+  bars(0xc6dcef, [-1, 1].flatMap(s => steps(-14, 14, 1).map(z => [s * 15.9, 5.72, z, .035, .96, .035])));
 }
-for (const x of [-9, -3, 3, 9]) for (const z of [-5.2, 1.2, 7.0]) box([2.8, .045, .62], [x, 11.60, z], new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), hall);
-const trussMat = new THREE.MeshBasicMaterial({ color: 0x1649b0 });
-for (let z = -12; z <= 12; z += 4) box([35.6, .14, .14], [0, 11.55, z], trussMat, hall);
-for (let x = -16; x <= 16; x += 4) box([.1, .1, 28.6], [x, 11.68, 0], trussMat, hall);
-for (const side of [-1, 1]) { box([1.5, .12, 28.8], [side * 16.6, 5.2, 0], frameMat, hall); for (const y of [5.75, 6.2]) box([.06, .06, 28.8], [side * 15.9, y, 0], whiteMat, hall); }
+for (const side of [-1, 1]) for (const y of [5.75, 6.2]) box([.06, .06, 28.8], [side * 15.9, y, 0], whiteMat, hall);
 const leaves = new THREE.InstancedMesh(new THREE.SphereGeometry(.13, 6, 4), new THREE.MeshLambertMaterial({ color: 0xffffff }), 1800); hall.add(leaves);
 { const m = new THREE.Object3D(); let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
   const spots = [[-15.6, 13.4], [-10.5, 13.8], [15.4, 13.4], [11, 13.8], [-16.6, 3], [16.6, -2]];
@@ -590,7 +654,7 @@ const leaves = new THREE.InstancedMesh(new THREE.SphereGeometry(.13, 6, 4), new 
 // One sky dome and one low-poly land ring surround every court. applyMap repaints
 // the sky and reshapes the land, so each map is a place in every direction.
 const WORLDS = {
-  atrium: { sky: ['#0a47c2', '#1b86ee', '#8bd8ff'], low: 0x3c9f3a, high: 0x9be05a, top: 6, height: (x, z) => 3 + 1.6 * Math.sin(x * .06 + 1) * Math.cos(z * .05) + 1.2 * Math.sin(x * .03 - z * .045) },
+  atrium: { sky: ['#0a3fb0', '#1273d2', '#74c8f4'], low: 0x3c9f3a, high: 0x9be05a, top: 6, height: (x, z) => 3 + 1.6 * Math.sin(x * .06 + 1) * Math.cos(z * .05) + 1.2 * Math.sin(x * .03 - z * .045) },
   pool: { sky: ['#1257d6', '#3fabff', '#b4e8ff'], low: 0x3fa535, high: 0x86d64a, top: 11, height: (x, z) => 5.5 + 3 * Math.sin(x * .07 + 1) * Math.cos(z * .06) + 2.2 * Math.sin(x * .045 - z * .05) },
   beach: { sky: ['#0968d4', '#32c8ec', '#d8fbff'], low: 0xe8c37b, high: 0x8ce6b1, top: .35, height: (x, z) => .12 + .08 * Math.sin(x * .06) * Math.cos(z * .05) + .05 * Math.sin(x * .025 + z * .04) },
   skyrail: { sky: ['#03051c', '#10154f', '#3b3aa0'], low: 0x141a52, high: 0x4a4fae, top: 20, height: (x, z) => Math.max(0, Math.hypot(x, z) - 52) * .32 * (.75 + .6 * Math.sin(x * .19 + z * .07) * Math.sin(z * .23 - x * .05)) },
@@ -820,19 +884,6 @@ function applyMap(mapId = 'atrium') {
   }
   const glow = color => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .72, depthWrite: false });
   if (state.map === 'atrium') {
-    // Fluorescent roof strips are a major part of the reference camera read.
-    // Keep them high and narrow so they brighten the glass without competing
-    // with the ball or the scoreboard.
-    for (const [x, z, w] of [[-8.8, 10.6, 3.6], [-2.9, 11.2, 3.2], [3.5, 10.8, 3.8], [9.4, 11.1, 3.1]]) {
-      const strip = box([.12, .045, w], [x, 10.72, z], glow(0xbfffff), mapSetGroup);
-      strip.material.opacity = .82;
-    }
-    // Broad ceiling bars sit above the glass court like the fluorescent strips
-    // in the reels. Their long Z axis catches reflections as the camera moves.
-    for (const [x, z] of [[-7.0, 1.0], [0, 2.8], [7.0, 1.0]]) {
-      const panel = box([.34, .055, 6.6], [x, 10.82, z], glow(0x8ffaff), mapSetGroup);
-      panel.material.opacity = .62;
-    }
     // Thick cobalt steel columns give the hall a real architectural rhythm.
     // They stay behind the play lanes and leave the scoreboard sightline open.
     const steelColumnMat = mat(0x6f9cc8, { roughness: .42, metalness: .12, clearcoat: .5, clearcoatRoughness: .2 });
@@ -854,13 +905,6 @@ function applyMap(mapId = 'atrium') {
       for (const z of [-12, -8, -4, 0, 4, 8, 12]) {
         const post = box([.08, 2.45, .08], [side * 12.52, 1.27, z], glow(0x5eefff), mapSetGroup); post.material.opacity = .78;
       }
-    }
-    // A second, thinner skylight grid catches the white strips in the source
-    // reels and makes the hall read as a glass volume when the camera tilts up.
-    const skylightMat = new THREE.MeshBasicMaterial({ color: 0xdfffff, transparent: true, opacity: .38, depthWrite: false });
-    for (const z of [-9.5, -3.2, 3.2, 9.5]) {
-      const beam = box([24.8, .035, .07], [0, 11.77, z], skylightMat, mapSetGroup);
-      beam.rotation.y = .012 * (z < 0 ? -1 : 1);
     }
     // A shallow physical cloud band sits just beyond the glass wall. This is
     // visible from the court camera where a texture-only sky longitude can be
@@ -1173,10 +1217,11 @@ function wallRipple(side, y, z) {
 function createAeroShellMaterial() {
   // AEROSET's candy-gloss reads as a soft pale rim around saturated cores.
   // Keep the effect shell-only so joint gaps and detached limbs stay readable.
-  const m = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false });
+  // Drawing the far side only keeps it a halo: the core hides it, so limbs pointing at the camera keep their colour.
+  const m = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, side: THREE.BackSide });
   m.onBeforeCompile = shader => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRimN; varying vec3 vRimV;').replace('#include <project_vertex>', '#include <project_vertex>\nvRimN = normalMatrix * normal; vRimV = -mvPosition.xyz;');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRimN; varying vec3 vRimV;').replace('#include <opaque_fragment>', '#include <opaque_fragment>\nfloat rim = 1.0 - abs(dot(normalize(vRimN), normalize(vRimV)));\ngl_FragColor.rgb = mix(vec3(.62, .54, .84), vec3(1.0, .88, .95), smoothstep(.70, .98, rim));\ngl_FragColor.a = smoothstep(.34, .52, rim) * .50 + smoothstep(.78, 1.0, rim) * .42;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRimN; varying vec3 vRimV;').replace('#include <opaque_fragment>', '#include <opaque_fragment>\nfloat rim = 1.0 - abs(dot(normalize(vRimN), normalize(vRimV)));\ngl_FragColor.rgb = mix(vec3(.62, .54, .84), vec3(1.0, .88, .95), smoothstep(.70, .98, rim));\ngl_FragColor.a = (smoothstep(.34, .52, rim) * .50 + smoothstep(.78, 1.0, rim) * .42) * opacity;');
   };
   return m;
 }
@@ -1338,7 +1383,7 @@ function createAvatar(color, accent, name) {
   const body = mat(color, { roughness: .045, metalness: .01, clearcoat: 1, clearcoatRoughness: .015, emissive: color, emissiveIntensity: .22 });
   // Put the pale AEROSET rim on the body itself so it reads as soft gel light.
   body.onBeforeCompile = shader => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\nfloat bodyRim = smoothstep(.50, 1.0, 1.0 - abs(dot(normal, normalize(vViewPosition))));\ngl_FragColor.rgb = mix(gl_FragColor.rgb, mix(diffuseColor.rgb, vec3(1.0), .50), bodyRim * .80);');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\nfloat bodyFacing = abs(dot(normal, normalize(vViewPosition)));\ngl_FragColor.rgb *= mix(mix(vec3(.55), diffuseColor.rgb, .55), vec3(1.05), smoothstep(.12, .80, bodyFacing));\nfloat bodyRim = smoothstep(.50, 1.0, 1.0 - bodyFacing);\ngl_FragColor.rgb = mix(gl_FragColor.rgb, mix(diffuseColor.rgb, vec3(1.0), .50), bodyRim * .42);');
   };
   const shell = createAeroShellMaterial();
   const root = new THREE.Group();
@@ -1363,7 +1408,7 @@ function createAvatar(color, accent, name) {
   const ring = torus(.46, .024, new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: name === 'you' ? .28 : .62 })); ring.rotation.x = -Math.PI / 2; ring.position.y = .03; scene.add(ring);
   const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1.08, .72), shadowMaterial.clone()); shadow.rotation.x = -Math.PI / 2; shadow.position.y = .018; scene.add(shadow);
   root.userData = {
-    root, parts, ring, shadow, name, color, accent,
+    root, parts, ring, shadow, name, color, accent, fadeMaterials: [body, shell, headShellMaterial], seeThrough: 1,
     vx: 0, vz: 0, vy: 0, y: 0, x: 0, z: 0, prevVx: 0, prevVz: 0, prevVy: 0,
     facing: 0, energy: 100, action: 'idle', actionTimer: 0, actionDuration: .45,
     runPhase: 0,
@@ -1842,7 +1887,9 @@ function recordReplayEvent(type, data = {}) {
   if (replayBuffer.events.length > replayBuffer.max) replayBuffer.events.shift();
 }
 function computeMatchGrade() {
-  const score = state.maxRally + state.boosts * 2 + state.trickSpikes * 3 + Math.round(state.styleMeter / 25) - state.wipeouts * 2;
+  const won = state.scoreYou >= 5, lost = state.mode === 'cpu' && state.scoreCpu >= 5;
+  const score = state.maxRally + state.boosts * 2 + state.trickSpikes * 3 + Math.round(state.styleMeter / 25) - state.wipeouts * 2 + (won ? (state.scoreYou - state.scoreCpu) * 2 : 0);
+  if (lost) return score >= 19 ? 'B' : 'C'; // a lost set never grades above B
   return score >= 28 ? 'S' : score >= 19 ? 'A' : score >= 10 ? 'B' : 'C';
 }
 window.__aeroReplay = () => replayBuffer.events.map(event => ({ ...event }));
@@ -2046,7 +2093,8 @@ function resetRound() {
     // Before Enter the ball belongs to the player. Keeping it in the hand
     // envelope gives the opening a readable authored pose instead of a ball
     // that falls and respawns in a loop while the player is deciding.
-    ballGroup.position.set(player.x, 1.38, player.z + .32);
+    const sin = Math.sin(player.facing), cos = Math.cos(player.facing);
+    ballGroup.position.set(player.x + HOLD_X * cos + .32 * sin, 1.38, player.z - HOLD_X * sin + .32 * cos);
     ballState.vx = 0; ballState.vy = 0; ballState.vz = 0;
     setMessage('enter · serve the opening arc');
   }
@@ -4080,14 +4128,16 @@ function poseAvatar(a, t, dt = .016) {
   // spike, which is exactly the soft pop the source animation avoids.
   const targetCache = a.poseTargetCache || (a.poseTargetCache = {});
   const targetBlend = targetCache.ready ? 1 - Math.exp(-dt * (touching || tossServe ? 90 : 30)) : 1;
-  const smoothTarget = (key, target) => {
+  // The striking arm gathers over the first part of the toss, then tracks tightly for the hit.
+  const gather = tossServe && targetCache.ready ? 1 - Math.exp(-dt * lerp(14, 90, smoothstep((actionProg * a.actionDuration - .14) / .14))) : targetBlend;
+  const smoothTarget = (key, target, blend = targetBlend) => {
     if (!targetCache[key]) targetCache[key] = target.clone();
-    else targetCache[key].lerp(target, targetBlend);
+    else targetCache[key].lerp(target, blend);
     return targetCache[key].clone();
   };
   targetCache.ready = true;
   elbowL = smoothTarget('elbowL', elbowL); handL = smoothTarget('handL', handL);
-  elbowR = smoothTarget('elbowR', elbowR); handR = smoothTarget('handR', handR);
+  elbowR = smoothTarget('elbowR', elbowR, gather); handR = smoothTarget('handR', handR, gather);
 
   // Every pose above is only a target: keep both arms at one constant length.
   const armLen = (RIG.armUpperLen + RIG.armLowerLen) * .985;
@@ -4246,6 +4296,19 @@ function clipCameraDistance(origin, dir, maxDistance) {
   return Math.max(1.35, distance - .18);
 }
 
+// Teammates can stand on the line from the camera to the player. Let the camera see through them
+// instead of losing the player. Their bodies are marked transparent up front, so fading never recompiles.
+for (const a of [mate, mateWing]) a.fadeMaterials[0].transparent = true;
+function fadeBlockingTeammates(dt) {
+  const dx = player.x - camera.position.x, dz = player.z - camera.position.z, gap = Math.hypot(dx, dz) || 1;
+  for (const a of [mate, mateWing]) {
+    const tx = a.x - camera.position.x, tz = a.z - camera.position.z;
+    const along = (tx * dx + tz * dz) / gap, off = Math.abs(tx * dz - tz * dx) / gap;
+    const blocking = along > -.2 && along < gap - .35 && off < .55 && Math.abs(a.y - player.y) < 1.6;
+    a.seeThrough = damp(a.seeThrough, blocking ? .22 : 1, blocking ? 18 : 9, dt);
+    for (const m of a.fadeMaterials) m.opacity = a.seeThrough;
+  }
+}
 function updateCamera(dt) {
   const basis = getLookBasis(look.yaw, look.pitch);
   const ragTorsoY = player.ragdoll?.active ? player.ragdoll.bodies.torso.translation().y : null;
@@ -4301,6 +4364,7 @@ function updateCamera(dt) {
   camera.rotateX(cameraLift);
   camera.updateMatrixWorld();
   updateAimReticle();
+  fadeBlockingTeammates(dt);
   if (state.screenShake > 0) { const s = state.screenShake; camera.position.x += (Math.random() - .5) * s; camera.position.y += (Math.random() - .5) * s * .55; camera.position.z += (Math.random() - .5) * s; }
   const baseFov = (practice.active ? 59 : 59 + clamp(ballGroup.position.y * .22, 0, 4) + highBall * .8 + (player.action === 'spike' ? 6 : 0));
   // Portrait reels need a wider vertical field to preserve the court width and
