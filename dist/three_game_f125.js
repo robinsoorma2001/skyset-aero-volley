@@ -2090,7 +2090,12 @@ function sendBall(from, type = 'receive', opts = {}) {
   }
   if (from === 'you') {
     state.playerTouched = true; state.userActed = true;
-    const shot = computePlayerShotFromLookRay(type, launchFrom, opts.charged ? 1.3 : opts.parry ? 1.25 : 1);
+    // Earned style tightens the flow slightly.  High and charged spikes get a
+    // separate, readable pace boost so a committed aerial finish reaches the
+    // target before a stationary block can simply wait under it.
+    const aerialSpike = type === 'spike' && player.y > .65;
+    const shotPace = opts.charged ? 1.55 : opts.parry ? 1.28 : aerialSpike ? 1.18 : 1;
+    const shot = computePlayerShotFromLookRay(type, launchFrom, shotPace * styleFlowScale());
     ballState.vx = shot.vx;
     ballState.vy = shot.vy;
     ballState.vz = shot.vz;
@@ -2125,7 +2130,7 @@ function sendBall(from, type = 'receive', opts = {}) {
   } else if (from === 'cpu' || from === 'cpuMate' || from === 'cpuWing') {
     const me = from === 'cpu' ? cpu : from === 'cpuMate' ? cpuMate : cpuWing;
     const partner = me === cpu ? cpuMate : cpu;
-    const isCpuSpike = type === 'spike';
+    let isCpuSpike = type === 'spike';
     if (state.mode === 'local') {
       const openCourtX = player.x >= 0 ? -6.4 : 6.4;
       const targetX = isCpuSpike ? clamp(openCourtX + (Math.random() - .5) * 1.6, -7.2, 7.2) : clamp(player.x * .65 + (Math.random() - .5) * 3.0, -7.2, 7.2);
@@ -2146,17 +2151,43 @@ function sendBall(from, type = 'receive', opts = {}) {
       state.cpuSetUp = 0;
     } else {
       // Touch one lifts to the partner's setting lane. Touch two lifts to the
-      // original receiver's hitting lane. Touch three is the actual spike.
+      // original receiver's hitting lane. The third touch has a bounded shot
+      // mix so the CPU reads as a team with choices instead of a fixed spike
+      // machine.
       const touch = cpuPlay.touches;
+      let cpuShotType = type;
+      if (touch >= 3 && type === 'spike') {
+        const roll = Math.random();
+        cpuShotType = roll < .18 ? 'setterDump' : roll < .36 ? 'receive' : 'spike';
+        type = cpuShotType;
+        isCpuSpike = cpuShotType === 'spike';
+      }
       const targetAvatar = touch === 2 ? cpuWing : partner;
-      const target = isCpuSpike || touch >= 3
-        ? v(clamp(lerp([-5.8, 0, 5.8].reduce((best, x) => Math.min(Math.abs(x - player.x), Math.abs(x - mate.x)) > Math.min(Math.abs(best - player.x), Math.abs(best - mate.x)) ? x : best), player.x, clamp((2.4 - (Number(state.cpuDifficulty) || 1.5)) * .36, 0, .5)) + (Math.random() - .5) * 1.8, -7.2, 7.2), .34, -5.85)
+      const lanes = [-6.4, 0, 6.4];
+      const defenders = [player, mate, mateWing].filter(a => !avatarUnavailable(a));
+      const openLane = lanes.reduce((best, lane) => {
+        const bestGap = defenders.length ? Math.min(...defenders.map(a => Math.abs(a.x - best))) : 9;
+        const laneGap = defenders.length ? Math.min(...defenders.map(a => Math.abs(a.x - lane))) : 9;
+        return laneGap > bestGap ? lane : best;
+      }, lanes[0]);
+      const attackX = clamp(openLane + (Math.random() - .5) * 1.5, -7.2, 7.2);
+      const target = touch >= 3
+        ? cpuShotType === 'setterDump'
+          ? v(attackX, .44, -1.55)
+          : cpuShotType === 'receive'
+            ? v(attackX, 1.18, -4.25)
+            : v(attackX, .34, -5.85)
         : touch === 1
           ? v(clamp(partner.x, -7.2, 7.2), 2.72, clamp(partner.z - .55, 1.25, 6.2))
           : v(clamp(targetAvatar.x + (Math.random() - .5) * .55, -7.2, 7.2), 3.25, clamp(targetAvatar.z - .95, 1.25, 5.6));
       const cpuSpikeFlight = clamp(.60 - ((Number(state.cpuDifficulty) || 1.5) - 1.5) * .08, .48, .72);
-      const flight = isCpuSpike || touch >= 3 ? cpuSpikeFlight : touch === 1 ? 1.0 : .82;
-      const solved = solveBallisticVelocity(launchFrom, target, flight, isCpuSpike || touch >= 3 ? 3.74 : 0, true, isCpuSpike ? 2.7 : 0);
+      const flight = touch >= 3
+        ? cpuShotType === 'spike' ? cpuSpikeFlight : cpuShotType === 'setterDump' ? .68 : .88
+        : touch === 1 ? 1.0 : .82;
+      const minNetClear = touch >= 3
+        ? cpuShotType === 'spike' ? 3.74 : cpuShotType === 'setterDump' ? 3.05 : 3.18
+        : 0;
+      const solved = solveBallisticVelocity(launchFrom, target, flight, minNetClear, true, cpuShotType === 'spike' ? 2.7 : cpuShotType === 'setterDump' ? 1.2 : 0);
       ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
       state.cpuSetUp = !isCpuSpike && touch === 2 ? solved.flightTime + .55 : 0;
       if (!isCpuSpike && touch === 2) { state.cpuWingAssistRally = state.roundRally + 1; state.cpuWingAssistDelay = .34; }
@@ -2214,6 +2245,7 @@ function sendBall(from, type = 'receive', opts = {}) {
     if (ballState.contactTarget) ballState.beat = [Math.max(state.hitstop, .05), state.slowMo];
     else state.hitstop = Math.max(state.hitstop, .028);
   }
+  return type;
 }
 
 // Optional player opening serve. The reels start from a deliberate toss and
@@ -2296,7 +2328,7 @@ function tryTouch(type) {
   const nearNet = Math.abs(player.z) < 1.55 && Math.abs(ballGroup.position.z) < 1.25;
   const lowGroundedSpike = type === 'spike' && player.y < .65;
   const netBlock = (type === 'receive' || type === 'set') && player.y > .48 && nearNet && ballState.vz < -.2 && ballGroup.position.y > 2.35 && ballToPlayer < 2.85;
-  if (lowGroundedSpike && !netBlock) { player.swingLock = Math.max(player.swingLock || 0, .35); player.missedSpike = true; setMessage('jump to spike · get under the ball'); return; }
+  if (lowGroundedSpike && !netBlock) { player.swingLock = Math.max(player.swingLock || 0, .18); player.missedSpike = true; setMessage('jump to spike · get under the ball'); return; }
   const idealContactY = player.y + 1.62;
   const contactTimingError = Math.abs(ballGroup.position.y - idealContactY);
   const perfectParry = type === 'receive' && ballState.vz < -1.2 && incomingSpeed > 9.5 && ballToPlayer < 1.25 && contactTimingError < .30 && ballGroup.position.y > 1.1 && ballGroup.position.y < 3.2;
@@ -2641,8 +2673,12 @@ function updateMate(dt) {
     const assisting = !playerOwnsBall && state.userActed && (ballIncoming || playerCalledSet || mateSetFinish) && mate.assistCooldown <= 0 && state.touchCooldown <= 0 && mateDistance < 8.5 && (playerDistance > 2.2 || playerCalledSet || mateSetFinish);
     const setterCall = playerCalledSet && state.lastTouch === 'you' && state.mateSetSpot;
     const meet = setterCall ? estimateBallLanding(ballGroup.position, ballState, Math.min(2.2, ballGroup.position.y - .05)) : null;
-    const desiredX = setterCall ? clamp(meet.x, -8.6, 8.6) : assisting ? clamp(landing.x, -9.2, 9.2) : clamp(player.x + 1.85, -10.5, 10.5);
-    const desiredZ = setterCall ? clamp(meet.z, -6.9, -1.2) : assisting ? clamp(landing.z, -7.4, -1.2) : -3.85;
+    // Idle support lives in the opposite half of the back lane.  This leaves
+    // the player's current line open for a read or a jump instead of parking
+    // the teammate on their shoulder between rallies.
+    const idleLaneX = player.x >= 0 ? -3.8 : 3.8;
+    const desiredX = setterCall ? clamp(meet.x, -8.6, 8.6) : assisting ? clamp(landing.x, -9.2, 9.2) : idleLaneX;
+    const desiredZ = setterCall ? clamp(meet.z, -6.9, -1.2) : assisting ? clamp(landing.z, -7.4, -1.2) : -4.35;
     const moveRate = setterCall ? 9.0 : assisting ? 7.4 : 3.5;
     // Give the partner real acceleration and braking. The previous position
     // clamp made every target change a hard 0→speed→0 step, which read as
@@ -2938,11 +2974,12 @@ function updateAvatar(a, dt, input = false) {
       if (a.action === 'wallrun') a.action = 'idle';
     }
     if (a.dashTimer <= 0 && a.wallKickLock <= 0) {
-      const targetVx = wishX * practice.speed * recoveryScale;
-      const targetVz = wishZ * practice.speed * recoveryScale;
+      const flowScale = a === player ? styleFlowScale() : 1;
+      const targetVx = wishX * practice.speed * recoveryScale * flowScale;
+      const targetVz = wishZ * practice.speed * recoveryScale * flowScale;
       const currentSpeed = Math.hypot(a.vx, a.vz);
       const alignment = currentSpeed > .05 ? (a.vx * wishX + a.vz * wishZ) / currentSpeed : 1;
-      const mapAccel = practice.accel * activeMap().accelMult;
+      const mapAccel = practice.accel * activeMap().accelMult * flowScale;
       const mapBrake = practice.brake * activeMap().brakeMult;
       let response = inputLength > 0 ? mapAccel : mapBrake;
       if (inputLength > 0 && alignment < 0) response = mapBrake + mapAccel * .65;
@@ -3030,7 +3067,7 @@ function updateAvatar(a, dt, input = false) {
     a.facing = dampAngle(a.facing, moveHeading, contactAction || squareUp ? 28 : 18, dt);
   }
   else if (Math.hypot(a.vx, a.vz) > .15) a.facing = Math.atan2(a.vx, a.vz);
-  a.energy = clamp(a.energy + dt * 18, 0, 100);
+  a.energy = clamp(a.energy + dt * (18 + (a === player ? (styleFlowScale() - 1) * 20 : 0)), 0, 100);
   a.trickCooldown = Math.max(0, (a.trickCooldown || 0) - dt);
   a.actionTimer = Math.max(0, a.actionTimer - dt);
   if (a.actionTimer === 0 && a.action !== 'idle' && (a.action !== 'launch' || a.launchT <= 0)) a.action = 'idle';
@@ -3234,6 +3271,13 @@ function avatarUnavailable(a) {
   return !!a?.ragdoll?.active || a?.ragdoll?.mode === 'recover';
 }
 
+// Style is a small flow reward once the player has earned it.  Keep the gain
+// capped so meter cannot replace movement fundamentals or turn a late rally
+// into an automatic save.
+function styleFlowScale() {
+  return state.styleMeter >= 60 ? 1.10 : 1;
+}
+
 function glideBallToContact(target, duration = .075) {
   ballState.serve = null;
   ballState.contactStart = ballGroup.position.clone();
@@ -3368,10 +3412,11 @@ function updateBall(dt) {
     if (contact < reach && atClosestApproach && Math.random() < saveChance) {
       hitter.action = 'spike'; hitter.actionDuration = .46; hitter.actionTimer = .46;
       glideBallToContact(v(contactX, contactY, contactZ));
-      sendBall(hitter === cpuWing ? 'cpuWing' : hitter === cpuMate ? 'cpuMate' : 'cpu', 'spike');
+      const cpuShot = sendBall(hitter === cpuWing ? 'cpuWing' : hitter === cpuMate ? 'cpuMate' : 'cpu', 'spike');
+      hitter.action = cpuShot || 'spike';
       hitter.actionTimer = hitter.actionDuration * .52;
       state.cpuSetUp = 0; state.cpuCooldown = .82;
-      setMessage('rose spike · close the tape');
+      setMessage(cpuShot === 'setterDump' ? 'rose dump · step into the seam' : cpuShot === 'receive' ? 'rose lob · reset the read' : 'rose spike · close the tape');
     } else if (contact < reach && atClosestApproach) {
       hitter.action = 'dive'; hitter.actionDuration = .42; hitter.actionTimer = .42;
       ragdollImpulse(hitter, ballwardImpulse(hitter, 3.4, 2.2), .58, { activeStrength: .08, direct: true });
