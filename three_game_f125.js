@@ -1223,7 +1223,9 @@ const shadowMaterial = new THREE.MeshBasicMaterial({ map: shadowTexture, transpa
 
 function createAvatar(color, accent, name) {
   // Sleek AEROSET stickman: slender tapered pear torso, compact floating head, thin continuous noodle limbs with crisp air gaps.
-  const body = mat(color, { roughness: .075, metalness: .01, clearcoat: 1, clearcoatRoughness: .022, emissive: color, emissiveIntensity: .18 });
+  // The reels read as candy-gel mannequins. Keep the shell silhouette while
+  // giving the core a tighter highlight so limbs catch the fluorescent strips.
+  const body = mat(color, { roughness: .045, metalness: .01, clearcoat: 1, clearcoatRoughness: .015, emissive: color, emissiveIntensity: .22 });
   // Put the pale AEROSET rim on the body itself so it reads as soft gel light.
   body.onBeforeCompile = shader => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\nfloat bodyRim = smoothstep(.50, 1.0, 1.0 - abs(dot(normal, normalize(vViewPosition))));\ngl_FragColor.rgb = mix(gl_FragColor.rgb, mix(diffuseColor.rgb, vec3(1.0), .50), bodyRim * .80);');
@@ -1657,7 +1659,12 @@ function computePlayerShotFromLookRay(type, fromPos, pace = 1) {
 const NAME_ONLY_CUES = new Set([
   'spike line', 'high set', 'perfect receive', 'cpu return · body contact', 'cpu mate return · zone covered',
   'cpu set · close the hitter', 'cpu dug the corner', 'cpu mate dug the corner', 'cpu finish · read the hitter',
-  'cpu wing finish · find the next seam', 'teammate dig · stay in the play'
+  'cpu wing finish · find the next seam', 'teammate dig · stay in the play',
+  // Rally state is already communicated by the ball, rings, and action
+  // bursts. These repeated subtitles were the biggest source of visual noise.
+  'rose spike · close the tape', 'rose set · read the approach',
+  'rose dig · keep the rally alive', 'serve away · read the return',
+  'wing finish · cover the return', 'teammate finish · cover the return'
 ]);
 function setMessage(text) {
   // Action prompts should be event cues, not a constantly refreshed subtitle.
@@ -1667,7 +1674,11 @@ function setMessage(text) {
   if (state.screen === 'live' && (state.message === text || state.messageCooldown > 0)) return;
   state.message = text;
   const inRally = state.screen === 'live' && (state.roundRally > 0 || state.userActed || state.engaged);
-  state.messageTimer = inRally ? .55 : 0;
+  // The opening serve is the one instruction worth showing. It must be
+  // visible immediately after PLAY so a new player is never guessing that
+  // Enter launches the first authored arc.
+  const openingServe = state.screen === 'live' && state.roundRally === 0 && !state.userActed && text === 'serve incoming · move under it';
+  state.messageTimer = openingServe ? 4.0 : inRally ? .55 : 0;
   state.messageCooldown = inRally ? .82 : 0;
   ui.message.textContent = text;
   ui.message.classList.toggle('message-live', state.messageTimer > 0);
@@ -2728,10 +2739,11 @@ function updateAvatar(a, dt, input = false) {
     const ax = (keys.d ? 1 : 0) - (keys.a ? 1 : 0);
     const az = (keys.w ? 1 : 0) - (keys.s ? 1 : 0);
     inputLength = Math.hypot(ax, az);
-    // A fresh run stays in a readable serve loop until the player actually
-    // engages. Engaging starts the seven second serve clock; the teammate and
-    // normal scoring still wait for the player's first touch or boost.
-    if (a === player && (inputLength > 0 || just.shift || just.f || just.q || just.v || inputBuffer.z !== undefined || inputBuffer.x !== undefined || inputBuffer.c !== undefined) && !state.engaged) { state.engaged = true; state.grace = 7.0; }
+    // Walking under the opening arc is not an acknowledgement of the serve.
+    // Only a deliberate action starts the miss clock, so a newcomer can read
+    // the court and reposition without losing the first point to a timeout.
+    const deliberateOpeningAction = just.shift || just.f || just.q || just.v || just[' '] || just.space || just.enter || inputBuffer.z !== undefined || inputBuffer.x !== undefined || inputBuffer.c !== undefined;
+    if (a === player && deliberateOpeningAction && !state.engaged) { state.engaged = true; state.grace = 7.0; }
     const n = inputLength > 0 ? 1 / inputLength : 0;
     const basis = getLookBasis(look.yaw, 0);
     wishX = (basis.right.x * ax + basis.flatForward.x * az) * n;
@@ -3690,11 +3702,22 @@ function poseAvatar(a, t, dt = .016) {
     else { elbowL.lerp(strikeElbow, solveBlend); handL.lerp(strikeHand, solveBlend); }
   } else if ((isReceive || isSet) && (touching || (actionProg > .16 && actionProg <= .52)) && contactDistance < 2.7) {
     const target = contactLocal(liveContact);
-    const spread = isReceive ? .018 : .11;
-    elbowL = shoulderL.clone().lerp(target, .44).add(v(-.07, .02, 0));
-    elbowR = shoulderR.clone().lerp(target, .44).add(v(.07, .02, 0));
-    handL = handFromBall(target, shoulderL).add(v(-spread, 0, .02));
-    handR = handFromBall(target, shoulderR).add(v(spread, 0, .02));
+    if (isReceive) {
+      // AEROSET's receive is a single joined platform. Solving both arms from
+      // the shoulder midpoint removes the splayed-forearm look at contact.
+      const midShoulder = shoulderL.clone().lerp(shoulderR, .5);
+      const midElbow = midShoulder.clone().lerp(target, .46).add(v(0, -.04, .03));
+      const platformHand = handFromBall(target, midShoulder).add(v(0, -.01, .02));
+      elbowL = midElbow.clone().add(v(-.055, 0, 0));
+      elbowR = midElbow.clone().add(v(.055, 0, 0));
+      handL = platformHand.clone().add(v(-.018, 0, 0));
+      handR = platformHand.clone().add(v(.018, 0, 0));
+    } else {
+      elbowL = shoulderL.clone().lerp(target, .44).add(v(-.07, .02, 0));
+      elbowR = shoulderR.clone().lerp(target, .44).add(v(.07, .02, 0));
+      handL = handFromBall(target, shoulderL).add(v(-.11, 0, .02));
+      handR = handFromBall(target, shoulderR).add(v(.11, 0, .02));
+    }
   } else if (isBlock && (touching || actionProg > .10) && contactDistance < 2.8) {
     const target = contactLocal(liveContact);
     elbowL = shoulderL.clone().lerp(target, .42).add(v(-.10, .04, 0));
