@@ -605,6 +605,15 @@ function redrawLand(mapId) {
   position.needsUpdate = color.needsUpdate = true; land.geometry.computeVertexNormals();
 }
 // Canvas bottom is the horizon and 5.7 px is one degree, both ways.
+// One sun per sky. The soft halo is the sun on the day maps; Solar Matrix keeps
+// its painted disc with the halo centred on it. 80 m keeps the glow far enough
+// away that it does not slide as you strafe, and clear of the 100 m sky dome.
+const SUN_SPOT = { day: [354, 407], arcade: [320, 400] };
+function placeSunHalo(mapId) {
+  const [sx, sy] = SUN_SPOT[mapId] || SUN_SPOT.day, phi = sx / 1024 * Math.PI, theta = sy / 1024 * Math.PI;
+  sunHalo.position.set(-Math.cos(phi) * Math.sin(theta) * 80, Math.cos(theta) * 80, Math.sin(phi) * Math.sin(theta) * 80);
+  sunHalo.scale.set(37, 25, 1);
+}
 function redrawSky(mapId) {
   const ctx = skyCtx, g = ctx.createLinearGradient(0, 0, 0, 512);
   WORLDS[mapId].sky.forEach((stop, i) => g.addColorStop([0, .62, 1][i], stop));
@@ -613,9 +622,11 @@ function redrawSky(mapId) {
     ctx.fillStyle = 'rgba(255,255,255,.8)';
     for (let i = 0; i < 300; i++) ctx.fillRect((i * 137.5) % 2048, (i * 83.3) % 470, i % 5 ? 1 : 2, i % 5 ? 1 : 2);
   } else {
-    const [sx, sy, sr] = mapId === 'arcade' ? [320, 400, 30] : [250, 330, 20];
-    ctx.fillStyle = 'rgba(255,249,218,.22)'; ctx.beginPath(); ctx.arc(sx, sy, sr * 1.7, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#fffbe6'; ctx.beginPath(); ctx.arc(sx, sy, sr, 0, Math.PI * 2); ctx.fill();
+    if (mapId === 'arcade') {
+      const [sx, sy] = SUN_SPOT.arcade, sr = 30;
+      ctx.fillStyle = 'rgba(255,249,218,.22)'; ctx.beginPath(); ctx.arc(sx, sy, sr * 1.7, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fffbe6'; ctx.beginPath(); ctx.arc(sx, sy, sr, 0, Math.PI * 2); ctx.fill();
+    }
     const cloudCore = mapId === 'arcade' ? '255,236,205' : '255,255,255';
     const flat = mapId === 'pool' ? .62 : .24;
     for (const half of [0, 1024]) for (const [x, y, s] of [[90, 425, 30], [330, 395, 38], [470, 445, 20], [610, 340, 26], [770, 430, 34], [930, 370, 28]]) {
@@ -770,7 +781,7 @@ function applyMap(mapId = 'atrium') {
   // Keep the additive atmosphere behind the court. Open maps get the warm
   // Frutiger sun and horizontal light streaks, while Skyrail keeps a restrained
   // cyan glint so the night palette stays deep instead of washing out.
-  aeroGlowGroup.visible = true;
+  aeroGlowGroup.visible = true; placeSunHalo(state.map);
   sunHalo.material.color.setHex(state.map === 'skyrail' ? 0x6e7dff : state.map === 'arcade' ? 0xffc26c : 0xfff3bd);
   sunHalo.material.opacity = state.map === 'skyrail' ? .16 : state.map === 'beach' ? .72 : .58;
   aeroStreaks.forEach((streak, i) => {
@@ -2556,6 +2567,14 @@ function updateMate(dt) {
     mate.launchCooldown = Math.max(0, mate.launchCooldown - dt);
     return;
   }
+  // Recovery is owned by the ragdoll blend in updateAvatar. Keep the partner
+  // out of assist/launch steering until that blend has restored the root, so a
+  // late set cannot move the visible mannequin away from its recovering limbs.
+  if (mate.ragdoll?.mode === 'recover') {
+    mate.launchCooldown = Math.max(0, mate.launchCooldown - dt);
+    mate.assistCooldown = Math.max(0, mate.assistCooldown - dt);
+    return;
+  }
   mate.actionTimer = Math.max(0, mate.actionTimer - dt);
   if (mate.actionTimer <= 0 && (mate.action !== 'launch' || mate.launchT <= 0)) mate.action = 'idle';
   if (mate.launchT > 0) {
@@ -2611,7 +2630,11 @@ function updateMate(dt) {
     // spike only when the player is genuinely out of position, which prevents
     // both bodies from committing to the same ball on the same frame.
     // The close player owns the third touch. A distant player gets a real wing-player finish.
-    const mateSetFinish = false;
+    // A teammate can finish its own set when the player is genuinely out of
+    // position. This creates a readable receive -> set -> finish rhythm while
+    // keeping the nearby player as the default owner of the attack window.
+    const mateSetFinish = state.mateSetAssist && state.mateSetAssistRally === state.roundRally
+      && state.lastTouch === 'mate' && state.mateSetAssistRally > 0 && playerDistance > 3.25;
     const toBallX = landing.x - player.x, toBallZ = landing.z - player.z, toBall = Math.hypot(toBallX, toBallZ);
     const playerOwnsBall = ballIncoming && !player.ragdoll?.active && !playerCalledSet && toBall < landing.time * 8 + 1.1
       && (toBall < 1.3 || (player.vx * toBallX + player.vz * toBallZ) / toBall > 2);
