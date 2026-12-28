@@ -1887,9 +1887,14 @@ function recordReplayEvent(type, data = {}) {
   if (replayBuffer.events.length > replayBuffer.max) replayBuffer.events.shift();
 }
 function computeMatchGrade() {
-  const won = state.scoreYou >= 5, lost = state.mode === 'cpu' && state.scoreCpu >= 5;
-  const score = state.maxRally + state.boosts * 2 + state.trickSpikes * 3 + Math.round(state.styleMeter / 25) - state.wipeouts * 2 + (won ? (state.scoreYou - state.scoreCpu) * 2 : 0);
+  const won = state.scoreYou >= 5, lost = state.scoreCpu >= 5;
+  const margin = won ? state.scoreYou - state.scoreCpu : 0;
+  const score = state.maxRally + state.boosts * 2 + state.trickSpikes * 3 + Math.round(state.styleMeter / 25) - state.wipeouts * 2 + margin * 2;
   if (lost) return score >= 19 ? 'B' : 'C'; // a lost set never grades above B
+  // A closed set should feel like a result, even when the player chose a
+  // low-style route. Keep the earned-rally score above the result floor.
+  if (won && margin >= 4) return score >= 28 ? 'S' : 'A';
+  if (won && margin >= 2) return score >= 19 ? 'A' : 'B';
   return score >= 28 ? 'S' : score >= 19 ? 'A' : score >= 10 ? 'B' : 'C';
 }
 window.__aeroReplay = () => replayBuffer.events.map(event => ({ ...event }));
@@ -2065,7 +2070,10 @@ function clearBufferedInput() {
 }
 
 function resetRound() {
-  const cpuServe = state.mode === 'cpu' && state.serveOwner === 'cpu';
+  // Rally scoring hands the serve to the point winner in both solo and local
+  // duel. The old mode gate meant Local Duel silently restarted every point
+  // with Gold serving, so Rose could never own a fair serve sequence.
+  const cpuServe = state.serveOwner === 'cpu';
   // Keep the player's actual court position across points. The court bounds
   // already keep them on the gold side, and preserving the lane avoids a
   // camera-visible baseline teleport when a point ends near the tape.
@@ -2643,6 +2651,7 @@ function launchMate() {
   // launch the player through the authored serve beat.
   const playerBoost = (state.roundRally > 0 || state.cpuServe)
     && Math.hypot(player.x - mate.x, player.z - mate.z) < 3.5
+    && Math.hypot(ballGroup.position.x - player.x, ballGroup.position.z - player.z) < 3.25
     && ballGroup.position.y > 2.45 && player.y < .8;
   if (playerBoost) {
     player.vy = 16.2; player.action = 'launch'; player.actionDuration = .72; player.actionTimer = .72;
@@ -2680,6 +2689,11 @@ function launchMate() {
   const meetP = .42, meetT = meetP * .78;
   const meetX = ballGroup.position.x + ballState.vx * meetT, meetZ = ballGroup.position.z + ballState.vz * meetT;
   const meetY = ballGroup.position.y + ballState.vy * meetT - .5 * mapGravity() * meetT * meetT;
+  const meetFlat = Math.hypot(meetX - mate.x, meetZ - mate.z);
+  if (meetFlat > 4.6 || meetY < mate.y + 1.35 || meetY > mate.y + 5.15) {
+    explainBlockedBoost('too far · lead the launch');
+    return;
+  }
   // Keep the root a short step behind the predicted ball so the raised hands
   // meet it in front of the head. The source silhouette reads as a forward
   // reach, not a ball passing through the mannequin's skull.
@@ -2708,6 +2722,7 @@ function launchMate() {
 }
 
 function updateMate(dt) {
+  if (state.mode === 'local') return;
   if (avatarUnavailable(mate)) {
     mate.launchCooldown = Math.max(0, mate.launchCooldown - dt);
     return;
@@ -2733,8 +2748,14 @@ function updateMate(dt) {
     mate.vy = (mate.y - prevY) / Math.max(dt, .001);
     mate.vz = (mate.z - prevZ) / Math.max(dt, .001);
     if (!mate.launchHit && p > .40) {
-      const contact = Math.hypot(ballGroup.position.x - mate.x, ballGroup.position.z - mate.z, ballGroup.position.y - (mate.y + 1.35));
-      if (contact < 2.15 && ballGroup.position.y > mate.y + .6 && state.touchCooldown <= 0 && state.lastTouch !== 'mate' && state.lastTouch !== 'mateWing' && (state.roundRally > 0 || state.cpuServe)) {
+      const handY = mate.y + 2.22;
+      const flat = Math.hypot(ballGroup.position.x - mate.x, ballGroup.position.z - mate.z);
+      const vertical = Math.abs(ballGroup.position.y - handY);
+      const contact = Math.hypot(flat, vertical);
+      // V-boost is an authored launch, but the spike still has to meet the
+      // raised hands. A chest-sized radius let an early V press fire the shot
+      // up to a metre before the ball reached the mannequin.
+      if (contact < 1.18 && flat < 1.02 && vertical < .62 && state.touchCooldown <= 0 && state.lastTouch !== 'mate' && state.lastTouch !== 'mateWing' && (state.roundRally > 0 || state.cpuServe)) {
         mate.launchHit = true; state.userActed = true;
         mate.action = 'spike'; mate.actionDuration = .34; mate.actionTimer = .34;
         sendBall('mate', 'spike');
@@ -2915,6 +2936,7 @@ function updateMate(dt) {
 // They never claim a touch, but their movement makes the 3v3 court read as a
 // living team instead of two decorative statues.
 function updateWing(a, goldSide, dt) {
+  if (state.mode === 'local') return;
   if (avatarUnavailable(a) || state.screen !== 'live') return;
   const cpuWingFinish = a === cpuWing && !goldSide && state.cpuWingAssistRally === state.roundRally && (state.lastTouch === 'cpu' || state.lastTouch === 'cpuMate') && state.cpuSetUp > 0;
   const wingFinish = (a === mateWing && goldSide && state.mateWingAssistRally === state.roundRally && state.lastTouch === 'mate' && state.userActed) || cpuWingFinish;
@@ -3344,6 +3366,16 @@ function cpuTier() {
 }
 function updateCpuMate(dt) {
   if (state.mode !== 'local') driveCpu(cpuMate, cpu, dt);
+}
+
+function updateLocalDuelVisibility() {
+  const showSupport = state.mode !== 'local';
+  for (const avatar of [mate, mateWing, cpuMate, cpuWing]) {
+    avatar.root.visible = showSupport;
+    avatar.ring.visible = showSupport;
+    avatar.shadow.visible = showSupport;
+  }
+  if (!showSupport) mateLabel.visible = false;
 }
 
 function keepCpuLanes() {
@@ -4379,6 +4411,7 @@ function updateCamera(dt) {
 
 function update(dt, t) {
   limbNormalFrame = (limbNormalFrame + 1) & 1;
+  updateLocalDuelVisibility();
   // P pauses a live rally without advancing ball, avatar, ragdoll, or point
   // timers. Rendering and the camera keep running so the pause badge stays
   // responsive and a released pointer lock never traps the player.
@@ -4500,7 +4533,7 @@ function update(dt, t) {
     }
   } else if (state.screen === 'point') {
     state.pointTimer -= dt;
-    const stageCpuServe = state.mode === 'cpu' && state.serveOwner === 'cpu';
+    const stageCpuServe = state.serveOwner === 'cpu';
     // Keep the staging walk as the only horizontal integrator for the server.
     // Without this reset, the previous rally velocity is integrated once by
     // updateAvatar and once again by the grounded staging step.
