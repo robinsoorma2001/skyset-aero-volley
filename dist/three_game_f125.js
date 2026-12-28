@@ -997,6 +997,22 @@ function burst(pos, color, count = 12) {
     scene.add(m); particles.push(m);
   }
 }
+// Dive dust stays close to the floor and uses a small flattened capsule. The
+// regular burst is intentionally explosive for hits, but those world-space
+// spheres can cross the over-shoulder camera and briefly fill the frame.
+function groundBurst(pos, color = 0x9cffff, count = 10) {
+  for (let i = 0; i < count; i++) {
+    const radius = .022 + Math.random() * .032;
+    const m = new THREE.Mesh(burstGeometry, cachedBurstMaterial(color, false));
+    m.scale.set(radius * 1.8, radius * .34, radius * 1.8);
+    m.userData.sharedGeometry = true; m.userData.sharedMaterial = true;
+    m.position.set(pos.x + (Math.random() - .5) * .42, .10 + Math.random() * .06, pos.z + (Math.random() - .5) * .42);
+    m.userData.life = .24 + Math.random() * .18; m.userData.maxLife = m.userData.life;
+    m.userData.radius = radius; m.userData.burst = true; m.userData.groundBurst = true;
+    m.userData.v = v((Math.random() - .5) * 2.8, .32 + Math.random() * .75, (Math.random() - .5) * 2.8);
+    scene.add(m); particles.push(m);
+  }
+}
 function impactRing(pos, color = 0x9cffff) {
   // Rings need their own material so each hit can fade independently. Sharing
   // the material made the whole pool inherit the newest opacity and left old
@@ -2350,7 +2366,7 @@ function triggerDive() {
   player.diveCooldown = .78;
   if (state.screen === 'live' && !state.engaged) { state.engaged = true; state.grace = 7; }
   player.action = 'dive'; player.actionDuration = .30; player.actionTimer = .30;
-  burst(v(player.x, .35 + player.y, player.z), 0x9cffff, 16); state.screenShake = .2; flashFrame(180);
+  groundBurst(v(player.x, .1, player.z), 0x9cffff, 10); state.screenShake = .2; flashFrame(180);
 }
 
 // A blocked V press explains itself immediately, then stays quiet for one
@@ -4062,7 +4078,7 @@ function update(dt, t) {
     p.userData.life -= p.userData.star ? dt : simDt;
     if (p.userData.star) { p.scale.setScalar(p.userData.star * (.55 + .45 * clamp(p.userData.life / .14, 0, 1))); p.material.opacity = clamp(p.userData.life / .07, 0, 1); continue; }
     if (p.userData.ring) { const scale = 1 + (1 - Math.max(0, p.userData.life) / .30) * 5.5; p.scale.setScalar(scale); }
-    else { p.position.addScaledVector(p.userData.v, simDt); p.userData.v.y -= 8 * simDt; if (p.userData.burst) { const fade = clamp(p.userData.life / Math.max(.001, p.userData.maxLife), 0, 1); p.scale.setScalar(p.userData.radius * (.22 + .78 * fade)); } }
+    else { p.position.addScaledVector(p.userData.v, simDt); p.userData.v.y -= (p.userData.groundBurst ? 3.2 : 8) * simDt; if (p.userData.groundBurst) p.position.y = Math.max(.045, p.position.y); if (p.userData.burst) { const fade = clamp(p.userData.life / Math.max(.001, p.userData.maxLife), 0, 1); if (p.userData.groundBurst) p.scale.set((p.userData.radius * 1.8) * (.2 + .8 * fade), (p.userData.radius * .34) * (.2 + .8 * fade), (p.userData.radius * 1.8) * (.2 + .8 * fade)); else p.scale.setScalar(p.userData.radius * (.22 + .78 * fade)); } }
     if (!p.userData.sharedMaterial) p.material.opacity = clamp(p.userData.life / (p.userData.ring ? .30 : 1), 0, 1);
   }
   for (let i = particles.length - 1; i >= 0; i--) if (particles[i].userData.life <= 0) { const fx = particles[i]; scene.remove(fx); if (!fx.userData.sharedGeometry) fx.geometry?.dispose?.(); if (!fx.userData.sharedMaterial) fx.material?.dispose?.(); particles.splice(i, 1); }
