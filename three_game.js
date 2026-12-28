@@ -3775,12 +3775,12 @@ function poseAvatar(a, t, dt = .016) {
     // The reels use a clear runner's heel fold. Keep the planted foot stable,
     // then curl only the trailing leg so the long detached capsule silhouette
     // reads as locomotion instead of two straight pendulums.
-    const heelCurlL = Math.max(0, -stride) * .20;
-    const heelCurlR = Math.max(0, stride) * .20;
-    footL = v(-.16, .06 + strideLiftL * .24 + heelCurlL * .12, .08 + stepZL - heelCurlL);
-    footR = v(.16, .06 + strideLiftR * .24 + heelCurlR * .12, .08 + stepZR - heelCurlR);
-    kneeL = hipL.clone().lerp(footL, .50).add(v(-.01, -.015 + strideLiftL * .08, .04 + bendCrouch + Math.max(0, stepZL) * .35 + heelCurlL * .28));
-    kneeR = hipR.clone().lerp(footR, .50).add(v(.01, -.015 + strideLiftR * .08, .04 + bendCrouch + Math.max(0, stepZR) * .35 + heelCurlR * .28));
+    const heelCurlL = Math.max(0, -stride) * .32;
+    const heelCurlR = Math.max(0, stride) * .32;
+    footL = v(-.16, .06 + strideLiftL * .24 + heelCurlL * .36, .08 + stepZL - heelCurlL * 1.20);
+    footR = v(.16, .06 + strideLiftR * .24 + heelCurlR * .36, .08 + stepZR - heelCurlR * 1.20);
+    kneeL = hipL.clone().lerp(footL, .50).add(v(-.01, -.015 + strideLiftL * .08 + heelCurlL * .12, .04 + bendCrouch + Math.max(0, stepZL) * .35 + heelCurlL * .42));
+    kneeR = hipR.clone().lerp(footR, .50).add(v(.01, -.015 + strideLiftR * .08 + heelCurlR * .12, .04 + bendCrouch + Math.max(0, stepZR) * .35 + heelCurlR * .42));
   }
   kneeL = smoothTarget('kneeL', kneeL); footL = smoothTarget('footL', footL);
   kneeR = smoothTarget('kneeR', kneeR); footR = smoothTarget('footR', footR);
