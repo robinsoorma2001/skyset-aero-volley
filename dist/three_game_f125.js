@@ -1787,13 +1787,13 @@ function computePlayerShotFromLookRay(type, fromPos, pace = 1) {
 
   // Never aim a lofted touch at the tape itself: a short dig
   // goes to the setter, anything else stays clearly on the side it was aimed.
-  if (type !== 'spike' && Math.abs(target.z) < 1.1) target.z = type === 'receive' && (state.lastTouch === 'cpu' || state.lastTouch === 'cpuMate' || state.lastTouch === 'cpuWing') ? -1.1 : target.z >= 0 ? 1.1 : -1.1;
+  if (type !== 'spike' && Math.abs(target.z) < 1.1) target.z = state.mode !== 'local' && type === 'receive' && (state.lastTouch === 'cpu' || state.lastTouch === 'cpuMate' || state.lastTouch === 'cpuWing') ? -1.1 : target.z >= 0 ? 1.1 : -1.1;
 
   // A level or downward look is a setter call by default. The look
   // ray still controls lateral intent and an explicit look over the tape still
   // sends the ball across, but the cooperative rhythm no longer asks the
   // player to stare at the floor just to find their teammate.
-  if (type === 'receive' && (target.z < -.4 || pitch < .16) && (state.lastTouch === 'cpu' || state.lastTouch === 'cpuMate' || state.lastTouch === 'cpuWing') && mate && !avatarUnavailable(mate)) {
+  if (state.mode !== 'local' && type === 'receive' && (target.z < -.4 || pitch < .16) && (state.lastTouch === 'cpu' || state.lastTouch === 'cpuMate' || state.lastTouch === 'cpuWing') && mate && !avatarUnavailable(mate)) {
     const setterX = clamp(lerp(mate.x, player.x, .18) + fx * .45, -8.6, 8.6);
     target = v(setterX, 1.72, -1.65);
     flightTime = clamp(.92 + Math.hypot(target.x - fromPos.x, target.z - fromPos.z) * .035, .92, 1.22);
@@ -1888,9 +1888,12 @@ function recordReplayEvent(type, data = {}) {
 }
 function computeMatchGrade() {
   const won = state.scoreYou >= 5, lost = state.scoreCpu >= 5;
-  const margin = won ? state.scoreYou - state.scoreCpu : 0;
+  const margin = won ? state.scoreYou - state.scoreCpu : lost ? state.scoreCpu - state.scoreYou : 0;
   const score = state.maxRally + state.boosts * 2 + state.trickSpikes * 3 + Math.round(state.styleMeter / 25) - state.wipeouts * 2 + margin * 2;
-  if (lost) return score >= 19 ? 'B' : 'C'; // a lost set never grades above B
+  // Grade the side that actually closed the set. Local Duel can be won by
+  // Rose, and a one-sided result should read as a decisive finish instead of
+  // incorrectly inheriting Gold's losing grade.
+  if (lost) return margin >= 4 ? (score >= 28 ? 'S' : 'A') : (score >= 19 ? 'A' : 'B');
   // A closed set should feel like a result, even when the player chose a
   // low-style route. Keep the earned-rally score above the result floor.
   if (won && margin >= 4) return score >= 28 ? 'S' : 'A';
@@ -2713,7 +2716,7 @@ function launchMate() {
   const meetX = ballGroup.position.x + ballState.vx * meetT, meetZ = ballGroup.position.z + ballState.vz * meetT;
   const meetY = ballGroup.position.y + ballState.vy * meetT - .5 * mapGravity() * meetT * meetT;
   const meetFlat = Math.hypot(meetX - mate.x, meetZ - mate.z);
-  if (meetFlat > 4.6 || meetY < mate.y + 1.35 || meetY > mate.y + 5.15) {
+  if (meetFlat > 4.0 || meetY < mate.y + 1.35 || meetY > mate.y + 5.15) {
     explainBlockedBoost('too far · lead the launch');
     return;
   }
@@ -4353,7 +4356,7 @@ function poseAvatar(a, t, dt = .016) {
 
 let cameraDistance = 4.0, cameraPivotY = 1.48, cameraLift = 0;
 function clipCameraDistance(origin, dir, maxDistance) {
-  const bounds = { x: [-17.0, 17.0], y: [-9, 11.0], z: [-14.0, 14.0] };
+  const bounds = { x: [-12.3, 12.3], y: [-9, 11.0], z: [-14.0, 14.0] };
   let distance = maxDistance;
   for (const axis of ['x', 'y', 'z']) {
     const d = dir[axis];
@@ -4374,7 +4377,8 @@ function fadeBlockingTeammates(dt) {
   for (const a of [mate, mateWing]) {
     const tx = a.x - camera.position.x, tz = a.z - camera.position.z;
     const along = (tx * dx + tz * dz) / gap, off = Math.abs(tx * dz - tz * dx) / gap;
-    const blocking = along > -.2 && along < gap - .35 && off < .55 && Math.abs(a.y - player.y) < 1.6;
+    const nearCamera = Math.hypot(a.x - camera.position.x, a.z - camera.position.z) < 1.15;
+    const blocking = nearCamera || (along > -.2 && along < gap - .35 && off < .55 && Math.abs(a.y - player.y) < 1.6);
     a.seeThrough = damp(a.seeThrough, blocking ? .22 : 1, blocking ? 18 : 9, dt);
     for (const m of a.fadeMaterials) m.opacity = a.seeThrough;
   }
@@ -4412,6 +4416,7 @@ function updateCamera(dt) {
   const wallClipLimit = clipCameraDistance(pivot, back, 100);
   cameraDistance = Math.min(wallClipLimit, damp(cameraDistance, targetDistance, 14, dt));
   camera.position.copy(pivot).addScaledVector(back, cameraDistance);
+  camera.position.x = clamp(camera.position.x, -12.3, 12.3);
   // Never let the over-shoulder camera pass through the floor when the player
   // looks sharply upward. Preserve the distance and raise the eye line instead.
   camera.position.y = Math.max(.95, camera.position.y);
