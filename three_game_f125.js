@@ -2063,7 +2063,7 @@ function sendBall(from, type = 'receive', opts = {}) {
       const touch = cpuPlay.touches;
       const targetAvatar = touch === 2 ? cpuWing : partner;
       const target = isCpuSpike || touch >= 3
-        ? v(clamp([-5.8, 0, 5.8].reduce((best, x) => Math.min(Math.abs(x - player.x), Math.abs(x - mate.x)) > Math.min(Math.abs(best - player.x), Math.abs(best - mate.x)) ? x : best) + (Math.random() - .5) * 1.8, -7.2, 7.2), .34, -5.85)
+        ? v(clamp(lerp([-5.8, 0, 5.8].reduce((best, x) => Math.min(Math.abs(x - player.x), Math.abs(x - mate.x)) > Math.min(Math.abs(best - player.x), Math.abs(best - mate.x)) ? x : best), player.x, clamp((2.4 - (Number(state.cpuDifficulty) || 1.5)) * .36, 0, .5)) + (Math.random() - .5) * 1.8, -7.2, 7.2), .34, -5.85)
         : touch === 1
           ? v(clamp(partner.x, -7.2, 7.2), 2.72, clamp(partner.z - .55, 1.25, 6.2))
           : v(clamp(targetAvatar.x + (Math.random() - .5) * .55, -7.2, 7.2), 3.25, clamp(targetAvatar.z - .95, 1.25, 5.6));
@@ -2106,7 +2106,11 @@ function sendBall(from, type = 'receive', opts = {}) {
     // flash frames the ball instead of burying the silhouette in a particle
     // cloud, so lift the burst off the crown and use a tighter spike count.
     const burstOrigin = type === 'spike' ? launchFrom.clone().add(v(0, .16, 0)) : launchFrom;
-    burst(burstOrigin, type === 'spike' ? 0xffef52 : 0x9cffff, type === 'spike' ? (cpuFedAttack ? 10 : 12) : 9);
+    // Dive saves already carry a star flash and floor ring. Skip the cyan
+    // sphere burst here so the source-like stretched mannequin stays readable
+    // through the hitstop frame instead of being hidden by particles.
+    const diveSaveFx = from === 'you' && !!player.divePending?.saved;
+    if (!diveSaveFx) burst(burstOrigin, type === 'spike' ? 0xffef52 : 0x9cffff, type === 'spike' ? (cpuFedAttack ? 10 : 12) : 9);
     impactRing(launchFrom, from === 'mate' ? 0xfff078 : from !== 'you' ? 0xff82c5 : type === 'spike' ? 0xffef52 : 0x8efaff);
   };
   if (ballState.contactTarget) ballState.fx = contactFx; else contactFx();
