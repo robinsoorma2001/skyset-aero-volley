@@ -2000,14 +2000,11 @@ function clearBufferedInput() {
 
 function resetRound() {
   const cpuServe = state.mode === 'cpu' && state.serveOwner === 'cpu';
-  // A point can end with the player deep in the attack lane or in a dive.
-  // Player-owned serves restart from a readable baseline so the opening arc
-  // cannot spawn inside the tape and immediately become an unreturnable fault.
-  if (!cpuServe && player.z > -3.2) {
-    player.z = -5.4;
-    player.x = clamp(player.x, -8.2, 8.2);
-  }
-  state.roundTime = 0; state.vQuiet = 0; state.roundRally = cpuServe ? 1 : 0; state.grace = 7.0; state.cpuCooldown = .8; state.touchCooldown = .4; state.lastTouch = 'cpu'; state.playerTouched = false; state.userActed = false; state.serveTossed = false; state.localServeFrame = false; state.cpuServe = cpuServe; state.engaged = false; state.cpuSaveAttemptRally = -1; state.cpuBlockAttemptRally = -1;
+  // Keep the player's actual court position across points. The court bounds
+  // already keep them on the gold side, and preserving the lane avoids a
+  // camera-visible baseline teleport when a point ends near the tape.
+  player.x = clamp(player.x, -8.2, 8.2);
+  state.roundTime = 0; state.vQuiet = 0; state.messageTimer = 0; state.messageCooldown = 0; state.roundRally = cpuServe ? 1 : 0; state.grace = 7.0; state.cpuCooldown = .8; state.touchCooldown = .4; state.lastTouch = 'cpu'; state.playerTouched = false; state.userActed = false; state.serveTossed = false; state.localServeFrame = false; state.cpuServe = cpuServe; state.engaged = false; state.cpuSaveAttemptRally = -1; state.cpuBlockAttemptRally = -1;
   cpuPlay.touches = 0; cpuPlay.next = null; cpuPlay.gap = Infinity; cpuPlay.blocker = null;
   player.swingLock = 0; player.airSwing = false; player.missedSpike = false; clearBufferedInput();
   trailReady = false;
@@ -2027,8 +2024,11 @@ function resetRound() {
     cpu.action = 'serve'; cpu.actionDuration = .3; cpu.actionTimer = .3; cpu.facing = Math.atan2(target.x - cpu.x, target.z - cpu.z);
     showCallout('ROSE SERVE', 'read the drop · move under it', '#ff82c5'); setMessage('rose serve · move under it');
   } else {
-    ballGroup.position.set(clamp(player.x * .2, -2.5, 2.5), 3.25, -1.15);
-    ballState.vx = (Math.random() - .5) * .9; ballState.vy = 4.2; ballState.vz = -2.8;
+    // Before Enter the ball belongs to the player. Keeping it in the hand
+    // envelope gives the opening a readable authored pose instead of a ball
+    // that falls and respawns in a loop while the player is deciding.
+    ballGroup.position.set(player.x, 1.72, player.z + .32);
+    ballState.vx = 0; ballState.vy = 0; ballState.vz = 0;
     setMessage('enter · serve the opening arc');
   }
 }
@@ -2268,15 +2268,9 @@ function playerServe() {
   // mannequin is down or already in the serve beat so Enter cannot create an
   // invisible second contact during recovery.
   if (state.screen !== 'live' || state.roundRally > 0 || player.ragdoll?.active || player.ragdoll?.mode === 'recover' || player.divePending || player.action === 'serve' || ballState.serve) return false;
-  // Serving is a backline action in AEROSET. If the player manually walks
-  // into the attack lane before Enter, return them to a safe launch point so
-  // the authored arc cannot strike the front face of the net.
-  if (player.z > -3.2) {
-    player.z = -5.4;
-    player.x = clamp(player.x, -8.2, 8.2);
-    player.vx = player.vz = 0;
-    setMessage('serve reset · backline launch');
-  }
+  // Enter serves from the player's current court lane. Keeping the avatar
+  // where they are makes a late serve read as a physical action instead of a
+  // camera-visible snap back to the baseline.
   state.userActed = true; state.engaged = true; state.grace = 99;
   const basis = getLookBasis(look.yaw, look.pitch);
   const side = player.z <= 0 ? 1 : -1;
@@ -3183,7 +3177,8 @@ function driveCpu(a, partner, dt) {
   const touches = cpuPlay.touches;
   const side = a.x >= partner.x ? 1 : -1;
   let targetX, targetZ, blocker = false;
-  const preBlockRead = state.setUpSpike && (state.lastTouch === 'you' || state.lastTouch === 'mate') && ball.z < .25 && ball.y > 2.2;
+  const cpuBlockWindow = state.roundRally > 1 && (state.lastTouch === 'you' || state.lastTouch === 'mate' || state.lastTouch === 'mateWing');
+  const preBlockRead = cpuBlockWindow && ball.z < .25 && ball.y > 2.2;
   if (preBlockRead) {
     const line = clamp(ball.x + Math.tan(clamp(look.yaw, -1, 1)) * (1 - ball.z), -9, 9);
     // Commit the blocker for this attack. Recomputing the winner independently
@@ -3206,7 +3201,7 @@ function driveCpu(a, partner, dt) {
     const read = state.lastTouch === 'mate' ? Math.tan(clamp(look.yaw, -1, 1)) * (5.4 - ball.z) : 0;
     targetX = clamp((ball.x + read) * .8, -4.8, 4.8) + side * 2.0;
     targetZ = 5.4;
-    if (state.setUpSpike && state.cpuDifficulty > 1 && (state.lastTouch === 'mate' || state.lastTouch === 'you') && ball.z < .25) {
+    if (cpuBlockWindow && state.cpuDifficulty > 1 && ball.z < .25) {
       const line = clamp(ball.x + Math.tan(clamp(look.yaw, -1, 1)) * (1 - ball.z), -9, 9);
       // Keep the defensive role assignment stable for the whole read. If each
       // avatar recomputes this independently as velocities cross, the pair can
@@ -3230,7 +3225,7 @@ function driveCpu(a, partner, dt) {
   const hit = ((cpuPlay.next === a && touches >= 2) || (state.cpuSetUp > 0 && a === cpu)) && ballState.vy < 0 && ball.y < 5 && ball.y > 2.7 && flat < 1.5;
   const rise = blocker && a.z < 2.2 && player.y > .9 && Math.hypot(ball.x - player.x, ball.y - player.y - 1.92, ball.z - player.z) < 2.3;
   const preBlock = preBlockRead && blocker && a.z < 2.5;
-  const block = rise || preBlock || (state.setUpSpike && cpuIncoming() && a.z < 2.4 && ball.y > 2.7 && flat < tier.reach + .35);
+  const block = rise || preBlock || (cpuBlockWindow && cpuIncoming() && a.z < 2.4 && ball.y > 2.7 && flat < tier.reach + .35);
   if ((hit || block) && a.y < .03) {
     a.vy = tier.jump + (rise ? 1.3 : hit ? .9 : 0);
     a.action = block ? 'block' : 'jump';
@@ -3371,7 +3366,20 @@ function updateBall(dt) {
     if (ballState.fx) { ballState.fx(); ballState.fx = null; }
     if (ballState.beat) { [state.hitstop, state.slowMo] = ballState.beat; ballState.beat = null; }
   }
-  if (state.hitstop > 0) return;
+  if (!state.userActed && !state.cpuServe && !ballState.serve) {
+    // Follow the player's hand until the authored toss starts. This removes
+    // the old mid-air respawn loop and keeps the opening cue stable on every map.
+    const handY = 1.72 + Math.sin(performance.now() * .0028) * .018;
+    const hand = v(player.x, handY, player.z + .32);
+    ballGroup.position.lerp(hand, clamp(dt * 18, 0, 1));
+    ballState.vx = 0; ballState.vy = 0; ballState.vz = 0;
+    ballState.bounces = 0; ballState.netLock = 0; trailReady = false;
+    state.roundRally = 0; state.lastTouch = 'cpu'; state.playerTouched = false;
+    state.mateComboReady = 0; state.mateSetSpot = null; state.cpuCooldown = .8; state.touchCooldown = 0;
+    if (state.messageTimer <= 0) setMessage('enter · serve the opening arc');
+    ballGroup.rotation.x += dt * 4.4; ballGroup.rotation.z += dt * 3.5;
+    return;
+  }
   // Curvature is a gentle lateral acceleration, while topspin bleeds vertical
   // velocity into a readable dive. Both decay so every touch remains finite.
   ballState.vx += ballState.curveX * dt;
@@ -3408,7 +3416,7 @@ function updateBall(dt) {
   // A committed spike can be challenged at the tape. This is deliberately one
   // bounded read per rally, so the CPU creates a block threat without turning
   // every attack into a magnet save.
-  if (state.mode === 'cpu' && (state.lastTouch === 'you' || state.lastTouch === 'mate' || state.lastTouch === 'mateWing') && state.setUpSpike && state.cpuBlockAttemptRally !== state.roundRally && ballGroup.position.z > -.55 && ballGroup.position.z < .85 && ballGroup.position.y > 2.75 && ballState.vz > .5 && state.cpuCooldown <= 0) {
+  if (state.mode === 'cpu' && (state.lastTouch === 'you' || state.lastTouch === 'mate' || state.lastTouch === 'mateWing') && state.roundRally > 1 && state.cpuBlockAttemptRally !== state.roundRally && ballGroup.position.z > -.55 && ballGroup.position.z < .85 && ballGroup.position.y > 2.75 && ballState.vz > .5 && state.cpuCooldown <= 0) {
     const tier = cpuTier();
     const blockers = [cpu, cpuMate].filter(a => !avatarUnavailable(a));
     const blocker = blockers.sort((a, b) => Math.hypot(ballGroup.position.x - a.x, ballGroup.position.z - (a.z - .32)) - Math.hypot(ballGroup.position.x - b.x, ballGroup.position.z - (b.z - .32)))[0];
@@ -3620,9 +3628,9 @@ function updateBall(dt) {
         if (state.engaged) { finishPoint('cpu', 'serve missed · move under it'); return; }
         state.grace = 7.0;
       }
-      ballState.bounces = 0; ballState.netLock = 0; trailReady = false;
-      ballGroup.position.set(clamp(player.x * .2, -2.5, 2.5), 3.25, -1.15);
-      ballState.vx = (Math.random() - .5) * .9; ballState.vy = 4.2; ballState.vz = -2.8;
+      const handY = 1.72 + Math.sin(performance.now() * .0028) * .018;
+      ballGroup.position.lerp(v(player.x, handY, player.z + .32), clamp(dt * 18, 0, 1));
+      ballState.vx = 0; ballState.vy = 0; ballState.vz = 0;
       state.roundRally = 0; state.lastTouch = 'cpu'; state.playerTouched = false; state.mateComboReady = 0; state.mateSetSpot = null;
       state.cpuCooldown = .8; state.touchCooldown = 0;
       setMessage('enter · serve the opening arc');
@@ -4597,9 +4605,14 @@ window.addEventListener('keyup', e => { keys[keyboardKey(e)] = false; });
 window.addEventListener('blur', () => { Object.keys(keys).forEach(k => delete keys[k]); Object.keys(just).forEach(k => delete just[k]); look.dragging = false; });
 
 function updateMouseLook(dx, dy) {
-  if (Math.abs(dx) > 250 || Math.abs(dy) > 250) return;
-  look.yaw = wrapAngle(look.yaw - clamp(dx, -120, 120) * look.sensitivity);
-  look.pitch = clamp(look.pitch - clamp(dy, -120, 120) * look.sensitivity * .85, -.55, .95);
+  const rawDx = Number(dx) || 0, rawDy = Number(dy) || 0;
+  // Pointer-lock events can arrive in a single large packet during a quick
+  // flick. Ignore only pathological packets, then keep the full readable
+  // turn instead of dropping the whole event at an arbitrary 250px cutoff.
+  if (Math.abs(rawDx) > 1600 || Math.abs(rawDy) > 1600) return;
+  const turnDx = clamp(rawDx, -360, 360), turnDy = clamp(rawDy, -360, 360);
+  look.yaw = wrapAngle(look.yaw - turnDx * look.sensitivity);
+  look.pitch = clamp(look.pitch - turnDy * look.sensitivity * .85, -.55, .95);
   // During the tiny impact freeze, looking across the ball bends its flight
   // and looking down adds topspin. This makes curve shots an intentional aim
   // gesture rather than an arbitrary random modifier.
