@@ -2421,11 +2421,8 @@ function explainBlockedBoost(text) {
   // Pre-serve boosts are blocked on purpose, but the cue still needs a short
   // readable dwell before the persistent Enter hint returns. Without this,
   // setMessage() correctly updates the text while the HUD keeps it hidden.
-  const preServe = state.screen === 'live' && state.roundRally === 0 && !state.cpuServe && !state.userActed;
-  if (preServe) {
-    state.messageTimer = .9;
-    ui.message.classList.add('message-live');
-  }
+  state.messageTimer = .9;
+  ui.message.classList.add('message-live');
   if (state.messageTimer > 0) state.vQuiet = 2.8;
 }
 
@@ -2464,6 +2461,7 @@ function launchMate() {
     explainBlockedBoost('serve first · Enter');
     return;
   }
+  if (state.roundRally > 0 && state.lastTouch !== 'you') { explainBlockedBoost('receive first · then boost'); return; }
   mate.launchT = .001;
   mate.launchFrom.set(mate.x, mate.y, mate.z);
   // Aim at the ball's predicted hand-contact point instead of the current
@@ -2486,7 +2484,7 @@ function launchMate() {
   // contact beat. Calibrate to that envelope for clean head clearance.
   mate.launchPeak = clamp((meetY - 2.30) / .81, .2, 4.6);
   mate.launchHit = false;
-  mate.launchCooldown = 2.8;
+  mate.launchCooldown = 5;
   mate.action = 'launch';
   mate.actionTimer = 1.0;
   triggerSlowMo(.30, .35);
