@@ -1866,13 +1866,25 @@ function clearBufferedInput() {
 
 function resetRound() {
   const cpuServe = state.mode === 'cpu' && state.serveOwner === 'cpu';
+  // A point can end with the player deep in the attack lane or in a dive.
+  // Player-owned serves restart from a readable baseline so the opening arc
+  // cannot spawn inside the tape and immediately become an unreturnable fault.
+  if (!cpuServe && player.z > -3.2) {
+    player.z = -5.4;
+    player.x = clamp(player.x, -8.2, 8.2);
+  }
   state.roundTime = 0; state.roundRally = cpuServe ? 1 : 0; state.grace = 7.0; state.cpuCooldown = .8; state.touchCooldown = .4; state.lastTouch = 'cpu'; state.playerTouched = false; state.userActed = false; state.serveTossed = false; state.cpuServe = cpuServe; state.engaged = false; state.cpuSaveAttemptRally = -1; state.cpuBlockAttemptRally = -1;
   cpuPlay.touches = 0; cpuPlay.next = null; cpuPlay.gap = Infinity; cpuPlay.blocker = null;
   player.swingLock = 0; player.airSwing = false; player.missedSpike = false; clearBufferedInput();
   trailReady = false;
   state.callout = 0; frame.classList.remove('callout');
   state.hitstop = 0; state.slowMo = 0; state.cpuSetUp = 0; state.setUpSpike = false; state.mateComboReady = 0; state.mateSetSpot = null; state.mateSetAssist = false; state.mateSetAssistRally = -1; state.mateWingAssistRally = -1; state.mateWingAssistDelay = 0; state.cpuWingAssistRally = -1; state.cpuWingAssistDelay = 0; frame.classList.remove('slowmo'); ballState.bounces = 0; ballState.netLock = 0; ballState.curveX = 0; ballState.topspin = 0; ballState.serve = null; ballState.contactTarget = null; ballState.contactStart = null; ballState.contactElapsed = 0; ballState.contactTimer = 0; ballState.contactDuration = .075; ballState.beat = null; ballState.fx = null; ballState.wind = activeMap().wind * (Math.random() < .5 ? -1 : 1);
-  for (const avatar of [player, mate, mateWing, cpu, cpuMate, cpuWing]) { avatar.y = 0; avatar.vx = 0; avatar.vz = 0; avatar.vy = 0; avatar.action = 'idle'; avatar.actionTimer = 0; avatar.launchT = 0; avatar.launchHit = false; avatar.wallRun = false; avatar.wallSide = 0; }
+  for (const avatar of [player, mate, mateWing, cpu, cpuMate, cpuWing]) {
+    resetAvatarRagdoll(avatar);
+    avatar.y = 0; avatar.vx = 0; avatar.vz = 0; avatar.vy = 0;
+    avatar.action = 'idle'; avatar.actionTimer = 0; avatar.launchT = 0;
+    avatar.launchHit = false; avatar.wallRun = false; avatar.wallSide = 0;
+  }
   if (cpuServe) {
     cpu.x = clamp(cpu.x, -4.5, 4.5); cpu.y = 0; const serveZ = clamp(cpu.z, 6.2, 7.4); const launch = v(cpu.x + (Math.random() - .5) * .16, 2.08, serveZ - .24);
     const target = v(clamp(player.x + (Math.random() - .5) * 2.4, -8.6, 8.6), .32, -5.85);
@@ -3139,7 +3151,7 @@ function updateBall(dt) {
       hitter.actionTimer = hitter.actionDuration * .52;
       state.cpuSetUp = 0; state.cpuCooldown = .82;
       setMessage('cpu finish · read the hitter');
-      showCallout('CPU SPIKE', 'close the tape', '#ff82c5');
+      setMessage('rose spike · close the tape');
     } else if (contact < reach && atClosestApproach) {
       hitter.action = 'dive'; hitter.actionDuration = .42; hitter.actionTimer = .42;
       ragdollImpulse(hitter, ballwardImpulse(hitter, 3.4, 2.2), .58, { activeStrength: .08, direct: true });
@@ -3212,7 +3224,7 @@ function updateBall(dt) {
       sendBall(defender === cpuWing ? 'cpuWing' : defender === cpuMate ? 'cpuMate' : 'cpu', action);
       defender.actionTimer = defender.actionDuration * .48;
       setMessage(action === 'set' ? 'cpu set · close the hitter' : defender === cpuMate ? 'cpu mate return · zone covered' : 'cpu return · body contact');
-      if (action === 'set') showCallout('CPU SET', 'read the approach', '#ff82c5');
+      if (action === 'set') setMessage('rose set · read the approach');
       aeroTone(action === 'set' ? 430 : 300, .06, .018, 'sine');
     } else if (defender && bestContact < bestReach && canAttempt) {
       state.cpuSaveAttemptRally = state.roundRally;
@@ -3254,7 +3266,7 @@ function updateBall(dt) {
         sendBall(defender === cpuMate ? 'cpuMate' : 'cpu', 'receive');
         state.cpuCooldown = .82;
         setMessage(defender === cpuMate ? 'cpu mate dug the corner' : 'cpu dug the corner');
-        showCallout('CPU DIG', 'late read · keep the rally alive', '#ff82c5');
+        setMessage('rose dig · keep the rally alive');
       } else {
         ragdollImpulse(defender, ballwardImpulse(defender, 5.4, 2.5), .62, { activeStrength: .1, direct: true });
         state.cpuCooldown = .42;
