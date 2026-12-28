@@ -2078,7 +2078,10 @@ function sendBall(from, type = 'receive', opts = {}) {
 // this gives the player authorship of the first arc instead of waiting for an
 // AI launch. Enter/R on the fresh serve uses the current look ray laterally.
 function playerServe() {
-  if (state.screen !== 'live' || state.roundRally > 0 || player.ragdoll?.active) return false;
+  // A serve is a deliberate authored opening touch. Ignore it while the
+  // mannequin is down or already in the serve beat so Enter cannot create an
+  // invisible second contact during recovery.
+  if (state.screen !== 'live' || state.roundRally > 0 || player.ragdoll?.active || player.ragdoll?.mode === 'recover' || player.action === 'serve' || ballState.serve) return false;
   state.userActed = true; state.engaged = true; state.grace = 99;
   const basis = getLookBasis(look.yaw, look.pitch);
   const side = player.z <= 0 ? 1 : -1;
@@ -2296,7 +2299,9 @@ function diveSave(a) {
 }
 
 function triggerDive() {
-  if (player.ragdoll?.active || player.divePending || (player.ragdoll?.mode === 'recover') || (player.diveCooldown || 0) > 0 || (state.screen !== 'live' && state.screen !== 'practice')) return;
+  // Do not let a dive interrupt the opening serve contact glide. The source
+  // rhythm gives the toss and strike a readable authored beat first.
+  if (player.ragdoll?.active || player.divePending || (player.ragdoll?.mode === 'recover') || (player.action === 'serve' && ballState.serve) || (player.diveCooldown || 0) > 0 || (state.screen !== 'live' && state.screen !== 'practice')) return;
   const basis = getLookBasis(look.yaw, 0);
   const rawX = (keys.d ? 1 : 0) - (keys.a ? 1 : 0);
   const rawZ = (keys.w ? 1 : 0) - (keys.s ? 1 : 0);
