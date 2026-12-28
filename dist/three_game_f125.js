@@ -3359,17 +3359,32 @@ function updateBall(dt) {
     ballGroup.rotation.z += dt * 3.5;
     if (ballState.contactTimer > 0) return;
     ballGroup.position.copy(ballState.contactTarget);
-    if (ballState.serve) { const q = ballState.serve, w = solveBallisticVelocity(ballGroup.position, q.target, .98, NET_TOP_Y + .50, true, 1.25); landOnTarget(w, ballGroup.position, q.target, ballState.topspin, true, ballState.curveX); ballState.vx = w.vx; ballState.vy = w.vy; ballState.vz = w.vz; ballState.serve = null; }
+    if (ballState.serve) {
+      const q = ballState.serve;
+      const w = solveBallisticVelocity(ballGroup.position, q.target, .98, NET_TOP_Y + .50, true, 1.25);
+      // A serve claimed within a step of the tape already has a deliberately
+      // high net-clear solution. The driven-path correction is meant for
+      // normal court-length shots, and its near-edge clearance sample can
+      // divide by a tiny crossing time and create a roof-piercing moonball.
+      const nearNetServe = Math.abs(ballGroup.position.z) < 1.5;
+      if (!nearNetServe) landOnTarget(w, ballGroup.position, q.target, ballState.topspin, true, ballState.curveX);
+      else w.vy = clamp(w.vy, 5.8, 10.8);
+      ballState.vx = w.vx; ballState.vy = w.vy; ballState.vz = w.vz; ballState.serve = null;
+    }
     ballState.contactTarget = null;
     ballState.contactStart = null;
     ballState.contactElapsed = 0;
     if (ballState.fx) { ballState.fx(); ballState.fx = null; }
     if (ballState.beat) { [state.hitstop, state.slowMo] = ballState.beat; ballState.beat = null; }
   }
+  // Contact beats freeze the ball on the exact hand frame. Keep this guard
+  // after the glide block so a contact can finish, then stop cleanly before
+  // gravity or wind advances the ball by one wall-clock frame.
+  if (state.hitstop > 0) return;
   if (!state.userActed && !state.cpuServe && !ballState.serve) {
     // Follow the player's hand until the authored toss starts. This removes
     // the old mid-air respawn loop and keeps the opening cue stable on every map.
-    const handY = 1.38 + Math.sin(performance.now() * .0028) * .018;
+    const handY = player.y + 1.38 + Math.sin(performance.now() * .0028) * .018;
     const hand = v(player.x, handY, player.z + .32);
     ballGroup.position.lerp(hand, clamp(dt * 18, 0, 1));
     ballState.vx = 0; ballState.vy = 0; ballState.vz = 0;
