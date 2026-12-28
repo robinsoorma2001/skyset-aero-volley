@@ -164,7 +164,7 @@ const RIG = {
   // every joint. Keep the taper visible at the over-shoulder distance instead
   // of letting the rim turn each limb into a uniform tube.
   armR0: .054, armR1: .067,
-  legR0: .067, legR1: .087
+  legR0: .072, legR1: .094
 };
 
 const ragdollKeys = ['torso', 'pelvis', 'head', 'upperL', 'lowerL', 'upperR', 'lowerR', 'thighL', 'shinL', 'thighR', 'shinR'];
@@ -2742,7 +2742,9 @@ function updateAvatar(a, dt, input = false) {
         // planted before the ballistic launch rather than instantaneously
         // popping off the floor.
         a.spring.landDip = Math.max(a.spring.landDip, .12);
-        a.vy = 12.2 * activeMap().jumpMult; a.action = 'jump'; a.actionDuration = .45; a.actionTimer = .45;
+        a.vy = 12.2 * activeMap().jumpMult;
+        // Keep an Enter-before-Space serve swing elevated until contact.
+        if (!(a === player && ballState.serve)) { a.action = 'jump'; a.actionDuration = .45; a.actionTimer = .45; }
         a.spring.headVelY -= 2.4;
         a.coyoteTimer = 0; a.jumpBuffer = 0;
         delete inputBuffer.space;
@@ -3677,8 +3679,8 @@ function poseAvatar(a, t, dt = .016) {
     const bendCrouch = isReceive ? .14 : 0;
     footL = v(-.16, .06 + strideLiftL * .24, .08 + stepZL);
     footR = v(.16, .06 + strideLiftR * .24, .08 + stepZR);
-    kneeL = hipL.clone().lerp(footL, .50).add(v(-.01, -.015 + strideLiftL * .08, .12 + bendCrouch + Math.max(0, stepZL) * .35));
-    kneeR = hipR.clone().lerp(footR, .50).add(v(.01, -.015 + strideLiftR * .08, .12 + bendCrouch + Math.max(0, stepZR) * .35));
+    kneeL = hipL.clone().lerp(footL, .50).add(v(-.01, -.015 + strideLiftL * .08, .04 + bendCrouch + Math.max(0, stepZL) * .35));
+    kneeR = hipR.clone().lerp(footR, .50).add(v(.01, -.015 + strideLiftR * .08, .04 + bendCrouch + Math.max(0, stepZR) * .35));
   }
   kneeL = smoothTarget('kneeL', kneeL); footL = smoothTarget('footL', footL);
   kneeR = smoothTarget('kneeR', kneeR); footR = smoothTarget('footR', footR);
