@@ -160,8 +160,11 @@ const RIG = {
   legLowerLen: .38,
   // The source mannequins use soft, readable pill limbs. These radii keep the
   // detached-limb silhouette visible at the over-shoulder camera distance.
-  armR0: .058, armR1: .073,
-  legR0: .072, legR1: .094
+  // The reference rig reads as a narrow glossy noodle with a clear air gap at
+  // every joint. Keep the taper visible at the over-shoulder distance instead
+  // of letting the rim turn each limb into a uniform tube.
+  armR0: .054, armR1: .067,
+  legR0: .067, legR1: .087
 };
 
 const ragdollKeys = ['torso', 'pelvis', 'head', 'upperL', 'lowerL', 'upperR', 'lowerR', 'thighL', 'shinL', 'thighR', 'shinR'];
@@ -205,14 +208,14 @@ function makeRagdollRig(a) {
   // Long capsules keep the released mannequin reading as an articulated
   // figure during a dive. The old point colliders let every limb collapse
   // into a compact ball on impact, which looked like a fake hit reaction.
-  makeBody('upperL', RAPIER.ColliderDesc.capsule(.115, .055), 0.55, .3,  .95);
-  makeBody('lowerL', RAPIER.ColliderDesc.capsule(.115, .052), 0.48, .3,  .95);
-  makeBody('upperR', RAPIER.ColliderDesc.capsule(.115, .055), 0.55, .3,  .95);
-  makeBody('lowerR', RAPIER.ColliderDesc.capsule(.115, .052), 0.48, .3,  .95);
-  makeBody('thighL', RAPIER.ColliderDesc.capsule(.145, .068), 0.72, .28, .92);
-  makeBody('shinL',  RAPIER.ColliderDesc.capsule(.145, .058), 0.64, .28, .92);
-  makeBody('thighR', RAPIER.ColliderDesc.capsule(.145, .068), 0.72, .28, .92);
-  makeBody('shinR',  RAPIER.ColliderDesc.capsule(.145, .058), 0.64, .28, .92);
+  makeBody('upperL', RAPIER.ColliderDesc.capsule(.115, .050), 0.55, .3,  .95);
+  makeBody('lowerL', RAPIER.ColliderDesc.capsule(.115, .048), 0.48, .3,  .95);
+  makeBody('upperR', RAPIER.ColliderDesc.capsule(.115, .050), 0.55, .3,  .95);
+  makeBody('lowerR', RAPIER.ColliderDesc.capsule(.115, .048), 0.48, .3,  .95);
+  makeBody('thighL', RAPIER.ColliderDesc.capsule(.145, .062), 0.72, .28, .92);
+  makeBody('shinL',  RAPIER.ColliderDesc.capsule(.145, .053), 0.64, .28, .92);
+  makeBody('thighR', RAPIER.ColliderDesc.capsule(.145, .062), 0.72, .28, .92);
+  makeBody('shinR',  RAPIER.ColliderDesc.capsule(.145, .053), 0.64, .28, .92);
 
   // Real spherical impulse joints connecting every part with exact zero-error rest anchors.
   const link = (parentKey, childKey, a1, a2) => {
@@ -1179,7 +1182,7 @@ function updateNoodleLimb(limb, p0, p1, p2, r0, r1, forceNormals = false) {
   };
   updateMesh(limb.core, 1.0);
   // A visible gel rim keeps the pill silhouette readable against the cobalt glass.
-  updateMesh(limb.shell, 1.14);
+  updateMesh(limb.shell, 1.10);
 }
 
 const shadowCanvas = document.createElement('canvas'); shadowCanvas.width = 64; shadowCanvas.height = 64;
