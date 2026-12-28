@@ -510,7 +510,7 @@ box([20, .045, .075], [0, .04, -7.2], courtLineMat); box([20, .045, .075], [0, .
 // Blue glass walls and roof framing. Grouped so the open-air maps can hide them.
 const hall = new THREE.Group(), hallFrames = new THREE.Group(); scene.add(hall, hallFrames);
 box([36, 12, .08], [0, 6, 14.5], glassMat, hall); box([36, 12, .08], [0, 6, -14.5], glassMat, hall); box([.08, 12, 29], [-17.5, 6, 0], glassMat, hall); box([.08, 12, 29], [17.5, 6, 0], glassMat, hall);
-box([36, .10, 29], [0, 11.82, 0], new THREE.MeshBasicMaterial({ color: 0x0944a8, transparent: true, opacity: .42, depthWrite: false }), hall);
+box([36, .10, 29], [0, 11.82, 0], new THREE.MeshBasicMaterial({ color: 0x063b91, transparent: true, opacity: .58, depthWrite: false }), hall).renderOrder = -1;
 // Inner court glass apron keeps the parkour lane visually attached to the playable walls.
 for (const side of [-1, 1]) { box([.045, 9.2, 21.5], [side * 12.65, 4.6, 0], glassMat, hall); }
 for (const x of [-16, -12, -8, -4, 0, 4, 8, 12, 16]) { box([.12, 12, .14], [x, 6, 14.35], frameMat, hallFrames); box([.12, 12, .14], [x, 6, -14.35], frameMat, hallFrames); }
@@ -522,7 +522,7 @@ for (const x of [-10, -5, 0, 5, 10]) {
   // rotated block read as vertical blades in the camera.
   box([3.8, .055, .18], [x + 1.2, 11.28, 0], new THREE.MeshBasicMaterial({ color: 0xeaffff, toneMapped: false }), hall);
 }
-for (const x of [-9, -3, 3, 9]) for (const z of [-5.2, 1.2, 7.0]) box([2.8, .045, 1.05], [x, 11.74, z], new THREE.MeshBasicMaterial({ color: 0xdcfaff, transparent: true, opacity: .72, depthWrite: false, toneMapped: false }), hall);
+for (const x of [-9, -3, 3, 9]) for (const z of [-5.2, 1.2, 7.0]) box([2.8, .045, 1.05], [x, 11.74, z], new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), hall);
 const trussMat = new THREE.MeshBasicMaterial({ color: 0x1649b0 });
 for (let z = -12; z <= 12; z += 4) box([35.6, .14, .14], [0, 11.55, z], trussMat, hall);
 for (let x = -16; x <= 16; x += 4) box([.1, .1, 28.6], [x, 11.68, 0], trussMat, hall);
@@ -1293,7 +1293,7 @@ const trailRibbonIndices = [];
 for (let i = 0; i < 15; i++) trailRibbonIndices.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
 trailRibbonGeometry.setIndex(trailRibbonIndices);
 const trailRibbon = new THREE.Mesh(trailRibbonGeometry, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: .48, side: THREE.DoubleSide, depthWrite: false }));
-scene.add(trailRibbon);
+trailRibbon.frustumCulled = false; scene.add(trailRibbon);
 function updateBallTrail() {
   if (state?.hitstop > 0) return;
   if (!trailReady) { for (const h of ballHistory) h.copy(ballGroup.position); trailReady = true; }
