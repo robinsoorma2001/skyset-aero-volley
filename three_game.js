@@ -4198,11 +4198,13 @@ window.addEventListener('keydown', e => {
   if (k === 'escape' && document.pointerLockElement === canvas) document.exitPointerLock?.();
   if (k === 'p' && !e.repeat && state.screen === 'live' && !practice.active) {
     state.paused = !state.paused;
+    if (state.paused) clearBufferedInput();
     if (state.paused && document.pointerLockElement === canvas) document.exitPointerLock?.();
     updateHud();
     return;
   }
   if (k === 'p' && !e.repeat && (state.screen === 'menu' || practice.active)) { setPracticeMode(!practice.active); return; }
+  if (state.paused) return;
   if (!e.repeat && k === 'enter' && state.mode !== 'local' && state.screen === 'live' && state.roundRally === 0) { playerServe(); return; }
   if (!e.repeat && k === 'r') resetGame();
   if (!e.repeat && k === 't' && practice.active) {
