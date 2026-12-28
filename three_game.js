@@ -641,7 +641,18 @@ const hill = new THREE.Mesh(new THREE.SphereGeometry(12, 32, 12, 0, Math.PI * 2,
 const aeroBubbles = [];
 const bubbleMat = new THREE.MeshPhysicalMaterial({ color: 0x9cfaff, transparent: true, opacity: .24, roughness: .05, metalness: .05, clearcoat: 1, depthWrite: false });
 for (let i = 0; i < 26; i++) { const bubbleSize = i % 6 === 0 ? .22 : .08 + (i % 4) * .035; const b = new THREE.Mesh(new THREE.SphereGeometry(bubbleSize, 12, 8), bubbleMat.clone()); b.position.set((Math.random() - .5) * 30, 1.2 + Math.random() * 8, -12 + Math.random() * 26); b.userData.phase = Math.random() * 6.28; b.userData.speed = .08 + Math.random() * .12; scene.add(b); aeroBubbles.push(b); }
-const scoreCanvas = document.createElement('canvas'); scoreCanvas.width = 640; scoreCanvas.height = 170; const scoreCtx = scoreCanvas.getContext('2d'); scoreCtx.fillStyle = '#052367'; scoreCtx.fillRect(0, 0, 640, 170); scoreCtx.strokeStyle = '#7cf7ff'; scoreCtx.lineWidth = 8; scoreCtx.strokeRect(6, 6, 628, 158); scoreCtx.fillStyle = '#bbffff'; scoreCtx.font = '900 82px ui-monospace, monospace'; scoreCtx.textAlign = 'center'; scoreCtx.fillText('00  00', 320, 112); const scoreTexture = new THREE.CanvasTexture(scoreCanvas); const scorePanel = new THREE.Mesh(new THREE.PlaneGeometry(6.1, 1.62), new THREE.MeshBasicMaterial({ map: scoreTexture, transparent: true, side: THREE.DoubleSide })); scorePanel.position.set(0, 8.72, 14.32); scorePanel.rotation.y = Math.PI; hall.add(scorePanel);
+const scoreCanvas = document.createElement('canvas'); scoreCanvas.width = 640; scoreCanvas.height = 170; const scoreCtx = scoreCanvas.getContext('2d');
+function paintWorldScore(you, cpu) {
+  scoreCtx.clearRect(0, 0, 640, 170);
+  scoreCtx.fillStyle = '#052367'; scoreCtx.fillRect(0, 0, 640, 170);
+  scoreCtx.fillStyle = '#06377f'; scoreCtx.fillRect(18, 18, 604, 134);
+  scoreCtx.strokeStyle = '#7cf7ff'; scoreCtx.lineWidth = 8; scoreCtx.strokeRect(6, 6, 628, 158);
+  scoreCtx.strokeStyle = '#3c8fca'; scoreCtx.lineWidth = 3; scoreCtx.beginPath(); scoreCtx.moveTo(320, 28); scoreCtx.lineTo(320, 142); scoreCtx.stroke();
+  scoreCtx.font = '900 82px ui-monospace, monospace'; scoreCtx.textAlign = 'center';
+  scoreCtx.fillStyle = '#ffe238'; scoreCtx.fillText(String(you).padStart(2, '0'), 210, 112);
+  scoreCtx.fillStyle = '#ff9ac9'; scoreCtx.fillText(String(cpu).padStart(2, '0'), 430, 112);
+}
+paintWorldScore(0, 0); const scoreTexture = new THREE.CanvasTexture(scoreCanvas); const scorePanel = new THREE.Mesh(new THREE.PlaneGeometry(6.1, 1.62), new THREE.MeshBasicMaterial({ map: scoreTexture, transparent: true, side: THREE.DoubleSide })); scorePanel.position.set(0, 8.72, 14.32); scorePanel.rotation.y = Math.PI; hall.add(scorePanel);
 for (const x of [-2.6, 2.6]) box([.14, 9, .14], [x, 4.5, 14.45], frameMat, hall);
 let worldScoreKey = '';
 function updateWorldScore() {
@@ -649,7 +660,7 @@ function updateWorldScore() {
   const nextKey = `${state.scoreYou}:${state.scoreCpu}`;
   if (nextKey === worldScoreKey) return;
   worldScoreKey = nextKey;
-  scoreCtx.clearRect(0, 0, 640, 170); scoreCtx.fillStyle = '#052367'; scoreCtx.fillRect(0, 0, 640, 170); scoreCtx.strokeStyle = '#7cf7ff'; scoreCtx.strokeRect(6, 6, 628, 158); scoreCtx.fillStyle = '#bbffff'; scoreCtx.font = '900 82px ui-monospace, monospace'; scoreCtx.textAlign = 'center'; scoreCtx.fillText(`${String(state.scoreYou).padStart(2, '0')}  ${String(state.scoreCpu).padStart(2, '0')}`, 320, 112); scoreTexture.needsUpdate = true;
+  paintWorldScore(state.scoreYou, state.scoreCpu); scoreTexture.needsUpdate = true;
 }
 // Hanging plants and vines sell the open-air reference without blocking play.
 const vineMat = mat(0x1dbe66, { roughness: .32, clearcoat: .35 });
