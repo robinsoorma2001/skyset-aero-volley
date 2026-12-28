@@ -1677,8 +1677,10 @@ function setMessage(text) {
   // The opening serve is the one instruction worth showing. It must be
   // visible immediately after PLAY so a new player is never guessing that
   // Enter launches the first authored arc.
-  const openingServe = state.screen === 'live' && state.roundRally === 0 && !state.userActed && text === 'serve incoming · move under it';
-  state.messageTimer = openingServe ? 4.0 : inRally ? .55 : 0;
+  const openingServe = state.screen === 'live' && state.roundRally === 0 && !state.userActed && text === 'enter · serve the opening arc';
+  // Keep the single actionable opening hint present until the player serves.
+  // All ordinary rally cues still use the short event-only dwell below.
+  state.messageTimer = openingServe ? 999 : inRally ? .55 : 0;
   state.messageCooldown = inRally ? .82 : 0;
   ui.message.textContent = text;
   ui.message.classList.toggle('message-live', state.messageTimer > 0);
@@ -1929,7 +1931,7 @@ function resetRound() {
   } else {
     ballGroup.position.set(clamp(player.x * .2, -2.5, 2.5), 3.25, -1.15);
     ballState.vx = (Math.random() - .5) * .9; ballState.vy = 4.2; ballState.vz = -2.8;
-    setMessage('serve incoming · move under it');
+    setMessage('enter · serve the opening arc');
   }
 }
 
@@ -3361,7 +3363,7 @@ function updateBall(dt) {
       ballState.vx = (Math.random() - .5) * .9; ballState.vy = 4.2; ballState.vz = -2.8;
       state.roundRally = 0; state.lastTouch = 'cpu'; state.playerTouched = false; state.mateComboReady = 0; state.mateSetSpot = null;
       state.cpuCooldown = .8; state.touchCooldown = 0;
-      setMessage('serve incoming · move under it');
+      setMessage('enter · serve the opening arc');
       return;
     }
     if (ballState.bounces < 1) {
