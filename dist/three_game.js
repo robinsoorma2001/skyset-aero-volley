@@ -434,6 +434,14 @@ function endRagdollToRecover(a) {
   a.poseCache = null;
   a.poseTargetCache = null;
   r.timer = 0;
+  // A saved dive earns a quick scramble back into the rally. Missed dives
+  // retain the longer source-like tumble and stand-up beat.
+  if (a.diveRecoverFast) {
+    r.recoverDuration = .34;
+    a.diveRecoverFast = false;
+  } else {
+    r.recoverDuration = .52;
+  }
   r.recoverTimer = r.recoverDuration;
   a.action = r.recoverAction ?? 'idle';
   a.actionTimer = r.recoverAction ? .62 : 0;
@@ -2408,6 +2416,21 @@ function tryTouch(type) {
   // invisible to the CPU's tape read and removed the defensive skill gap.
   state.setUpSpike = shotType === 'spike' && player.y > .52;
   sendBall('you', shotType, { charged: trickSpike, parry: perfectParry || netBlock, curve: netBlock ? clamp((ballGroup.position.x - player.x) * 3.4, -4, 4) : undefined });
+  if (netBlock) {
+    // A clean roof block stuffs the actual hitter. Keep the target bounded to
+    // the front line so a distant backcourt defender never gets magnetized.
+    const stuffed = [cpu, cpuMate, cpuWing]
+      .filter(a => !avatarUnavailable(a) && a.z > .25 && a.z < 3.2)
+      .sort((a, b) => Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z))[0];
+    if (stuffed && Math.hypot(stuffed.x - player.x, stuffed.z - player.z) < 4.2) {
+      stuffed.action = 'ragdoll';
+      ragdollImpulse(stuffed, ballwardImpulse(stuffed, 5.6, 3.8), .84, { activeStrength: .12 });
+      showCallout('STUFFED', 'roof hands win the point', '#fff36a');
+      setMessage('stuffed hitter · cover the rebound');
+      state.styleMeter = clamp(state.styleMeter + 8, 0, 100);
+      aeroTone(190, .16, .045, 'sawtooth');
+    }
+  }
   if (assistedFinish) {
     state.styleMeter = clamp(state.styleMeter + 14, 0, 100);
     showCallout('MATE FINISH', 'receive → set → finish', '#fff36a');
@@ -2480,6 +2503,9 @@ function diveSave(a) {
   if (Math.hypot(lateral, vertical) > .8) return;
   if (state.lastTouch === 'you' && state.roundRally > 0) { setMessage('one touch each · leave the next one'); return; }
   dive.saved = true;
+  // Successful contact is a deliberate reward. The fast scramble is applied
+  // only once the physical ragdoll reaches the floor and begins recovery.
+  a.diveRecoverFast = true;
   ball.y = Math.max(ball.y, .85);
   sendBall('you', 'receive');
   showCallout('DIVE SAVE', 'full-extension recovery', '#9cffff');
@@ -2955,7 +2981,11 @@ function updateAvatar(a, dt, input = false) {
     a.wallTimer = Math.max(0, (a.wallTimer || 0) - dt);
     a.wallCooldown = Math.max(0, (a.wallCooldown || 0) - dt);
     const wallMap = state.map === 'atrium' || state.map === 'skyrail';
-    const nearWall = wallMap && Math.abs(a.x) > 11.25 && a.y > .22 && a.y < 4.2;
+    // Bring the parkour trigger into the playable glass apron. The old 11.25m
+    // gate sat outside most rally lanes, making wall-runs a demo-only move.
+    const wallThreshold = 10.25;
+    const outward = a.x > wallThreshold ? wishX > .05 : a.x < -wallThreshold ? wishX < -.05 : false;
+    const nearWall = wallMap && Math.abs(a.x) > wallThreshold && a.y > .22 && a.y < 4.2 && (outward || a.wallRun);
     if (!a.wallRun && a.wallCooldown <= 0 && nearWall && inputLength > 0) {
       a.wallRun = true;
       a.wallSide = a.x >= 0 ? 1 : -1;
@@ -3470,6 +3500,7 @@ function updateBall(dt) {
     // A spike straight off the serve or a CPU return is read early, so it keeps the normal dig chance.
     const heat = state.setUpSpike ? clamp((Math.hypot(ballState.vx, ballState.vy, ballState.vz) - 12) / 8, 0, 1) * .30 : 0;
     const saveChance = defender ? clamp(tier.save - heat + (cpuPlay.touches > 0 ? .30 : 0) + clamp(1 - bestContact / Math.max(bestReach, .01), 0, 1) * .24, .12, .97) : 0;
+    const hardAttack = state.setUpSpike && state.lastTouch === 'you' && Math.hypot(ballState.vx, ballState.vy, ballState.vz) > 14;
     if (defender && bestContact < bestReach && canAttempt && (state.cpuSaveAttemptRally = state.roundRally, Math.random() < saveChance)) {
       // The pair's rhythm is stateful. Touch count wins over ball height so a
       // high first dig still reads as RECEIVE before the setter callout.
@@ -3497,7 +3528,8 @@ function updateBall(dt) {
       state.cpuCooldown = .42;
       if (bestHorizontal < 3.7 && ballGroup.position.y < 2.25) {
         defender.action = 'dive'; defender.actionTimer = .5;
-        ragdollImpulse(defender, ballwardImpulse(defender, 5.2, 2.4), .62, { activeStrength: .1, direct: true });
+        ragdollImpulse(defender, ballwardImpulse(defender, hardAttack ? 6.1 : 5.2, hardAttack ? 3.3 : 2.4), hardAttack ? .82 : .62, { activeStrength: hardAttack ? .14 : .1, direct: true });
+        if (hardAttack) { showCallout('CRUSHED', 'the spike broke the read', '#ffef52'); aeroTone(180, .15, .04, 'sawtooth'); }
         setMessage(defender === cpuMate ? 'cpu mate mistimed the read' : 'cpu mistimed the read · punish the gap');
       } else {
         // A late read is a committed physical lunge. The defender travels
@@ -3531,7 +3563,8 @@ function updateBall(dt) {
         state.cpuCooldown = .82;
         setMessage('rose dig · keep the rally alive');
       } else {
-        ragdollImpulse(defender, ballwardImpulse(defender, 5.4, 2.5), .62, { activeStrength: .1, direct: true });
+        ragdollImpulse(defender, ballwardImpulse(defender, 5.4, 2.5), hardAttack ? .82 : .62, { activeStrength: hardAttack ? .14 : .1, direct: true });
+        if (hardAttack) { showCallout('CRUSHED', 'the spike broke the read', '#ffef52'); aeroTone(180, .15, .04, 'sawtooth'); }
         state.cpuCooldown = .42;
         setMessage(defender === cpuMate ? 'cpu mate lunged late' : 'cpu lunged late · punish the gap');
       }
@@ -4271,8 +4304,17 @@ function update(dt, t) {
     if (d > 1.5) hoop.userData.hit = false;
     hoop.material.opacity = hoop.userData.hit ? .95 : .28 + Math.sin(t * 3 + i) * .10;
   });
-  aimRing.material.color.set(player.trickChargeTimer > 0 ? 0xffe66b : 0x8efaff);
-  if (player.trickChargeTimer > 0) { player.ring.material.color.set(0xffe66b); player.ring.material.opacity = .95; } else player.ring.material.color.set(player.accent);
+  const boostArmed = state.screen === 'live'
+    && !avatarUnavailable(player) && !avatarUnavailable(mate)
+    && Math.hypot(player.x - mate.x, player.z - mate.z) < 3.5
+    && ballGroup.position.y > 2.45 && player.y < .8;
+  aimRing.material.color.set(player.trickChargeTimer > 0 || boostArmed ? 0xffe66b : 0x8efaff);
+  if (player.trickChargeTimer > 0) {
+    player.ring.material.color.set(0xffe66b); player.ring.material.opacity = .95;
+  } else if (boostArmed) {
+    player.ring.material.color.set(0xfff078);
+    player.ring.material.opacity = .62 + Math.sin(t * 14) * .22;
+  } else player.ring.material.color.set(player.accent);
   if (state.screen === 'live' || state.screen === 'practice') {
     updateAvatar(player, simDt, true);
     if (state.screen === 'live') {
