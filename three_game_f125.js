@@ -2414,6 +2414,14 @@ function explainBlockedBoost(text) {
   state.messageCooldown = 0;
   state.message = '';
   setMessage(text);
+  // Pre-serve boosts are blocked on purpose, but the cue still needs a short
+  // readable dwell before the persistent Enter hint returns. Without this,
+  // setMessage() correctly updates the text while the HUD keeps it hidden.
+  const preServe = state.screen === 'live' && state.roundRally === 0 && !state.cpuServe && !state.userActed;
+  if (preServe) {
+    state.messageTimer = .9;
+    ui.message.classList.add('message-live');
+  }
   if (state.messageTimer > 0) state.vQuiet = 2.8;
 }
 
@@ -4039,6 +4047,10 @@ function update(dt, t) {
   // A touch-driven opening should dismiss the persistent serve hint immediately.
   // Enter already replaces it synchronously, while Z/X/C can open the rally in the same frame.
   if (state.roundRally > 0 && state.message === 'enter · serve the opening arc') state.messageTimer = 0;
+  // Restore the single actionable opening hint after a blocked pre-serve cue.
+  if (state.messageTimer <= 0 && state.message === 'serve first · Enter' && state.roundRally === 0 && !state.userActed && !state.cpuServe) {
+    setMessage('enter · serve the opening arc');
+  }
   state.vQuiet = Math.max(0, (state.vQuiet || 0) - dt);
   state.mateComboReady = Math.max(0, state.mateComboReady - simDt);
   state.cpuSetUp = Math.max(0, state.cpuSetUp - simDt);
