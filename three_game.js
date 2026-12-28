@@ -2070,8 +2070,18 @@ function playerServe() {
   const launchZ = side > 0
     ? Math.min(player.z + basis.flatForward.z * .32, -.32)
     : Math.max(player.z + basis.flatForward.z * .32, .32);
-  const launch = v(player.x + basis.flatForward.x * .32, 2.04, launchZ);
-  const target = v(clamp(player.x + basis.flatForward.x * 7.0, -8.8, 8.8), .32, side * 5.9);
+  // Ground serves keep the authored opening line. Airborne serves follow the
+  // real hand height and current look target, so Enter feels like a contact
+  // made by the player rather than a second invisible serve point.
+  const airborneServe = player.y >= .45;
+  const launch = v(
+    player.x + basis.flatForward.x * .32,
+    2.04 + (airborneServe ? Math.max(0, player.y + player.vy * .16 - .37) : 0),
+    launchZ
+  );
+  const target = airborneServe
+    ? v(clamp(aimState.target.x, -8.8, 8.8), .32, side * clamp(side * aimState.target.z, 3, 6.2))
+    : v(clamp(player.x + basis.flatForward.x * 7.0, -8.8, 8.8), .32, side * 5.9);
   const solved = solveBallisticVelocity(launch, target, .98, NET_TOP_Y + .22, true, 1.25);
   // The opening ball can already be in flight when the player claims the
   // serve. Glide it into the hand instead of teleporting it from the centre of
