@@ -2024,7 +2024,7 @@ function sendBall(from, type = 'receive', opts = {}) {
   state.touchCooldown = .22;
   const label = type === 'setterDump' ? 'DUMP' : type === 'spike' ? 'SPIKE' : type === 'set' ? 'SET' : 'RECEIVE';
   const sub = type === 'setterDump' ? 'soft hands · hard read' : type === 'spike' ? (opts.charged ? 'trick charge · break the block' : 'drive along your aim') : type === 'set' ? 'set it high' : 'every touch is a skill';
-  setMessage(type === 'spike' ? 'spike line' : type === 'setterDump' ? 'setter dump · over the tape' : type === 'set' ? 'high set' : 'perfect receive');
+  const touchCue = type === 'spike' ? 'spike line' : type === 'setterDump' ? 'setter dump · over the tape' : type === 'set' ? 'high set' : from === 'you' ? 'perfect receive' : ''; if (touchCue) setMessage(touchCue);
   if (type === 'setterDump' || opts.charged) showCallout(label, sub, type === 'setterDump' ? '#8efaff' : '#ff98c8');
   const contactFx = () => {
     ballImpact = Math.max(ballImpact, type === 'spike' ? 1 : .45);
