@@ -2067,7 +2067,8 @@ function sendBall(from, type = 'receive', opts = {}) {
         : touch === 1
           ? v(clamp(partner.x, -7.2, 7.2), 2.72, clamp(partner.z - .55, 1.25, 6.2))
           : v(clamp(targetAvatar.x + (Math.random() - .5) * .55, -7.2, 7.2), 3.25, clamp(targetAvatar.z - .95, 1.25, 5.6));
-      const flight = isCpuSpike || touch >= 3 ? .60 : touch === 1 ? 1.0 : .82;
+      const cpuSpikeFlight = clamp(.60 - ((Number(state.cpuDifficulty) || 1.5) - 1.5) * .08, .48, .72);
+      const flight = isCpuSpike || touch >= 3 ? cpuSpikeFlight : touch === 1 ? 1.0 : .82;
       const solved = solveBallisticVelocity(launchFrom, target, flight, isCpuSpike || touch >= 3 ? 3.74 : 0, true, isCpuSpike ? 2.7 : 0);
       ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
       state.cpuSetUp = !isCpuSpike && touch === 2 ? solved.flightTime + .55 : 0;
@@ -3512,7 +3513,7 @@ function poseAvatar(a, t, dt = .016) {
   sp.headLagZ = clamp(sp.headLagZ + sp.headVelZ * dt, -.11, .11);
 
   // Advance running stride cycle proportional to actual ground speed.
-  if (!airborne && horizSpeed > .25) a.runPhase += dt * (7.2 + speedNorm * 6.5);
+  if (!airborne && horizSpeed > .25) a.runPhase += dt * (8.6 + speedNorm * 7.1);
   else a.runPhase = damp(a.runPhase, Math.round(a.runPhase / (Math.PI * 2)) * Math.PI * 2, 7, dt);
   const stride = Math.sin(a.runPhase) * clamp(speedNorm, 0, 1);
   // Lift happens at the midpoint of each stride. Using cosine here keeps the
@@ -3768,19 +3769,19 @@ function poseAvatar(a, t, dt = .016) {
     footL = kneeL.clone().add(v(-.01, -.32, -.22 - pike));
     footR = kneeR.clone().add(v(.01, -.33, -.14 - pike));
   } else {
-    const stepZ = stride * .36;
+    const stepZ = stride * .27;
     const stepZL = stepZ;
     const stepZR = -stepZ;
     const bendCrouch = isReceive ? .14 : 0;
     // The reels use a clear runner's heel fold. Keep the planted foot stable,
     // then curl only the trailing leg so the long detached capsule silhouette
     // reads as locomotion instead of two straight pendulums.
-    const heelCurlL = Math.max(0, -stride) * .32;
-    const heelCurlR = Math.max(0, stride) * .32;
-    footL = v(-.16, .06 + strideLiftL * .24 + heelCurlL * .36, .08 + stepZL - heelCurlL * 1.20);
-    footR = v(.16, .06 + strideLiftR * .24 + heelCurlR * .36, .08 + stepZR - heelCurlR * 1.20);
-    kneeL = hipL.clone().lerp(footL, .50).add(v(-.01, -.015 + strideLiftL * .08 + heelCurlL * .12, .04 + bendCrouch + Math.max(0, stepZL) * .35 + heelCurlL * .42));
-    kneeR = hipR.clone().lerp(footR, .50).add(v(.01, -.015 + strideLiftR * .08 + heelCurlR * .12, .04 + bendCrouch + Math.max(0, stepZR) * .35 + heelCurlR * .42));
+    const heelCurlL = Math.max(0, -stride) * .64;
+    const heelCurlR = Math.max(0, stride) * .64;
+    footL = v(-.16, .06 + strideLiftL * .24 + heelCurlL * .68, .08 + stepZL - heelCurlL * 1.55);
+    footR = v(.16, .06 + strideLiftR * .24 + heelCurlR * .68, .08 + stepZR - heelCurlR * 1.55);
+    kneeL = hipL.clone().lerp(footL, .50).add(v(-.01, -.015 + strideLiftL * .08 + heelCurlL * .20, .04 + bendCrouch + Math.max(0, stepZL) * .35 + heelCurlL * .66));
+    kneeR = hipR.clone().lerp(footR, .50).add(v(.01, -.015 + strideLiftR * .08 + heelCurlR * .20, .04 + bendCrouch + Math.max(0, stepZR) * .35 + heelCurlR * .66));
   }
   kneeL = smoothTarget('kneeL', kneeL); footL = smoothTarget('footL', footL);
   kneeR = smoothTarget('kneeR', kneeR); footR = smoothTarget('footR', footR);
