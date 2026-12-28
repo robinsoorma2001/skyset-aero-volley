@@ -2520,7 +2520,7 @@ function triggerDive() {
   // rhythm gives the toss and strike a readable authored beat first.
   if (player.ragdoll?.active || player.divePending || (player.ragdoll?.mode === 'recover') || (player.action === 'serve' && ballState.serve) || (player.diveCooldown || 0) > 0 || (state.screen !== 'live' && state.screen !== 'practice')) return;
   const basis = getLookBasis(look.yaw, 0);
-  const rawX = (keys.d ? 1 : 0) - (keys.a ? 1 : 0);
+  const rawX = (keys.a ? 1 : 0) - (keys.d ? 1 : 0);
   const rawZ = (keys.w ? 1 : 0) - (keys.s ? 1 : 0);
   const rawLength = Math.hypot(rawX, rawZ);
   const moveSpeed = Math.hypot(player.vx, player.vz);
@@ -2962,7 +2962,7 @@ function updateAvatar(a, dt, input = false) {
   if (a.y <= .02) a.coyoteTimer = .09;
   else a.coyoteTimer = Math.max(0, (a.coyoteTimer || 0) - dt);
   if (input) {
-    const ax = (keys.d ? 1 : 0) - (keys.a ? 1 : 0);
+    const ax = (keys.a ? 1 : 0) - (keys.d ? 1 : 0);
     const az = (keys.w ? 1 : 0) - (keys.s ? 1 : 0);
     inputLength = Math.hypot(ax, az);
     // Walking under the opening arc is not an acknowledgement of the serve.
