@@ -1510,10 +1510,10 @@ function solveBallisticVelocity(fromPos, targetPos, baseTime, minNetClearY = 0, 
 
 // Fly the solved shot with the live ball's own forces (wind, look curve,
 // topspin, updraft): drives land on their target, lofted balls stay in court.
-function landOnTarget(shot, from, target, topspin, driven) {
+function landOnTarget(shot, from, target, topspin, driven, driveCurve = clamp(aimState.dir.x * 3.2, -3.8, 3.8)) {
   for (let pass = 0; pass < (driven ? 6 : 3); pass++) {
     let { x, y, z } = from, { vx, vy, vz } = shot, t = 0;
-    let curve = driven ? clamp(aimState.dir.x * 3.2, -3.8, 3.8) : 0, spin = topspin, low = Infinity, lowT = 1;
+    let curve = driven ? driveCurve : 0, spin = topspin, low = Infinity, lowT = 1;
     const step = 1 / 60;
     while (y > .27 && t < 2.5) {
       vx += (curve + (ballState.wind || 0)) * step; vy -= (spin + mapGravity()) * step;
@@ -2164,7 +2164,7 @@ function playerServe() {
     launchZ
   );
   const target = airborneServe
-    ? v(clamp(aimState.target.x, -8.8, 8.8), .32, side * clamp(side * aimState.target.z, 3, 6.2))
+    ? v(clamp(aimState.target.x, -8.8, 8.8), .32, side * clamp(side * aimState.target.z, 3, 6.4))
     : v(clamp(player.x + basis.flatForward.x * 7.0, -8.8, 8.8), .32, side * 5.9);
   const solved = solveBallisticVelocity(launch, target, .98, NET_TOP_Y + .22, true, 1.25);
   // The opening ball can already be in flight when the player claims the
@@ -2173,19 +2173,20 @@ function playerServe() {
   ballState.contactStart = ballGroup.position.clone();
   ballState.contactTarget = launch.clone();
   ballState.contactElapsed = 0;
-  ballState.contactTimer = .20;
-  ballState.contactDuration = .20;
-  ballState.serve = { target, fx: basis.flatForward.x, fz: basis.flatForward.z, side, tossHeight: .26 };
+  const toss = !airborneServe, beat = toss ? .46 : .20;
+  ballState.contactTimer = beat;
+  ballState.contactDuration = beat;
+  ballState.serve = { target, fx: basis.flatForward.x, fz: basis.flatForward.z, side, toss };
   ballState.fx = null; ballState.beat = null; trailReady = false;
   ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
   // A straight look should produce a straight serve. The previous right-axis
   // shortcut injected a full left curve at yaw 0 because basis.right.x is -1.
   ballState.curveX = clamp(basis.flatForward.x * 1.6, -2.2, 2.2); ballState.topspin = 1.4; ballState.netLock = .02;
-  state.lastTouch = 'you'; state.playerTouched = true; state.rally++; state.roundRally = 1; state.touchCooldown = .22; state.cpuCooldown = .08;
+  state.lastTouch = 'you'; state.playerTouched = true; state.rally++; state.roundRally = 1; state.touchCooldown = beat + .02; state.cpuCooldown = .08;
   // Local Duel uses Enter for both the opening serve and Player 2's jump.
   // Mark this frame so the same physical key edge cannot also launch P2.
   state.localServeFrame = state.mode === 'local';
-  player.action = 'serve'; player.actionDuration = .30; player.actionTimer = .30; player.facing = look.yaw;
+  player.action = 'serve'; player.actionDuration = player.actionTimer = toss ? .60 : .30; player.facing = look.yaw;
   showCallout('SERVE', 'aim the opening line', '#fff36a'); setMessage('serve away · read the return');
   // The serve ball glides into the hand for .20s. Fire the launch cue at the
   // actual contact beat so the flash does not finish before the hand reaches
@@ -2750,7 +2751,7 @@ function updateAvatar(a, dt, input = false) {
     // Walking under the opening arc is not an acknowledgement of the serve.
     // Only a deliberate action starts the miss clock, so a newcomer can read
     // the court and reposition without losing the first point to a timeout.
-    const deliberateOpeningAction = just.enter || inputBuffer.z !== undefined || inputBuffer.x !== undefined || inputBuffer.c !== undefined;
+    const deliberateOpeningAction = just.enter;
     if (a === player && deliberateOpeningAction && !state.engaged) { state.engaged = true; state.grace = 7.0; }
     const n = inputLength > 0 ? 1 / inputLength : 0;
     const basis = getLookBasis(look.yaw, 0);
@@ -3104,15 +3105,20 @@ function updateBall(dt) {
     // Explicit progress keeps the hand-to-ball glide linear at every frame rate.
     // Repeated incremental lerps can slow down and then jump on the last frame.
     ballState.contactElapsed += dt;
-    if (ballState.serve) { const q = ballState.serve, z = player.z + q.fz * .32; const tossProgress = clamp(ballState.contactElapsed / Math.max(.001, ballState.contactDuration), 0, 1); ballState.contactTarget.set(player.x + q.fx * .32, 2.04 + player.y + Math.sin(tossProgress * Math.PI * .5) * (q.tossHeight || .26), q.side > 0 ? Math.min(z, -.32) : Math.max(z, .32)); }
-    const contactProgress = clamp(ballState.contactElapsed / Math.max(.001, ballState.contactDuration), 0, 1);
+    let contactProgress = clamp(ballState.contactElapsed / Math.max(.001, ballState.contactDuration), 0, 1);
+    if (ballState.serve) {
+      const q = ballState.serve, z = player.z + q.fz * .32;
+      const rise = q.toss ? clamp((contactProgress - .39) / .61, 0, 1) : 1;
+      ballState.contactTarget.set(player.x + q.fx * .32, 2.30 + player.y - .90 * (1 - rise) * (1 - rise), q.side > 0 ? Math.min(z, -.32) : Math.max(z, .32));
+      if (q.toss) contactProgress = smoothstep(contactProgress / .39);
+    }
     ballGroup.position.lerpVectors(ballState.contactStart || ballGroup.position, ballState.contactTarget, contactProgress);
     ballState.contactTimer = Math.max(0, ballState.contactDuration - ballState.contactElapsed);
     ballGroup.rotation.x += dt * 4.4;
     ballGroup.rotation.z += dt * 3.5;
     if (ballState.contactTimer > 0) return;
     ballGroup.position.copy(ballState.contactTarget);
-    if (ballState.serve) { const q = ballState.serve, w = solveBallisticVelocity(ballGroup.position, q.target, .98, NET_TOP_Y + .22, true, 1.25); ballState.vx = w.vx; ballState.vy = w.vy; ballState.vz = w.vz; ballState.serve = null; }
+    if (ballState.serve) { const q = ballState.serve, w = solveBallisticVelocity(ballGroup.position, q.target, .98, NET_TOP_Y + .50, true, 1.25); landOnTarget(w, ballGroup.position, q.target, ballState.topspin, true, ballState.curveX); ballState.vx = w.vx; ballState.vy = w.vy; ballState.vz = w.vz; ballState.serve = null; }
     ballState.contactTarget = null;
     ballState.contactStart = null;
     ballState.contactElapsed = 0;
@@ -3447,6 +3453,7 @@ function poseAvatar(a, t, dt = .016) {
   const isSpike = action === 'spike';
   const isReceive = action === 'receive';
   const isServe = action === 'serve';
+  const tossServe = isServe && a.actionDuration > .45;
   const isBlock = action === 'block';
   const isCelebrate = action === 'celebrate';
   const isDive = action === 'dive';
@@ -3568,6 +3575,15 @@ function poseAvatar(a, t, dt = .016) {
     elbowR = shoulderR.clone().add(v(.05 + .12 * diveStretch, .05 - .05 * diveStretch, .32 + .12 * diveStretch));
     handL = elbowL.clone().add(v(.03 - .14 * diveStretch, .04 - .03 * diveStretch, .32 + .24 * diveStretch));
     handR = elbowR.clone().add(v(-.03 + .14 * diveStretch, .04 - .03 * diveStretch, .32 + .24 * diveStretch));
+  } else if (tossServe) {
+    // Gather (0-.18 s), left hand lifts the ball (.18-.46 s), right hand strikes at .46 s.
+    const beatT = actionProg * a.actionDuration;
+    const lift = clamp((beatT - .18) / .28, 0, 1), swing = smoothstep((beatT - .31) / .13), thru = smoothstep((beatT - .47) / .13);
+    handL = v(-.03, lerp(Math.min(1.16 + .90 * (1 - (1 - lift) * (1 - lift)), 1.76), 1.28, thru), .30);
+    elbowL = shoulderL.clone().lerp(handL, .5).add(v(-.12, -.08, -.02));
+    const hitBall = v(0, 2.30, .32), hitHand = hitBall.clone().addScaledVector(hitBall.clone().sub(shoulderR).normalize(), -(.195 + RIG.armR1));
+    handR = v(.26, 1.92, -.22).lerp(hitHand, swing).lerp(v(.02, 1.62, .56), thru);
+    elbowR = shoulderR.clone().lerp(handR, .5).add(v(.05 + .18 * (1 - swing), .10, -.16 * (1 - swing)));
   } else if (isServe) {
     // Overhead toss/strike silhouette for the authored opening serve. This is
     // a short visual beat only, so the ball trajectory remains fully physical.
@@ -3738,7 +3754,7 @@ function poseAvatar(a, t, dt = .016) {
   // already-solved points shortens the limb through the torso during a fast
   // spike, which is exactly the soft pop the source animation avoids.
   const targetCache = a.poseTargetCache || (a.poseTargetCache = {});
-  const targetBlend = targetCache.ready ? 1 - Math.exp(-dt * (touching ? 90 : 30)) : 1;
+  const targetBlend = targetCache.ready ? 1 - Math.exp(-dt * (touching || tossServe ? 90 : 30)) : 1;
   const smoothTarget = (key, target) => {
     if (!targetCache[key]) targetCache[key] = target.clone();
     else targetCache[key].lerp(target, targetBlend);
