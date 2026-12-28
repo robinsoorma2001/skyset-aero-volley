@@ -2504,7 +2504,10 @@ function updateMate(dt) {
     // both bodies from committing to the same ball on the same frame.
     // The close player owns the third touch. A distant player gets a real wing-player finish.
     const mateSetFinish = false;
-    const assisting = state.userActed && (ballIncoming || playerCalledSet || mateSetFinish) && mate.assistCooldown <= 0 && state.touchCooldown <= 0 && mateDistance < 8.5 && (playerDistance > 2.2 || playerCalledSet || mateSetFinish);
+    const toBallX = landing.x - player.x, toBallZ = landing.z - player.z, toBall = Math.hypot(toBallX, toBallZ);
+    const playerOwnsBall = ballIncoming && !playerCalledSet && toBall < landing.time * 8 + 1.1
+      && (toBall < 1.3 || (player.vx * toBallX + player.vz * toBallZ) / toBall > 2);
+    const assisting = !playerOwnsBall && state.userActed && (ballIncoming || playerCalledSet || mateSetFinish) && mate.assistCooldown <= 0 && state.touchCooldown <= 0 && mateDistance < 8.5 && (playerDistance > 2.2 || playerCalledSet || mateSetFinish);
     const setterCall = playerCalledSet && state.lastTouch === 'you' && state.mateSetSpot;
     const meet = setterCall ? estimateBallLanding(ballGroup.position, ballState, Math.min(2.2, ballGroup.position.y - .05)) : null;
     const desiredX = setterCall ? clamp(meet.x, -8.6, 8.6) : assisting ? clamp(landing.x, -9.2, 9.2) : clamp(player.x + 1.85, -10.5, 10.5);
