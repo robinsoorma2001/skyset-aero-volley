@@ -510,7 +510,7 @@ box([20, .045, .075], [0, .04, -7.2], courtLineMat); box([20, .045, .075], [0, .
 // Blue glass walls and roof framing. Grouped so the open-air maps can hide them.
 const hall = new THREE.Group(), hallFrames = new THREE.Group(); scene.add(hall, hallFrames);
 box([36, 12, .08], [0, 6, 14.5], glassMat, hall); box([36, 12, .08], [0, 6, -14.5], glassMat, hall); box([.08, 12, 29], [-17.5, 6, 0], glassMat, hall); box([.08, 12, 29], [17.5, 6, 0], glassMat, hall);
-box([36, .10, 29], [0, 11.82, 0], new THREE.MeshBasicMaterial({ color: 0x05246d }), hall);
+box([36, .10, 29], [0, 11.82, 0], new THREE.MeshBasicMaterial({ color: 0x0944a8, transparent: true, opacity: .42, depthWrite: false }), hall);
 // Inner court glass apron keeps the parkour lane visually attached to the playable walls.
 for (const side of [-1, 1]) { box([.045, 9.2, 21.5], [side * 12.65, 4.6, 0], glassMat, hall); }
 for (const x of [-16, -12, -8, -4, 0, 4, 8, 12, 16]) { box([.12, 12, .14], [x, 6, 14.35], frameMat, hallFrames); box([.12, 12, .14], [x, 6, -14.35], frameMat, hallFrames); }
@@ -520,10 +520,10 @@ for (const x of [-10, -5, 0, 5, 10]) {
   box([.12, .08, 18], [x, 11.4, 0], frameMat, hall);
   // Horizontal fluorescent bars match the source roof rhythm. The old
   // rotated block read as vertical blades in the camera.
-  box([3.8, .055, .18], [x + 1.2, 11.28, 0], new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), hall);
+  box([3.8, .055, .18], [x + 1.2, 11.28, 0], new THREE.MeshBasicMaterial({ color: 0xeaffff, toneMapped: false }), hall);
 }
-for (const x of [-9, -3, 3, 9]) for (const z of [-5.2, 1.2, 7.0]) box([2.8, .045, 1.05], [x, 11.74, z], new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), hall);
-const trussMat = new THREE.MeshBasicMaterial({ color: 0x2a62d0 });
+for (const x of [-9, -3, 3, 9]) for (const z of [-5.2, 1.2, 7.0]) box([2.8, .045, 1.05], [x, 11.74, z], new THREE.MeshBasicMaterial({ color: 0xdcfaff, transparent: true, opacity: .72, depthWrite: false, toneMapped: false }), hall);
+const trussMat = new THREE.MeshBasicMaterial({ color: 0x1649b0 });
 for (let z = -12; z <= 12; z += 4) box([35.6, .14, .14], [0, 11.55, z], trussMat, hall);
 for (let x = -16; x <= 16; x += 4) box([.1, .1, 28.6], [x, 11.68, 0], trussMat, hall);
 for (const side of [-1, 1]) { box([1.5, .12, 28.8], [side * 16.6, 5.2, 0], frameMat, hall); for (const y of [5.75, 6.2]) box([.06, .06, 28.8], [side * 15.9, y, 0], whiteMat, hall); }
@@ -653,7 +653,7 @@ function updateWorldScore() {
 }
 // Hanging plants and vines sell the open-air reference without blocking play.
 const vineMat = mat(0x1dbe66, { roughness: .32, clearcoat: .35 });
-for (const [x, z, len] of [[-14, 12.7, 1.6], [7, 14.0, 1.1], [14, 13.3, 1.3]]) { const g = new THREE.Group(); g.position.set(x, 11.2, z); const stem = new THREE.Mesh(new THREE.CylinderGeometry(.045, .07, len, 8), vineMat); stem.position.y = -len / 2; g.add(stem); for (let i = 0; i < 7; i++) { const leaf = new THREE.Mesh(new THREE.SphereGeometry(.17 + (i % 3) * .025, 10, 7), vineMat); leaf.scale.set(.82, .25, 1.18); leaf.position.set(Math.sin(i * 1.75) * (.22 + i * .025), -len * (.12 + i * .13), Math.cos(i * 1.3) * .11); g.add(leaf); } hall.add(g); }
+for (const [x, z, len] of [[-14, 12.7, 1.8], [9.8, 13.9, 1.4], [14, 13.3, 1.6]]) { const g = new THREE.Group(); g.position.set(x, 11.7, z); const stem = new THREE.Mesh(new THREE.CylinderGeometry(.045, .07, len, 8), vineMat); stem.position.y = -len / 2; g.add(stem); for (let i = 0; i < 7; i++) { const leaf = new THREE.Mesh(new THREE.SphereGeometry(.17 + (i % 3) * .025, 10, 7), vineMat); leaf.scale.set(.82, .25, 1.18); leaf.position.set(Math.sin(i * 1.75) * (.22 + i * .025), -len * (.12 + i * .13), Math.cos(i * 1.3) * .11); g.add(leaf); } hall.add(g); }
 // AERO trick course accents. Cyan wall rails and floating hoops make the glass hall read as a playable movement space.
 const trickCourse = new THREE.Group(); hall.add(trickCourse);
 const railMat = new THREE.MeshBasicMaterial({ color: 0x65f5ff, transparent: true, opacity: .42, depthWrite: false });
