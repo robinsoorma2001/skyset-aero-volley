@@ -4120,7 +4120,7 @@ function update(dt, t) {
   ballImpact = damp(ballImpact, 0, 18, dt);
   ballGroup.scale.set(1 + ballImpact * .42, 1 - ballImpact * .24, 1 + ballImpact * .42);
   aeroBubbles.forEach((b, i) => { b.position.y += b.userData.speed * dt; b.position.x += Math.sin(t * .45 + b.userData.phase) * .0015; if (b.position.y > 10.8) b.position.y = 1.0 + (i % 7) * 1.1; b.material.opacity = .16 + .08 * Math.sin(t * 1.2 + b.userData.phase); });
-  if (mateLabelLife > 0) { mateLabelLife -= dt; mateLabel.position.set(mate.x, mate.y + 2.25, mate.z); mateLabel.material.opacity = clamp(mateLabelLife / .22, 0, 1); if (mateLabelLife <= 0) mateLabel.visible = false; }
+  if (mateLabelLife > 0) { mateLabelLife -= dt; mateLabel.position.set(mate.x, mate.y + 2.85, mate.z); mateLabel.material.opacity = clamp(mateLabelLife / .22, 0, 1); if (mateLabelLife <= 0) mateLabel.visible = false; }
   trickHoops.forEach((hoop, i) => {
     if (!hoop.visible) return;
     hoop.rotation.z += dt * (0.6 + i * .18);
