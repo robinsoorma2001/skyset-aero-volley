@@ -2597,9 +2597,12 @@ function updateWing(a, goldSide, dt) {
   if (wingFinish) {
     if (goldSide) state.mateWingAssistDelay = Math.max(0, state.mateWingAssistDelay - dt);
     else state.cpuWingAssistDelay = Math.max(0, state.cpuWingAssistDelay - dt);
+    // A CPU wing is cancelled by its own side's bodies, not by the player
+    // standing across the net. The old check used player/mate for both sides,
+    // so a net challenge could erase the CPU's third touch before contact.
     const contestDistance = goldSide
       ? Math.hypot(ballGroup.position.x - player.x, ballGroup.position.z - player.z)
-      : Math.min(Math.hypot(ballGroup.position.x - player.x, ballGroup.position.z - player.z), Math.hypot(ballGroup.position.x - mate.x, ballGroup.position.z - mate.z));
+      : Math.min(Math.hypot(ballGroup.position.x - cpu.x, ballGroup.position.z - cpu.z), Math.hypot(ballGroup.position.x - cpuMate.x, ballGroup.position.z - cpuMate.z));
     const crossedBack = goldSide ? ballGroup.position.z > .25 : ballGroup.position.z < -.25;
     if (contestDistance <= 2.8 || crossedBack || ballGroup.position.y < .28) {
       if (goldSide) state.mateWingAssistRally = -1;
