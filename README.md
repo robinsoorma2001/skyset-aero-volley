@@ -1,43 +1,118 @@
-# Skyset 3D
+# SKYSET // AERO VOLLEY
 
-Skyset is an original browser MVP inspired by the public AEROSET reference clips. The implementation uses Three.js and procedural geometry for a fast, playable prototype. It does not ship AEROSET assets or code.
+A fast, stylized browser volleyball game inspired by the camera language, mannequin silhouettes, jump arcs, and glossy Frutiger Aero presentation of the supplied AEROSET reference clips.
+
+The build is an original implementation using Three.js, procedural geometry, and Rapier physics. It does not include AEROSET code or proprietary assets.
+
+## Live demo
+
+[Play SKYSET online](https://skyset-aero-volley-mvp-20261226.dewypistachio4096.chatgpt.site)
+
+[Public GitHub repository](https://github.com/robinsoorma2001/skyset-aero-volley)
+
+## What is playable
+
+- Solo matches against a readable CPU with real misses, blocks, setter dumps, and ragdoll recoveries
+- Local Duel for two players on one keyboard
+- Five courts with distinct flight, gravity, wind, and style characteristics
+- A scoreless playable tutorial with live ball feeds and three-success action gates
+- Practice mode for movement, wall runs, tricks, ragdoll testing, and camera iteration
+- Teammate assists that follow a readable receive, set, finish rhythm
+- Look-directed serves, receives, sets, spikes, curves, and topspin
+- Wall runs, wall kicks, dives, trick charges, slow motion, hitstop, and flashy point finishes
+
+## Controls
+
+| Input | Action |
+| --- | --- |
+| `W A S D` | Move on the court |
+| Mouse drag or click | Look and aim |
+| `Space` | Jump or wall kick |
+| `Shift` | Dash |
+| `Enter` | Serve or start the opening arc |
+| `Z` | Receive or parry |
+| `X` | Set |
+| `C` | Spike while airborne |
+| `F` | Dive save |
+| `Q` | Aero Flip and trick charge |
+| `V` | Teammate boost |
+| `R` | Restart the current run |
+| `P` | Pause a match or exit Practice and Tutorial modes |
+| `T` | Apply a ragdoll test impulse in Practice |
+| `Arrow keys` | Local Duel Player 2 movement |
+| `J`, `K`, `L` | Local Duel Player 2 receive, set, and spike |
+
+Player actions use the current camera aim. Move under the ball first, then choose the contact that matches its height.
+
+## Playable tutorial
+
+Choose **PLAYABLE TUTORIAL** from the start deck. The tutorial runs on the real court and uses the same movement, camera, ball, and contact systems as a match.
+
+The deck teaches seven drills
+
+1. Move with `WASD`, jump with `Space`, and dash with `Shift`
+2. Serve three times with `Enter`
+3. Receive three live feeds with `Z`
+4. Set three live feeds with `X`
+5. Jump and spike three feeds with `C`
+6. Save three low balls with `F`
+7. Perform three airborne Aero Flips with `Q`
+
+Each drill shows the exact input, the current section, and a live `0 / 3 CORRECT` counter. A missed action keeps the player in the current drill. The ball remains visible in the player’s palm during the opening movement lesson.
+
+## Courts
+
+| Court | Character |
+| --- | --- |
+| Sun Deck | Balanced flight and open-sky baseline |
+| Bliss Meadow | Slow loft, waterlight, and a net updraft |
+| Tideglass Cove | Sea breeze and high bounce |
+| Aurora Hex | Midnight glass, crosswind, and wall-kick routes |
+| Solar Matrix | Tight angles and a stronger style bonus |
 
 ## Run locally
 
-Serve this folder over HTTP because the page imports Three.js as an ES module.
+The game uses browser ES modules, so serve the folder over HTTP.
 
 ```bash
 python3 -m http.server 4173
 ```
 
-Then open `http://localhost:4173/`.
+Open [http://localhost:4173](http://localhost:4173) in a modern desktop browser.
 
-## Controls
+A local static server is required because the page imports Three.js and Rapier as modules.
 
-- `WASD` moves the gold-side player. `W` moves toward the net.
-- `Space` jumps. `Shift` dashes when the charge meter has energy.
-- `Z` receives, `X` sets, and `C` spikes along your active camera look ray. Jump before `C` for a spike arc.
-- `F` dives, `Q` performs an AERO flip in the air, and `Space` near a side rail wall-runs or wall-kicks away from the glass.
-- `F` performs a forward physics dive, with diving save reach near the ball.
-- `Q` performs an aerial AERO flip. Hold a wall rail and press `Space` for a wall kick. Failed trick landings use the core ragdoll.
-- `V` launches the nearby teammate into a readable aerial spike followed by a live ragdoll tumble.
-- `R` resets a fresh run. In the practice arena, `T` applies a real Rapier jointed ragdoll impulse test and `P` exits practice.
+## Project layout
 
-The menu also includes a local-duel toggle. The solo CPU return has a generous timing window so the opening rally stays playable.
+| Path | Purpose |
+| --- | --- |
+| `index.html` | Start deck, HUD, tutorial panel, and styling |
+| `three_game.js` | Main game runtime |
+| `assets/mannequin.glb` | Mannequin source asset |
+| `dist/` | Static hosting bundle |
+| `.openai/hosting.json` | Static deployment configuration |
 
-## Prototype systems
+## Technical highlights
 
-- Close over-the-shoulder third-person camera that keeps the player, ball, and net in the same composition.
-- Sleek glossy AEROSET-style stickmen (~2.06 units tall, ~60% of net height) with a compact floating spherical head, slender inverted-teardrop torso, tight liquid-glass outer shell, four thin continuous noodle limbs with visible neck/shoulder/hip air gaps, dynamic secondary spring inertia, and distinct receive forearm-platform, overhead set, spike whip, jump, and run poses.
-- Cobalt glass gym, fluorescent ceiling strips, sky and green horizon beyond the glass, hanging plants, reflective court lines, digital wall board, translucent floor rings, and a restrained early-2000s chrome/cyan interface.
-- Real Rapier 3D 11-body spherical-jointed ragdoll (`createImpulseJoint`) colliding against floor, glass walls, and net at 90Hz substeps, transitioning smoothly from settled world poses back to standing control via a recovery blend. Dives, wall-kick wipeouts, trick failures, teammate launches, and mistimed CPU reads all enter this shared physical state.
-- Side-rail wall runs, wall kicks, floating trick hoops, and failed-trick wipeouts that hand back into the jointed ragdoll.
-- Cooperative teammate auto-sets incoming balls when the player is out of position, while CPU returns use readable reach odds and mistimed low-ball ragdolls so rallies have a real skill gap.
-- Cyan wall rails and floating trick hoops create an AERO parkour line through the glass hall.
-- Deterministic camera/look-ray ball aiming (zero randomness on player touches) with a screen-center crosshair, floor aim reticle, and closed-form ballistic trajectory solving for receive, set, and spike. Ball state machine with receive, set, spike, dive save, teammate launch, CPU return, bounce, point reset, and first-to-five set flow.
-- Four-second safe opening serve. If that serve is missed, the ball is respawned without awarding a point. A run cannot end until the player has had a live rally and the score reaches five.
-- Render loop is `requestAnimationFrame` with a capped pixel ratio for 60–120 FPS when the browser and hardware allow it.
+- Three.js rendering with a close third-person camera
+- Rapier 3D jointed ragdoll with recovery blending
+- Deterministic look-ray aiming and ballistic flight solving
+- Physical teammate launches and CPU contests
+- Glass architecture, reflections, bubbles, plants, fluorescent strips, court rings, and early-2000s chrome UI
+- RequestAnimationFrame loop with a capped pixel ratio for 60–120 FPS when hardware permits
 
-## Known limitation
+## Deployment
 
-This is a focused browser MVP. The Rapier ragdoll uses unconstrained spherical joints (ball-and-socket without per-axis twist/cone limits or full muscle PD torque controllers during normal locomotion, where lightweight spring-damper inertia is used instead), and the local-duel mode is intentionally lightweight. The court, camera, actions, look-ray aiming, and state machine are built to validate the reference clip feel and immediate playability.
+The hosted demo uses the static files in `dist/`.
+
+```bash
+git add .
+git commit -m "Describe the change"
+git push origin main
+```
+
+The public GitHub mirror is available at [github.com/robinsoorma2001/skyset-aero-volley](https://github.com/robinsoorma2001/skyset-aero-volley).
+
+## Current scope
+
+This is a focused browser MVP. The ragdoll uses spherical joints with spring-damper locomotion and recovery blending. Local Duel is intentionally lightweight. The core court, camera, movement, ball state machine, tutorial, CPU, teammate, and ragdoll systems are playable end to end.
