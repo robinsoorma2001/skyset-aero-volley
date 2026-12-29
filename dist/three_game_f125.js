@@ -9,7 +9,7 @@ const ui = {
   player: document.getElementById('player-score'), enemy: document.getElementById('enemy-score'), rally: document.getElementById('rally'), rallyScore: document.getElementById('rally-score'), rallyYou: document.getElementById('rally-you'), rallyCpu: document.getElementById('rally-cpu'), rallyPractice: document.getElementById('rally-practice'), message: document.getElementById('message'),
   energy: document.getElementById('energy-bar'), energyLabel: document.getElementById('energy-label'), styleBar: document.getElementById('style-bar'), styleLabel: document.getElementById('style-label'), start: document.getElementById('start-overlay'), end: document.getElementById('end-overlay'), endTitle: document.getElementById('end-title'), endRank: document.getElementById('end-rank'), endCopy: document.getElementById('end-copy'),
   callout: document.getElementById('action-callout'), word: document.getElementById('action-word'), sub: document.getElementById('action-sub'), pauseBadge: document.getElementById('pause-badge'), mapDetail: document.getElementById('map-detail'),
-  practicePanel: document.getElementById('practice-panel'), practiceTitle: document.getElementById('practice-title'), practiceCrosshair: document.getElementById('practice-crosshair'), practiceSpeed: document.getElementById('practice-speed'), practiceAccel: document.getElementById('practice-accel'), practiceBrake: document.getElementById('practice-brake'), practiceReadout: document.getElementById('practice-readout'), practiceHint: document.getElementById('practice-hint'), tutorialPlayHud: document.getElementById('tutorial-play-hud'), tutorialPlayStep: document.getElementById('tutorial-play-step'), tutorialPlayObjective: document.getElementById('tutorial-play-objective'), tutorialPlayAction: document.getElementById('tutorial-play-action'), tutorialPlayCopy: document.getElementById('tutorial-play-copy'), tutorialPlayProgress: document.getElementById('tutorial-play-progress'), tutorialPlayStatus: document.getElementById('tutorial-play-status'),
+  practicePanel: document.getElementById('practice-panel'), practiceTitle: document.getElementById('practice-title'), practiceCrosshair: document.getElementById('practice-crosshair'), practiceSpeed: document.getElementById('practice-speed'), practiceAccel: document.getElementById('practice-accel'), practiceBrake: document.getElementById('practice-brake'), practiceReadout: document.getElementById('practice-readout'), practiceHint: document.getElementById('practice-hint'), practiceExit: document.getElementById('practice-exit'), tutorialPlayHud: document.getElementById('tutorial-play-hud'), tutorialPlayStep: document.getElementById('tutorial-play-step'), tutorialPlayObjective: document.getElementById('tutorial-play-objective'), tutorialPlayAction: document.getElementById('tutorial-play-action'), tutorialPlayCopy: document.getElementById('tutorial-play-copy'), tutorialPlayProgress: document.getElementById('tutorial-play-progress'), tutorialPlayStatus: document.getElementById('tutorial-play-status'),
   tutorial: document.getElementById('tutorial-overlay'), tutorialKicker: document.getElementById('tutorial-kicker'), tutorialTitle: document.getElementById('tutorial-title'), tutorialCopy: document.getElementById('tutorial-copy'), tutorialRule: document.getElementById('tutorial-rule'), tutorialControls: document.getElementById('tutorial-controls'), tutorialProgress: document.getElementById('tutorial-progress'), tutorialCount: document.getElementById('tutorial-count'), tutorialPrev: document.getElementById('tutorial-prev'), tutorialNext: document.getElementById('tutorial-next')
 };
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
@@ -104,6 +104,7 @@ function startTutorialMode() {
   resetRound();
   ballGroup.visible = true; ballRing.visible = true; ballTrail.forEach(m => { m.visible = false; });
   if (ui.practiceTitle) ui.practiceTitle.textContent = 'PLAYABLE TUTORIAL';
+  if (ui.practiceExit) ui.practiceExit.textContent = 'EXIT TUTORIAL';
   if (ui.tutorialPlayHud) ui.tutorialPlayHud.hidden = false;
   tutorialSetMessage('move · jump · dash to start');
   updateHud();
@@ -2151,6 +2152,7 @@ function setPracticeMode(active) {
   frame.classList.toggle('tutorial-mode', false);
   if (ui.tutorialPlayHud) ui.tutorialPlayHud.hidden = true;
   if (ui.practiceTitle) ui.practiceTitle.textContent = 'PRACTICE DECK';
+  if (ui.practiceExit) ui.practiceExit.textContent = 'EXIT PRACTICE';
   if (active) resetPracticeState(); else { state.screen = 'menu'; setMessage('ready on serve'); }
   updateHud();
 }
@@ -3738,7 +3740,7 @@ function updateBall(dt) {
     ballState.bounces = 0; ballState.netLock = 0; trailReady = false;
     state.roundRally = 0; state.lastTouch = 'cpu'; state.playerTouched = false;
     state.mateComboReady = 0; state.mateSetSpot = null; state.cpuCooldown = .8; state.touchCooldown = 0;
-    if (state.messageTimer <= 0) setMessage('enter · serve the opening arc');
+    if (state.messageTimer <= 0) setMessage(tutorialPlay.active && tutorialPlay.step === 0 ? 'move · jump · dash to start' : 'enter · serve the opening arc');
     ballGroup.rotation.x += dt * 4.4; ballGroup.rotation.z += dt * 3.5;
     return;
   }
