@@ -94,7 +94,7 @@ function startTutorialMode() {
   trickHoops.forEach(hoop => { hoop.visible = true; });
   player.x = 0; player.z = -5.4; player.y = 0; player.vx = player.vz = player.vy = 0; player.energy = 100; resetAvatarRagdoll(player); clearBufferedInput();
   resetRound();
-  ballGroup.visible = false; ballRing.visible = false; ballTrail.forEach(m => { m.visible = false; });
+  ballGroup.visible = true; ballRing.visible = true; ballTrail.forEach(m => { m.visible = false; });
   if (ui.practiceTitle) ui.practiceTitle.textContent = 'PLAYABLE TUTORIAL';
   if (ui.tutorialPlayHud) ui.tutorialPlayHud.hidden = false;
   tutorialSetMessage('move · jump · dash to start');
