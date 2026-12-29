@@ -9,7 +9,7 @@ const ui = {
   player: document.getElementById('player-score'), enemy: document.getElementById('enemy-score'), rally: document.getElementById('rally'), rallyScore: document.getElementById('rally-score'), rallyYou: document.getElementById('rally-you'), rallyCpu: document.getElementById('rally-cpu'), rallyPractice: document.getElementById('rally-practice'), message: document.getElementById('message'),
   energy: document.getElementById('energy-bar'), energyLabel: document.getElementById('energy-label'), styleBar: document.getElementById('style-bar'), styleLabel: document.getElementById('style-label'), start: document.getElementById('start-overlay'), end: document.getElementById('end-overlay'), endTitle: document.getElementById('end-title'), endRank: document.getElementById('end-rank'), endCopy: document.getElementById('end-copy'),
   callout: document.getElementById('action-callout'), word: document.getElementById('action-word'), sub: document.getElementById('action-sub'), pauseBadge: document.getElementById('pause-badge'), mapDetail: document.getElementById('map-detail'),
-  practicePanel: document.getElementById('practice-panel'), practiceTitle: document.getElementById('practice-title'), practiceCrosshair: document.getElementById('practice-crosshair'), practiceSpeed: document.getElementById('practice-speed'), practiceAccel: document.getElementById('practice-accel'), practiceBrake: document.getElementById('practice-brake'), practiceReadout: document.getElementById('practice-readout'), practiceHint: document.getElementById('practice-hint'), tutorialPlayHud: document.getElementById('tutorial-play-hud'), tutorialPlayStep: document.getElementById('tutorial-play-step'), tutorialPlayObjective: document.getElementById('tutorial-play-objective'), tutorialPlayCopy: document.getElementById('tutorial-play-copy'), tutorialPlayProgress: document.getElementById('tutorial-play-progress'), tutorialPlayStatus: document.getElementById('tutorial-play-status'),
+  practicePanel: document.getElementById('practice-panel'), practiceTitle: document.getElementById('practice-title'), practiceCrosshair: document.getElementById('practice-crosshair'), practiceSpeed: document.getElementById('practice-speed'), practiceAccel: document.getElementById('practice-accel'), practiceBrake: document.getElementById('practice-brake'), practiceReadout: document.getElementById('practice-readout'), practiceHint: document.getElementById('practice-hint'), tutorialPlayHud: document.getElementById('tutorial-play-hud'), tutorialPlayStep: document.getElementById('tutorial-play-step'), tutorialPlayObjective: document.getElementById('tutorial-play-objective'), tutorialPlayAction: document.getElementById('tutorial-play-action'), tutorialPlayCopy: document.getElementById('tutorial-play-copy'), tutorialPlayProgress: document.getElementById('tutorial-play-progress'), tutorialPlayStatus: document.getElementById('tutorial-play-status'),
   tutorial: document.getElementById('tutorial-overlay'), tutorialKicker: document.getElementById('tutorial-kicker'), tutorialTitle: document.getElementById('tutorial-title'), tutorialCopy: document.getElementById('tutorial-copy'), tutorialRule: document.getElementById('tutorial-rule'), tutorialControls: document.getElementById('tutorial-controls'), tutorialProgress: document.getElementById('tutorial-progress'), tutorialCount: document.getElementById('tutorial-count'), tutorialPrev: document.getElementById('tutorial-prev'), tutorialNext: document.getElementById('tutorial-next')
 };
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
@@ -25,23 +25,24 @@ const keys = Object.create(null), just = Object.create(null), inputBuffer = Obje
 const look = { yaw: 0, pitch: 0.04, sensitivity: .0024, dragging: false, locked: false, skipNextLockMove: false, lastX: 0, lastY: 0 };
 const practice = { active: false, speed: 8, accel: 64, brake: 92 };
 const tutorialState = { open: false, index: 0 };
-const tutorialPlay = { active: false, step: 0, moved: false, jumped: false, dashed: false, wallRun: false, diveUsed: false, awaitLanding: false, completed: false, startedAt: 0 };
+const tutorialPlay = { active: false, step: 0, successes: 0, moved: false, jumped: false, dashed: false, wallRun: false, diveUsed: false, awaitLanding: false, completed: false, startedAt: 0 };
 const TUTORIAL_DRILLS = [
-  { title: 'MOVE THE LINE', copy: 'Walk with WASD, jump with SPACE, then spend one DASH burst with SHIFT.', status: () => `${[tutorialPlay.moved, tutorialPlay.jumped, tutorialPlay.dashed].filter(Boolean).length} / 3`, marks: () => [tutorialPlay.moved, tutorialPlay.jumped, tutorialPlay.dashed] },
-  { title: 'OWN THE SERVE', copy: 'Aim with the mouse and press ENTER. The opening point is always yours.', status: () => tutorialPlay.awaitLanding ? 'IN FLIGHT' : 'ENTER TO SERVE', marks: () => [tutorialPlay.awaitLanding] },
-  { title: 'RECEIVE THE RETURN', copy: 'Move under the incoming ball and press Z inside the contact window.', status: () => tutorialPlay.awaitLanding ? 'CONTACT!' : 'Z TO RECEIVE', marks: () => [tutorialPlay.awaitLanding] },
-  { title: 'LIFT A SET', copy: 'Use X when the ball is in front of you. A set creates the spike window.', status: () => tutorialPlay.awaitLanding ? 'CONTACT!' : 'X TO SET', marks: () => [tutorialPlay.awaitLanding] },
-  { title: 'FINISH IN THE AIR', copy: 'Jump into the ball and press C at the top of your arc. Your look direction aims the spike.', status: () => tutorialPlay.awaitLanding ? 'CONTACT!' : 'SPACE + C', marks: () => [tutorialPlay.awaitLanding] },
-  { title: 'SAVE THE IMPOSSIBLE', copy: 'F launches a physical dive. Misses can ragdoll, recover, and keep the rally alive.', status: () => tutorialPlay.awaitLanding ? 'DIVE!' : 'F TO DIVE', marks: () => [tutorialPlay.awaitLanding] },
-  { title: 'STYLE THE RALLY', copy: 'Press Q in the air for an Aero Flip. Land it to complete the deck, then explore the full court.', status: () => tutorialPlay.completed ? 'DECK COMPLETE' : 'Q IN AIR', marks: () => [tutorialPlay.completed] }
+  { title: 'MOVE THE LINE', action: 'WASD · SPACE · SHIFT', copy: 'Walk with WASD, jump with SPACE, then spend one dash burst with SHIFT.', status: () => `${[tutorialPlay.moved, tutorialPlay.jumped, tutorialPlay.dashed].filter(Boolean).length} / 3`, marks: () => [tutorialPlay.moved, tutorialPlay.jumped, tutorialPlay.dashed] },
+  { title: 'OWN THE SERVE', action: 'PRESS ENTER', copy: 'Aim with the mouse and press ENTER. The opening point is always yours.', status: () => tutorialPlay.awaitLanding ? 'IN FLIGHT' : 'ENTER TO SERVE', marks: () => [tutorialPlay.awaitLanding] },
+  { title: 'RECEIVE THE RETURN', action: 'PRESS Z', copy: 'Move under the incoming ball and press Z inside the contact window.', status: () => tutorialPlay.awaitLanding ? 'CONTACT!' : 'Z TO RECEIVE', marks: () => [tutorialPlay.awaitLanding] },
+  { title: 'LIFT A SET', action: 'PRESS X', copy: 'Use X when the ball is in front of you. A set creates the spike window.', status: () => tutorialPlay.awaitLanding ? 'CONTACT!' : 'X TO SET', marks: () => [tutorialPlay.awaitLanding] },
+  { title: 'FINISH IN THE AIR', action: 'JUMP · PRESS C', copy: 'Jump into the ball and press C at the top of your arc. Your look direction aims the spike.', status: () => tutorialPlay.awaitLanding ? 'CONTACT!' : 'SPACE + C', marks: () => [tutorialPlay.awaitLanding] },
+  { title: 'SAVE THE IMPOSSIBLE', action: 'PRESS F', copy: 'F launches a physical dive. Misses can ragdoll, recover, and keep the rally alive.', status: () => tutorialPlay.awaitLanding ? 'DIVE!' : 'F TO DIVE', marks: () => [tutorialPlay.awaitLanding] },
+  { title: 'STYLE THE RALLY', action: 'JUMP · PRESS Q', copy: 'Press Q in the air for an Aero Flip. Land it to complete the deck, then explore the full court.', status: () => tutorialPlay.completed ? 'DECK COMPLETE' : 'Q IN AIR', marks: () => [tutorialPlay.completed] }
 ];
 function updateTutorialPlayHud() {
   if (!ui.tutorialPlayHud) return;
   const drill = TUTORIAL_DRILLS[tutorialPlay.step] || TUTORIAL_DRILLS[TUTORIAL_DRILLS.length - 1];
   ui.tutorialPlayStep.textContent = `DRILL ${Math.min(tutorialPlay.step + 1, TUTORIAL_DRILLS.length)} / ${TUTORIAL_DRILLS.length}`;
   ui.tutorialPlayObjective.textContent = drill.title;
+  ui.tutorialPlayAction.textContent = tutorialPlay.step === 0 ? drill.action : tutorialPlay.completed ? 'FREE PLAY UNLOCKED' : `${drill.action} · 3 TIMES`;
   ui.tutorialPlayCopy.textContent = drill.copy;
-  ui.tutorialPlayStatus.textContent = drill.status();
+  ui.tutorialPlayStatus.textContent = tutorialPlay.step === 0 ? drill.status() : `${Math.min(tutorialPlay.successes, 3)} / 3 CORRECT${tutorialPlay.awaitLanding ? ' · FOLLOW THE ARC' : ''}`;
   ui.tutorialPlayProgress.innerHTML = TUTORIAL_DRILLS.map((_, i) => `<i class="${i <= tutorialPlay.step ? 'active' : ''}"></i>`).join('');
 }
 function tutorialSetMessage(text) { setMessage(text); updateTutorialPlayHud(); }
@@ -64,6 +65,7 @@ function tutorialFeedCurrent() {
 }
 function tutorialAdvanceDrill() {
   tutorialPlay.awaitLanding = false;
+  tutorialPlay.successes = 0;
   if (tutorialPlay.step >= TUTORIAL_DRILLS.length - 1) { tutorialPlay.completed = true; tutorialSetMessage('tutorial complete · free play unlocked'); showCallout('DECK COMPLETE', 'free play unlocked', '#fff36a'); return; }
   tutorialPlay.step++;
   if (tutorialPlay.step === 1) {
@@ -79,14 +81,20 @@ function tutorialAdvanceDrill() {
 function tutorialHandleLanding() {
   if (!tutorialPlay.active) return false;
   ballState.bounces = 0;
-  if (tutorialPlay.awaitLanding) tutorialAdvanceDrill();
+  if (tutorialPlay.awaitLanding) {
+    tutorialPlay.successes++;
+    tutorialPlay.awaitLanding = false;
+    if (tutorialPlay.successes >= 3) tutorialAdvanceDrill();
+    else if (tutorialPlay.step === 1) { resetRound(); tutorialSetMessage(`correct serve · ${tutorialPlay.successes} / 3 · serve again`); }
+    else if (tutorialPlay.step >= 2 && tutorialPlay.step <= 5) { tutorialFeedCurrent(); tutorialSetMessage(`correct action · ${tutorialPlay.successes} / 3 · repeat the drill`); }
+  }
   else if (tutorialPlay.step >= 2 && tutorialPlay.step <= 5) tutorialFeedCurrent();
   return true;
 }
 function startTutorialMode() {
   tutorialState.open = false;
   if (ui.tutorial) ui.tutorial.hidden = true;
-  tutorialPlay.active = true; tutorialPlay.step = 0; tutorialPlay.moved = false; tutorialPlay.jumped = false; tutorialPlay.dashed = false; tutorialPlay.wallRun = false; tutorialPlay.diveUsed = false; tutorialPlay.awaitLanding = false; tutorialPlay.completed = false; tutorialPlay.startedAt = performance.now();
+  tutorialPlay.active = true; tutorialPlay.step = 0; tutorialPlay.successes = 0; tutorialPlay.moved = false; tutorialPlay.jumped = false; tutorialPlay.dashed = false; tutorialPlay.wallRun = false; tutorialPlay.diveUsed = false; tutorialPlay.awaitLanding = false; tutorialPlay.completed = false; tutorialPlay.startedAt = performance.now();
   practice.active = false;
   state.mode = 'tutorial'; state.screen = 'live'; state.paused = false; state.scoreYou = 0; state.scoreCpu = 0; state.rally = 0; state.roundRally = 0; state.userActed = false; state.engaged = false; state.serveOwner = 'you'; state.cpuServe = false;
   ui.start.hidden = true; ui.end.hidden = true; ui.practicePanel.hidden = false; frame.classList.add('tutorial-mode');
@@ -2181,7 +2189,7 @@ window.__aeroDebug = () => {
     hitstop: state.hitstop,
     cpuPlay: { touches: cpuPlay.touches, next: cpuPlay.next === cpu ? 'cpu' : cpuPlay.next === cpuMate ? 'cpuMate' : cpuPlay.next === cpuWing ? 'cpuWing' : null, gap: cpuPlay.gap },
     wingAssist: { goldRally: state.mateWingAssistRally, cpuRally: state.cpuWingAssistRally, cpuSetup: state.cpuSetUp },
-    tutorial: { active: tutorialPlay.active, step: tutorialPlay.step, awaitLanding: tutorialPlay.awaitLanding, moved: tutorialPlay.moved, jumped: tutorialPlay.jumped, dashed: tutorialPlay.dashed, diveUsed: tutorialPlay.diveUsed, completed: tutorialPlay.completed },
+    tutorial: { active: tutorialPlay.active, step: tutorialPlay.step, successes: tutorialPlay.successes, awaitLanding: tutorialPlay.awaitLanding, moved: tutorialPlay.moved, jumped: tutorialPlay.jumped, dashed: tutorialPlay.dashed, diveUsed: tutorialPlay.diveUsed, completed: tutorialPlay.completed },
     styleMeter: state.styleMeter,
     aim: {
       x: aimState.target.x, y: aimState.target.y, z: aimState.target.z,
@@ -2762,7 +2770,11 @@ function triggerTrick(kind = 'aero-flip') {
   // players have to commit to the finish instead of banking it indefinitely.
   player.trickChargeTimer = .95;
   player.trickCharge = 1;
-  if (tutorialPlay.active && tutorialPlay.step === 6) { tutorialPlay.completed = true; tutorialSetMessage('tutorial complete · free play unlocked'); showCallout('DECK COMPLETE', 'free play unlocked', '#fff36a'); }
+  if (tutorialPlay.active && tutorialPlay.step === 6) {
+    tutorialPlay.successes++;
+    if (tutorialPlay.successes >= 3) { tutorialPlay.completed = true; tutorialSetMessage('tutorial complete · free play unlocked'); showCallout('DECK COMPLETE', 'free play unlocked', '#fff36a'); }
+    else tutorialSetMessage(`correct Aero Flip · ${tutorialPlay.successes} / 3 · repeat in the air`);
+  }
   triggerSlowMo(.34, .25);
   player.spring.twist += 1.25;
   player.spring.pitch -= .55;
