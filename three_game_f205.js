@@ -36,7 +36,7 @@ const TUTORIAL_DRILLS = [
   { title: 'STYLE THE RALLY', action: 'JUMP · PRESS Q', copy: 'Press Q in the air for an Aero Flip. Land it to complete the deck, then explore the full court.', status: () => tutorialPlay.completed ? 'DECK COMPLETE' : 'Q IN AIR', marks: () => [tutorialPlay.completed] }
 ];
 function updateTutorialPlayHud() {
-  if (!ui.tutorialPlayHud) return;
+  if (!ui.tutorialPlayHud || !ui.tutorialPlayStep || !ui.tutorialPlayObjective || !ui.tutorialPlayAction || !ui.tutorialPlayCopy || !ui.tutorialPlayProgress || !ui.tutorialPlayStatus) return;
   const drill = TUTORIAL_DRILLS[tutorialPlay.step] || TUTORIAL_DRILLS[TUTORIAL_DRILLS.length - 1];
   ui.tutorialPlayStep.textContent = `DRILL ${Math.min(tutorialPlay.step + 1, TUTORIAL_DRILLS.length)} / ${TUTORIAL_DRILLS.length}`;
   ui.tutorialPlayObjective.textContent = drill.title;
@@ -2098,7 +2098,7 @@ function updateHud() {
   if (ui.styleBar) ui.styleBar.style.width = `${state.styleMeter}%`;
   if (ui.styleLabel) ui.styleLabel.textContent = `${Math.round(state.styleMeter)}`;
   if (ui.practiceCrosshair) ui.practiceCrosshair.hidden = !(state.screen === 'live' || state.screen === 'practice');
-  updateTutorialPlayHud();
+  if (tutorialPlay.active) updateTutorialPlayHud();
   updatePracticeHud();
 }
 function resetAvatarRagdoll(a) {
