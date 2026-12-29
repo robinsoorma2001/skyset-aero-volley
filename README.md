@@ -10,6 +10,22 @@ The build is an original implementation using Three.js, procedural geometry, and
 
 [Public GitHub repository](https://github.com/robinsoorma2001/skyset-aero-volley)
 
+## Gameplay snapshots
+
+The screenshots below are captured from the hosted build during the live tutorial and match-flow audit.
+
+### Playable tutorial
+
+The first drill shows the live court, the ball in the player’s palm, the exact movement action, and the `0 / 3` progress gate.
+
+![Playable tutorial drill](docs/screenshots/tutorial-drill-1.png)
+
+### Match flow
+
+Exiting the tutorial restores the regular match deck with the opponent roster and opening volleyball visible.
+
+![Match start](docs/screenshots/match-start.png)
+
 ## What is playable
 
 - Solo matches against a readable CPU with real misses, blocks, setter dumps, and ragdoll recoveries
