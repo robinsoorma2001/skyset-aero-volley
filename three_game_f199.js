@@ -58,6 +58,7 @@ function setTutorialOpen(open) {
 }
 function advanceTutorial(delta) {
   if (tutorialState.index === TUTORIAL_STEPS.length - 1 && delta > 0) {
+    tutorialState.index = 0;
     setTutorialOpen(false); setPracticeMode(true); return;
   }
   tutorialState.index = clamp(tutorialState.index + delta, 0, TUTORIAL_STEPS.length - 1); renderTutorial();
