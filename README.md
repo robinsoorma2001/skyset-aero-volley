@@ -26,6 +26,18 @@ Exiting the tutorial restores the regular match deck with the opponent roster an
 
 ![Match start](docs/screenshots/match-start.png)
 
+## Gameplay loops
+
+These short loops show the live ball flight, court spacing, and rally composition in motion.
+
+### Rally flow
+
+![SKYSET rally flow](docs/gifs/rally-flow.gif)
+
+### Match flow
+
+![SKYSET match flow](docs/gifs/match-flow.gif)
+
 ## What is playable
 
 - Solo matches against a readable CPU with real misses, blocks, setter dumps, and ragdoll recoveries
