@@ -9,7 +9,8 @@ const ui = {
   player: document.getElementById('player-score'), enemy: document.getElementById('enemy-score'), rally: document.getElementById('rally'), rallyScore: document.getElementById('rally-score'), rallyYou: document.getElementById('rally-you'), rallyCpu: document.getElementById('rally-cpu'), rallyPractice: document.getElementById('rally-practice'), message: document.getElementById('message'),
   energy: document.getElementById('energy-bar'), energyLabel: document.getElementById('energy-label'), styleBar: document.getElementById('style-bar'), styleLabel: document.getElementById('style-label'), start: document.getElementById('start-overlay'), end: document.getElementById('end-overlay'), endTitle: document.getElementById('end-title'), endRank: document.getElementById('end-rank'), endCopy: document.getElementById('end-copy'),
   callout: document.getElementById('action-callout'), word: document.getElementById('action-word'), sub: document.getElementById('action-sub'), pauseBadge: document.getElementById('pause-badge'), mapDetail: document.getElementById('map-detail'),
-  practicePanel: document.getElementById('practice-panel'), practiceCrosshair: document.getElementById('practice-crosshair'), practiceSpeed: document.getElementById('practice-speed'), practiceAccel: document.getElementById('practice-accel'), practiceBrake: document.getElementById('practice-brake'), practiceReadout: document.getElementById('practice-readout')
+  practicePanel: document.getElementById('practice-panel'), practiceCrosshair: document.getElementById('practice-crosshair'), practiceSpeed: document.getElementById('practice-speed'), practiceAccel: document.getElementById('practice-accel'), practiceBrake: document.getElementById('practice-brake'), practiceReadout: document.getElementById('practice-readout'),
+  tutorial: document.getElementById('tutorial-overlay'), tutorialKicker: document.getElementById('tutorial-kicker'), tutorialTitle: document.getElementById('tutorial-title'), tutorialCopy: document.getElementById('tutorial-copy'), tutorialRule: document.getElementById('tutorial-rule'), tutorialControls: document.getElementById('tutorial-controls'), tutorialProgress: document.getElementById('tutorial-progress'), tutorialCount: document.getElementById('tutorial-count'), tutorialPrev: document.getElementById('tutorial-prev'), tutorialNext: document.getElementById('tutorial-next')
 };
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -23,6 +24,44 @@ const v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const keys = Object.create(null), just = Object.create(null), inputBuffer = Object.create(null);
 const look = { yaw: 0, pitch: 0.04, sensitivity: .0024, dragging: false, locked: false, skipNextLockMove: false, lastX: 0, lastY: 0 };
 const practice = { active: false, speed: 8, accel: 64, brake: 92 };
+const tutorialState = { open: false, index: 0 };
+const TUTORIAL_STEPS = [
+  { kicker: '01 // READ THE COURT', title: 'MOVE WITH THE LINE', copy: 'SKYSET is a fast third-person volleyball duel. Your mannequin follows the court plane, while the camera follows your aim. Keep the net and the landing ring in view before you commit.', rule: 'The ball is always the teacher. Move into its line, then touch it with the action that matches its height.', controls: [['WASD', 'move on court'], ['CLICK', 'look / pointer lock'], ['SPACE', 'jump'], ['SHIFT', 'dash burst']] },
+  { kicker: '02 // START A POINT', title: 'SERVE THE OPENING ARC', copy: 'Every fresh point starts in your palm. Aim with the mouse and press ENTER to send the first ball. Your look direction bends the launch, so aim through the seam you want to attack.', rule: 'A point cannot end before you act. The opening serve is always yours in Solo and Gold’s in Local Duel.', controls: [['ENTER', 'serve'], ['MOUSE', 'aim the line'], ['R', 'reset the point'], ['P', 'pause a live rally']] },
+  { kicker: '03 // BUILD THE RALLY', title: 'RECEIVE · SET · FINISH', copy: 'Use Z when the ball is arriving low or fast. Use X to lift a readable set. Jump, then press C at the top of your arc to spike into the place you are looking.', rule: 'The three-touch rhythm is the core rule. Receive gives you control, set creates height, spike closes the point.', controls: [['Z', 'receive / parry'], ['X', 'set high'], ['SPACE + C', 'jump spike'], ['LOOK', 'choose landing spot']] },
+  { kicker: '04 // PLAY WITH YOUR TEAM', title: 'FEED THE FINISHER', copy: 'When the ball is outside your clean contact window, V launches a teammate assist if you have a valid lead. The teammate creates a physical arc you can cover, read, and finish.', rule: 'A boost is a setup, not a teleport. Lead the launch and be ready for the next ball.', controls: [['V', 'teammate boost'], ['X', 'feed a high ball'], ['C', 'finish the assist'], ['Q', 'aero trick / style']] },
+  { kicker: '05 // SURVIVE THE CHAOS', title: 'DIVE · WALL · RECOVER', copy: 'F dives toward the ball and can trigger a real ragdoll when the save misses. Q charges a trick during airtime. Run toward a side wall to wall-run, then jump again to redirect your momentum.', rule: 'Ragdoll recovery is part of the game. You can be beaten by a hard angle, but you can also recover, cover, and turn the next touch.', controls: [['F', 'dive save'], ['Q', 'trick / style charge'], ['SPACE', 'jump or wall jump'], ['T', 'ragdoll test in Practice']] },
+  { kicker: '06 // READ THE OPPONENT', title: 'MAKE THEM MISS', copy: 'The CPU has zones, timing, and a real chance to miss. Attack open seams, vary your height, and use a setter dump when the blockers are waiting for a spike.', rule: 'Blocks only trigger on a real spike. A receive or set can travel through the tape and punish a defender who jumps early.', controls: [['A / D', 'change the seam'], ['X', 'setter dump setup'], ['C', 'hard finish'], ['V', 'change the rhythm']] },
+  { kicker: '07 // WIN THE SET', title: 'STYLE THE FINISH', copy: 'First to five points closes the set. Long rallies, boosts, tricks, clean spikes, and wipeout-free saves shape your grade. Ranked losses stay honest while decisive wins can reach A or S.', rule: 'The best route is readable teamwork. Rally, recover, finish, then choose another court from the match deck.', controls: [['5 POINTS', 'close the set'], ['S / A', 'top grades'], ['PRACTICE', 'learn without score'], ['LOCAL DUEL', 'two-player court']] }
+];
+function renderTutorial() {
+  if (!ui.tutorial || !ui.tutorialTitle) return;
+  const step = TUTORIAL_STEPS[tutorialState.index];
+  ui.tutorialKicker.textContent = step.kicker; ui.tutorialTitle.textContent = step.title; ui.tutorialCopy.textContent = step.copy; ui.tutorialRule.textContent = step.rule;
+  ui.tutorialControls.innerHTML = step.controls.map(([key, label]) => `<div class="tutorial-control"><b>${key}</b><span>${label}</span></div>`).join('');
+  ui.tutorialProgress.innerHTML = TUTORIAL_STEPS.map((_, i) => `<i class="tutorial-dot${i === tutorialState.index ? ' active' : ''}"></i>`).join('');
+  ui.tutorialCount.textContent = `${tutorialState.index + 1} / ${TUTORIAL_STEPS.length}`;
+  ui.tutorialPrev.disabled = tutorialState.index === 0;
+  ui.tutorialNext.textContent = tutorialState.index === TUTORIAL_STEPS.length - 1 ? 'TRY PRACTICE →' : 'NEXT →';
+}
+function setTutorialOpen(open) {
+  tutorialState.open = open;
+  if (ui.tutorial) ui.tutorial.hidden = !open;
+  if (open) {
+    state.paused = true; frame.classList.remove('in-game', 'callout');
+    if (document.pointerLockElement === canvas) document.exitPointerLock?.();
+    renderTutorial();
+  } else {
+    state.paused = false;
+    if (state.screen === 'menu') ui.start.hidden = false;
+  }
+}
+function advanceTutorial(delta) {
+  if (tutorialState.index === TUTORIAL_STEPS.length - 1 && delta > 0) {
+    setTutorialOpen(false); setPracticeMode(true); return;
+  }
+  tutorialState.index = clamp(tutorialState.index + delta, 0, TUTORIAL_STEPS.length - 1); renderTutorial();
+}
 const BALL_GRAVITY = 17.5;
 const NET_TOP_Y = 3.42;
 
@@ -4845,6 +4884,12 @@ window.addEventListener('resize', resize);
 const keyboardKey = e => ({ KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd', ShiftLeft: 'shift', ShiftRight: 'shift', Space: ' ', ArrowUp: 'arrowup', ArrowDown: 'arrowdown', ArrowLeft: 'arrowleft', ArrowRight: 'arrowright' }[e.code] || e.key.toLowerCase());
 window.addEventListener('keydown', e => {
   const k = keyboardKey(e);
+  if (tutorialState.open) {
+    if (!e.repeat && k === 'escape') { e.preventDefault(); setTutorialOpen(false); return; }
+    if (!e.repeat && (k === 'arrowright' || k === 'enter')) { e.preventDefault(); advanceTutorial(1); return; }
+    if (!e.repeat && k === 'arrowleft') { e.preventDefault(); advanceTutorial(-1); return; }
+    return;
+  }
   keys[k] = true;
   if (!e.repeat) just[k] = true;
   if ([' ', 'space', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
@@ -4911,6 +4956,10 @@ document.getElementById('end-courts')?.addEventListener('click', () => {
   frame.classList.remove('in-game'); updateHud();
 });
 document.getElementById('practice-btn')?.addEventListener('click', () => setPracticeMode(true));
+document.getElementById('tutorial-btn')?.addEventListener('click', () => setTutorialOpen(true));
+document.getElementById('tutorial-close')?.addEventListener('click', () => setTutorialOpen(false));
+document.getElementById('tutorial-prev')?.addEventListener('click', () => advanceTutorial(-1));
+document.getElementById('tutorial-next')?.addEventListener('click', () => advanceTutorial(1));
 document.getElementById('practice-exit')?.addEventListener('click', e => { e.currentTarget.blur(); setPracticeMode(false); });
 document.querySelectorAll('[data-practice-adjust]').forEach(button => button.addEventListener('click', () => { button.blur(); adjustPractice(button.dataset.practiceAdjust, Number(button.dataset.delta)); }));
 
