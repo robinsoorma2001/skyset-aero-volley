@@ -53,7 +53,7 @@ function tutorialFeedCurrent() {
   const targetY = tutorialPlay.step === 2 ? 1.28 : tutorialPlay.step === 3 ? 2.18 : tutorialPlay.step === 4 ? 3.35 : .72;
   const targetZ = tutorialPlay.step === 5 ? -1.35 : -3.55;
   const target = v(x, targetY, targetZ);
-  const solved = solveBallisticVelocity(source, target, tutorialPlay.step === 5 ? .62 : .92, tutorialPlay.step === 5 ? 2.1 : 3.7, true, tutorialPlay.step === 4 ? 1.5 : 0);
+  const solved = solveBallisticVelocity(source, target, tutorialPlay.step === 5 ? .62 : .92, tutorialPlay.step === 5 ? NET_TOP_Y + .25 : 3.7, true, tutorialPlay.step === 4 ? 1.5 : 0);
   ballGroup.visible = true;
   ballGroup.position.copy(source);
   ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
@@ -110,7 +110,7 @@ function startTutorialMode() {
 }
 function exitTutorialMode() {
   tutorialPlay.active = false; tutorialPlay.completed = false; practice.active = false; state.mode = 'cpu'; state.screen = 'menu'; state.paused = false; frame.classList.remove('tutorial-mode');
-  ui.practicePanel.hidden = true; ui.start.hidden = false; ballGroup.visible = false; ballRing.visible = false; ballTrail.forEach(m => { m.visible = false; });
+  ui.practicePanel.hidden = true; ui.start.hidden = false; ballGroup.visible = true; ballRing.visible = true; ballTrail.forEach(m => { m.visible = true; });
   if (ui.tutorialPlayHud) ui.tutorialPlayHud.hidden = true;
   trickHoops.forEach(hoop => { hoop.visible = false; });
   [mate, mateWing, cpu, cpuMate, cpuWing].forEach(a => { a.root.visible = true; a.ring.visible = true; a.shadow.visible = true; });
@@ -2085,7 +2085,7 @@ function updateHud() {
     ui.rallyCpu.textContent = state.scoreCpu;
     ui.rallyScore.hidden = practice.active || tutorialPlay.active;
     ui.rallyPractice.hidden = !(practice.active || tutorialPlay.active);
-    if (tutorialPlay.active) ui.rallyPractice.textContent = 'TUTORIAL';
+    ui.rallyPractice.textContent = practice.active ? 'PRACTICE' : 'TUTORIAL';
   } else ui.rally.textContent = practice.active ? 'PRACTICE' : tutorialPlay.active ? 'TUTORIAL' : `${state.scoreYou}  ·  ${state.scoreCpu}`;
   ui.message.textContent = state.message;
   state.matchGrade = computeMatchGrade();
@@ -2294,6 +2294,7 @@ function resetGame() {
   cpuMate.x = -3.2; cpuMate.z = 5.8;
   cpuWing.x = 6.9; cpuWing.z = 7.8; cpuWing.y = 0;
   for (const a of [player, mate, mateWing, cpu, cpuMate, cpuWing]) resetAvatarRagdoll(a);
+  ballGroup.visible = true; ballRing.visible = true; ballTrail.forEach(m => { m.visible = true; });
   resetRound();
   ui.start.hidden = true; ui.end.hidden = true;
   updateHud();
@@ -4950,7 +4951,7 @@ function update(dt, t) {
   poseAvatar(cpuWing, t, poseDt);
   const timing = estimateBallLanding(ballGroup.position, ballState);
   const incomingTiming = state.screen === 'live' && ballGroup.position.y > .32 && Math.abs(ballState.vz) > .4;
-  ballRing.visible = tutorialPlay.active || (!practice.active && !holdingServe());
+  ballRing.visible = ballGroup.visible && !holdingServe();
   ballRing.position.set(incomingTiming ? timing.x : ballGroup.position.x, .045, incomingTiming ? timing.z : ballGroup.position.z);
   ballRing.scale.setScalar(incomingTiming ? clamp(.12 + timing.time * .42, .14, 1.12) : 1 + Math.sin(t * 7) * .06);
   ballRing.material.opacity = incomingTiming ? .38 + .28 * Math.sin(t * 10) : .62;
@@ -5026,6 +5027,7 @@ window.addEventListener('keydown', e => {
   }
   if ([' ', 'space', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
   if (k === 'escape' && document.pointerLockElement === canvas) document.exitPointerLock?.();
+  if (k === 'p' && !e.repeat && tutorialPlay.active) { exitTutorialMode(); return; }
   if (k === 'p' && !e.repeat && state.screen === 'live' && !practice.active) {
     state.paused = !state.paused;
     if (state.paused) { clearBufferedInput(); state.screenShake = 0; }
@@ -5033,7 +5035,6 @@ window.addEventListener('keydown', e => {
     updateHud();
     return;
   }
-  if (k === 'p' && !e.repeat && tutorialPlay.active) { exitTutorialMode(); return; }
   if (k === 'p' && !e.repeat && (state.screen === 'menu' || practice.active)) { setPracticeMode(!practice.active); return; }
   if (state.paused) return;
   if (!e.repeat && k === 'enter' && state.screen === 'live' && state.roundRally === 0 && !state.localCpuServeReady) { playerServe(); return; }
