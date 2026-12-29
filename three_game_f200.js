@@ -9,7 +9,7 @@ const ui = {
   player: document.getElementById('player-score'), enemy: document.getElementById('enemy-score'), rally: document.getElementById('rally'), rallyScore: document.getElementById('rally-score'), rallyYou: document.getElementById('rally-you'), rallyCpu: document.getElementById('rally-cpu'), rallyPractice: document.getElementById('rally-practice'), message: document.getElementById('message'),
   energy: document.getElementById('energy-bar'), energyLabel: document.getElementById('energy-label'), styleBar: document.getElementById('style-bar'), styleLabel: document.getElementById('style-label'), start: document.getElementById('start-overlay'), end: document.getElementById('end-overlay'), endTitle: document.getElementById('end-title'), endRank: document.getElementById('end-rank'), endCopy: document.getElementById('end-copy'),
   callout: document.getElementById('action-callout'), word: document.getElementById('action-word'), sub: document.getElementById('action-sub'), pauseBadge: document.getElementById('pause-badge'), mapDetail: document.getElementById('map-detail'),
-  practicePanel: document.getElementById('practice-panel'), practiceCrosshair: document.getElementById('practice-crosshair'), practiceSpeed: document.getElementById('practice-speed'), practiceAccel: document.getElementById('practice-accel'), practiceBrake: document.getElementById('practice-brake'), practiceReadout: document.getElementById('practice-readout'),
+  practicePanel: document.getElementById('practice-panel'), practiceTitle: document.getElementById('practice-title'), practiceCrosshair: document.getElementById('practice-crosshair'), practiceSpeed: document.getElementById('practice-speed'), practiceAccel: document.getElementById('practice-accel'), practiceBrake: document.getElementById('practice-brake'), practiceReadout: document.getElementById('practice-readout'), practiceHint: document.getElementById('practice-hint'), tutorialPlayHud: document.getElementById('tutorial-play-hud'), tutorialPlayStep: document.getElementById('tutorial-play-step'), tutorialPlayObjective: document.getElementById('tutorial-play-objective'), tutorialPlayCopy: document.getElementById('tutorial-play-copy'), tutorialPlayProgress: document.getElementById('tutorial-play-progress'), tutorialPlayStatus: document.getElementById('tutorial-play-status'),
   tutorial: document.getElementById('tutorial-overlay'), tutorialKicker: document.getElementById('tutorial-kicker'), tutorialTitle: document.getElementById('tutorial-title'), tutorialCopy: document.getElementById('tutorial-copy'), tutorialRule: document.getElementById('tutorial-rule'), tutorialControls: document.getElementById('tutorial-controls'), tutorialProgress: document.getElementById('tutorial-progress'), tutorialCount: document.getElementById('tutorial-count'), tutorialPrev: document.getElementById('tutorial-prev'), tutorialNext: document.getElementById('tutorial-next')
 };
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
@@ -25,6 +25,89 @@ const keys = Object.create(null), just = Object.create(null), inputBuffer = Obje
 const look = { yaw: 0, pitch: 0.04, sensitivity: .0024, dragging: false, locked: false, skipNextLockMove: false, lastX: 0, lastY: 0 };
 const practice = { active: false, speed: 8, accel: 64, brake: 92 };
 const tutorialState = { open: false, index: 0 };
+const tutorialPlay = { active: false, step: 0, moved: false, jumped: false, dashed: false, wallRun: false, diveUsed: false, awaitLanding: false, completed: false, startedAt: 0 };
+const TUTORIAL_DRILLS = [
+  { title: 'MOVE THE LINE', copy: 'Walk with WASD, jump with SPACE, then spend one DASH burst with SHIFT.', status: () => `${[tutorialPlay.moved, tutorialPlay.jumped, tutorialPlay.dashed].filter(Boolean).length} / 3`, marks: () => [tutorialPlay.moved, tutorialPlay.jumped, tutorialPlay.dashed] },
+  { title: 'OWN THE SERVE', copy: 'Aim with the mouse and press ENTER. The opening point is always yours.', status: () => tutorialPlay.awaitLanding ? 'IN FLIGHT' : 'ENTER TO SERVE', marks: () => [tutorialPlay.awaitLanding] },
+  { title: 'RECEIVE THE RETURN', copy: 'Move under the incoming ball and press Z inside the contact window.', status: () => tutorialPlay.awaitLanding ? 'CONTACT!' : 'Z TO RECEIVE', marks: () => [tutorialPlay.awaitLanding] },
+  { title: 'LIFT A SET', copy: 'Use X when the ball is in front of you. A set creates the spike window.', status: () => tutorialPlay.awaitLanding ? 'CONTACT!' : 'X TO SET', marks: () => [tutorialPlay.awaitLanding] },
+  { title: 'FINISH IN THE AIR', copy: 'Jump into the ball and press C at the top of your arc. Your look direction aims the spike.', status: () => tutorialPlay.awaitLanding ? 'CONTACT!' : 'SPACE + C', marks: () => [tutorialPlay.awaitLanding] },
+  { title: 'SAVE THE IMPOSSIBLE', copy: 'F launches a physical dive. Misses can ragdoll, recover, and keep the rally alive.', status: () => tutorialPlay.awaitLanding ? 'DIVE!' : 'F TO DIVE', marks: () => [tutorialPlay.awaitLanding] },
+  { title: 'STYLE THE RALLY', copy: 'Press Q in the air for an Aero Flip. Land it to complete the deck, then explore the full court.', status: () => tutorialPlay.completed ? 'DECK COMPLETE' : 'Q IN AIR', marks: () => [tutorialPlay.completed] }
+];
+function updateTutorialPlayHud() {
+  if (!ui.tutorialPlayHud) return;
+  const drill = TUTORIAL_DRILLS[tutorialPlay.step] || TUTORIAL_DRILLS[TUTORIAL_DRILLS.length - 1];
+  ui.tutorialPlayStep.textContent = `DRILL ${Math.min(tutorialPlay.step + 1, TUTORIAL_DRILLS.length)} / ${TUTORIAL_DRILLS.length}`;
+  ui.tutorialPlayObjective.textContent = drill.title;
+  ui.tutorialPlayCopy.textContent = drill.copy;
+  ui.tutorialPlayStatus.textContent = drill.status();
+  ui.tutorialPlayProgress.innerHTML = TUTORIAL_DRILLS.map((_, i) => `<i class="${i <= tutorialPlay.step ? 'active' : ''}"></i>`).join('');
+}
+function tutorialSetMessage(text) { setMessage(text); updateTutorialPlayHud(); }
+function tutorialFeedCurrent() {
+  if (!tutorialPlay.active || tutorialPlay.step < 2 || tutorialPlay.step > 5) return;
+  const x = clamp(player.x + (tutorialPlay.step === 5 ? (player.x < 5 ? 2.4 : -2.4) : .15), -7.3, 7.3);
+  const source = v(clamp(x * .72, -5.4, 5.4), tutorialPlay.step === 5 ? 1.55 : 2.18, 6.55);
+  const targetY = tutorialPlay.step === 2 ? 1.28 : tutorialPlay.step === 3 ? 2.18 : tutorialPlay.step === 4 ? 3.35 : .72;
+  const targetZ = tutorialPlay.step === 5 ? -1.35 : -3.55;
+  const target = v(x, targetY, targetZ);
+  const solved = solveBallisticVelocity(source, target, tutorialPlay.step === 5 ? .62 : .92, tutorialPlay.step === 5 ? 2.1 : 3.7, true, tutorialPlay.step === 4 ? 1.5 : 0);
+  ballGroup.visible = true;
+  ballGroup.position.copy(source);
+  ballState.vx = solved.vx; ballState.vy = solved.vy; ballState.vz = solved.vz;
+  ballState.curveX = 0; ballState.topspin = tutorialPlay.step === 5 ? 1.1 : 0; ballState.bounces = 0; ballState.netLock = .02;
+  ballState.contactTarget = null; ballState.contactStart = null; ballState.contactTimer = 0; ballState.serve = null;
+  state.userActed = true; state.engaged = true; state.grace = 99; state.roundRally = 1; state.lastTouch = 'cpu'; state.playerTouched = false; state.touchCooldown = 0; state.cpuServe = false;
+  tutorialPlay.awaitLanding = false; tutorialPlay.diveUsed = false;
+  tutorialSetMessage(tutorialPlay.step === 2 ? 'return incoming · Z when it drops' : tutorialPlay.step === 3 ? 'high ball · X to set' : tutorialPlay.step === 4 ? 'jump into the arc · C to spike' : 'low wide ball · F to dive');
+}
+function tutorialAdvanceDrill() {
+  tutorialPlay.awaitLanding = false;
+  if (tutorialPlay.step >= TUTORIAL_DRILLS.length - 1) { tutorialPlay.completed = true; tutorialSetMessage('tutorial complete · free play unlocked'); showCallout('DECK COMPLETE', 'free play unlocked', '#fff36a'); return; }
+  tutorialPlay.step++;
+  if (tutorialPlay.step === 1) {
+    resetRound();
+    ballGroup.visible = true;
+    tutorialSetMessage('enter · serve the opening arc');
+  } else if (tutorialPlay.step >= 2 && tutorialPlay.step <= 5) {
+    tutorialFeedCurrent();
+  } else {
+    tutorialSetMessage('q in air · style the rally');
+  }
+}
+function tutorialHandleLanding() {
+  if (!tutorialPlay.active) return false;
+  ballState.bounces = 0;
+  if (tutorialPlay.awaitLanding) tutorialAdvanceDrill();
+  else if (tutorialPlay.step >= 2 && tutorialPlay.step <= 5) tutorialFeedCurrent();
+  return true;
+}
+function startTutorialMode() {
+  tutorialState.open = false;
+  if (ui.tutorial) ui.tutorial.hidden = true;
+  tutorialPlay.active = true; tutorialPlay.step = 0; tutorialPlay.moved = false; tutorialPlay.jumped = false; tutorialPlay.dashed = false; tutorialPlay.wallRun = false; tutorialPlay.diveUsed = false; tutorialPlay.awaitLanding = false; tutorialPlay.completed = false; tutorialPlay.startedAt = performance.now();
+  practice.active = false;
+  state.mode = 'tutorial'; state.screen = 'live'; state.paused = false; state.scoreYou = 0; state.scoreCpu = 0; state.rally = 0; state.roundRally = 0; state.userActed = false; state.engaged = false; state.serveOwner = 'you'; state.cpuServe = false;
+  ui.start.hidden = true; ui.end.hidden = true; ui.practicePanel.hidden = false; frame.classList.add('tutorial-mode');
+  [mate, mateWing, cpu, cpuMate, cpuWing].forEach(a => { a.root.visible = false; a.ring.visible = false; a.shadow.visible = false; });
+  trickHoops.forEach(hoop => { hoop.visible = true; });
+  player.x = 0; player.z = -5.4; player.y = 0; player.vx = player.vz = player.vy = 0; player.energy = 100; resetAvatarRagdoll(player); clearBufferedInput();
+  resetRound();
+  ballGroup.visible = false; ballRing.visible = false; ballTrail.forEach(m => { m.visible = false; });
+  if (ui.practiceTitle) ui.practiceTitle.textContent = 'PLAYABLE TUTORIAL';
+  if (ui.tutorialPlayHud) ui.tutorialPlayHud.hidden = false;
+  tutorialSetMessage('move · jump · dash to start');
+  updateHud();
+}
+function exitTutorialMode() {
+  tutorialPlay.active = false; tutorialPlay.completed = false; practice.active = false; state.mode = 'cpu'; state.screen = 'menu'; state.paused = false; frame.classList.remove('tutorial-mode');
+  ui.practicePanel.hidden = true; ui.start.hidden = false; ballGroup.visible = false; ballRing.visible = false; ballTrail.forEach(m => { m.visible = false; });
+  if (ui.tutorialPlayHud) ui.tutorialPlayHud.hidden = true;
+  trickHoops.forEach(hoop => { hoop.visible = false; });
+  [mate, mateWing, cpu, cpuMate, cpuWing].forEach(a => { a.root.visible = true; a.ring.visible = true; a.shadow.visible = true; });
+  setMessage('ready on serve'); updateHud();
+}
 const TUTORIAL_STEPS = [
   { kicker: '01 // READ THE COURT', title: 'MOVE WITH THE LINE', copy: 'SKYSET is a fast third-person volleyball duel. Your mannequin follows the court plane, while the camera follows your aim. Keep the net and the landing ring in view before you commit.', rule: 'The ball is always the teacher. Move into its line, then touch it with the action that matches its height.', controls: [['WASD', 'move on court'], ['CLICK', 'look / pointer lock'], ['SPACE', 'jump'], ['SHIFT', 'dash burst']] },
   { kicker: '02 // START A POINT', title: 'SERVE THE OPENING ARC', copy: 'Every fresh point starts in your palm. Aim with the mouse and press ENTER to send the first ball. Your look direction bends the launch, so aim through the seam you want to attack.', rule: 'A point cannot end before you act. The opening serve is always yours in Solo and Gold’s in Local Duel.', controls: [['ENTER', 'serve'], ['MOUSE', 'aim the line'], ['R', 'reset the point'], ['P', 'pause a live rally']] },
@@ -1992,9 +2075,10 @@ function updateHud() {
   if (ui.rallyYou && ui.rallyCpu && ui.rallyPractice) {
     ui.rallyYou.textContent = state.scoreYou;
     ui.rallyCpu.textContent = state.scoreCpu;
-    ui.rallyScore.hidden = practice.active;
-    ui.rallyPractice.hidden = !practice.active;
-  } else ui.rally.textContent = practice.active ? 'PRACTICE' : `${state.scoreYou}  ·  ${state.scoreCpu}`;
+    ui.rallyScore.hidden = practice.active || tutorialPlay.active;
+    ui.rallyPractice.hidden = !(practice.active || tutorialPlay.active);
+    if (tutorialPlay.active) ui.rallyPractice.textContent = 'TUTORIAL';
+  } else ui.rally.textContent = practice.active ? 'PRACTICE' : tutorialPlay.active ? 'TUTORIAL' : `${state.scoreYou}  ·  ${state.scoreCpu}`;
   ui.message.textContent = state.message;
   state.matchGrade = computeMatchGrade();
   updateWorldScore();
@@ -2006,6 +2090,7 @@ function updateHud() {
   if (ui.styleBar) ui.styleBar.style.width = `${state.styleMeter}%`;
   if (ui.styleLabel) ui.styleLabel.textContent = `${Math.round(state.styleMeter)}`;
   if (ui.practiceCrosshair) ui.practiceCrosshair.hidden = !(state.screen === 'live' || state.screen === 'practice');
+  updateTutorialPlayHud();
   updatePracticeHud();
 }
 function resetAvatarRagdoll(a) {
@@ -2044,6 +2129,7 @@ function resetPracticeState() {
   setMessage('practice / free movement');
 }
 function setPracticeMode(active) {
+  if (tutorialPlay.active) { if (!active) exitTutorialMode(); return; }
   practice.active = active;
   state.paused = false;
   practiceGroup.visible = active;
@@ -2054,6 +2140,9 @@ function setPracticeMode(active) {
   [mate, mateWing, cpu, cpuMate, cpuWing].forEach(a => { a.root.visible = !active; a.ring.visible = !active; a.shadow.visible = !active; });
   trickHoops.forEach(hoop => { hoop.visible = active; });
   ballGroup.visible = !active; ballRing.visible = !active; ballTrail.forEach(m => { m.visible = !active; });
+  frame.classList.toggle('tutorial-mode', false);
+  if (ui.tutorialPlayHud) ui.tutorialPlayHud.hidden = true;
+  if (ui.practiceTitle) ui.practiceTitle.textContent = 'PRACTICE DECK';
   if (active) resetPracticeState(); else { state.screen = 'menu'; setMessage('ready on serve'); }
   updateHud();
 }
@@ -2092,6 +2181,7 @@ window.__aeroDebug = () => {
     hitstop: state.hitstop,
     cpuPlay: { touches: cpuPlay.touches, next: cpuPlay.next === cpu ? 'cpu' : cpuPlay.next === cpuMate ? 'cpuMate' : cpuPlay.next === cpuWing ? 'cpuWing' : null, gap: cpuPlay.gap },
     wingAssist: { goldRally: state.mateWingAssistRally, cpuRally: state.cpuWingAssistRally, cpuSetup: state.cpuSetUp },
+    tutorial: { active: tutorialPlay.active, step: tutorialPlay.step, awaitLanding: tutorialPlay.awaitLanding, moved: tutorialPlay.moved, jumped: tutorialPlay.jumped, dashed: tutorialPlay.dashed, diveUsed: tutorialPlay.diveUsed, completed: tutorialPlay.completed },
     styleMeter: state.styleMeter,
     aim: {
       x: aimState.target.x, y: aimState.target.y, z: aimState.target.z,
@@ -2370,6 +2460,14 @@ function sendBall(from, type = 'receive', opts = {}) {
   ballState.netLock = type === 'block' ? .01 : .22;
   const priorTouch = state.lastTouch;
   state.lastTouch = from; state.rally++; state.roundRally++;
+  if (tutorialPlay.active && from === 'you') {
+    const expected = tutorialPlay.step === 2 ? type === 'receive'
+      : tutorialPlay.step === 3 ? type === 'set'
+        : tutorialPlay.step === 4 ? type === 'spike'
+          : tutorialPlay.step === 5 ? type === 'receive' && tutorialPlay.diveUsed
+            : false;
+    if (expected) { tutorialPlay.awaitLanding = true; tutorialSetMessage('good contact · follow the arc'); }
+  }
   if (from === 'mate' && type === 'set') { state.mateSetAssistRally = state.roundRally; state.mateWingAssistRally = state.roundRally; state.mateWingAssistDelay = .34; }
   if (from === 'you') state.mateWingAssistRally = -1;
   // Any planned partner touch gets a short reaction window. A ball sent over
@@ -2466,6 +2564,7 @@ function playerServe() {
   // shortcut injected a full left curve at yaw 0 because basis.right.x is -1.
   ballState.curveX = clamp(basis.flatForward.x * 1.6, -2.2, 2.2); ballState.topspin = 1.4; ballState.netLock = .02;
   state.lastTouch = 'you'; state.playerTouched = true; state.rally++; state.roundRally = 1; state.touchCooldown = beat + .02; state.cpuCooldown = .08;
+  if (tutorialPlay.active && tutorialPlay.step === 1) { tutorialPlay.awaitLanding = true; tutorialSetMessage('serve away · wait for the return drill'); }
   // Local Duel uses Enter for both the opening serve and Player 2's jump.
   // Mark this frame so the same physical key edge cannot also launch P2.
   state.localServeFrame = state.mode === 'local';
@@ -2663,6 +2762,7 @@ function triggerTrick(kind = 'aero-flip') {
   // players have to commit to the finish instead of banking it indefinitely.
   player.trickChargeTimer = .95;
   player.trickCharge = 1;
+  if (tutorialPlay.active && tutorialPlay.step === 6) { tutorialPlay.completed = true; tutorialSetMessage('tutorial complete · free play unlocked'); showCallout('DECK COMPLETE', 'free play unlocked', '#fff36a'); }
   triggerSlowMo(.34, .25);
   player.spring.twist += 1.25;
   player.spring.pitch -= .55;
@@ -2697,6 +2797,7 @@ function triggerDive() {
   // Do not let a dive interrupt the opening serve contact glide. The source
   // rhythm gives the toss and strike a readable authored beat first.
   if (player.ragdoll?.active || player.divePending || (player.ragdoll?.mode === 'recover') || (player.action === 'serve' && ballState.serve) || (player.diveCooldown || 0) > 0 || (state.screen !== 'live' && state.screen !== 'practice')) return;
+  if (tutorialPlay.active && tutorialPlay.step === 5) tutorialPlay.diveUsed = true;
   const basis = getLookBasis(look.yaw, 0);
   const rawX = (keys.d ? 1 : 0) - (keys.a ? 1 : 0);
   const rawZ = (keys.w ? 1 : 0) - (keys.s ? 1 : 0);
@@ -3467,7 +3568,7 @@ function updateCpuMate(dt) {
 }
 
 function updateLocalDuelVisibility() {
-  const showSupport = !practice.active && state.mode !== 'local';
+  const showSupport = !practice.active && !tutorialPlay.active && state.mode !== 'local';
   for (const avatar of [mate, mateWing, cpuMate, cpuWing]) {
     avatar.root.visible = showSupport;
     avatar.ring.visible = showSupport;
@@ -3847,6 +3948,10 @@ function updateBall(dt) {
     }
   }
   if (ballGroup.position.y < .26) {
+    if (tutorialPlay.active) {
+      tutorialHandleLanding();
+      return;
+    }
     // The opening grace window is a real playable buffer. A teammate assist
     // can happen during it, but that first accidental drop cannot award a
     // point before the player has had time to read the serve and move.
@@ -4659,15 +4764,24 @@ function update(dt, t) {
   } else player.ring.material.color.set(player.accent);
   if (state.screen === 'live' || state.screen === 'practice') {
     updateAvatar(player, simDt, true);
+    if (tutorialPlay.active) {
+      if (Math.hypot(player.x, player.z + 5.4) > 1.45 || Math.hypot(player.vx, player.vz) > 1.2) tutorialPlay.moved = true;
+      if (player.y > .18 || player.action === 'jump') tutorialPlay.jumped = true;
+      if (player.dashTimer > 0) tutorialPlay.dashed = true;
+      if (player.wallRun) tutorialPlay.wallRun = true;
+      if (tutorialPlay.step === 0 && tutorialPlay.moved && tutorialPlay.jumped && tutorialPlay.dashed) tutorialAdvanceDrill();
+    }
     if (state.screen === 'live') {
-      updateCpu(simDt);
-      updateCpuMate(simDt);
-      updateAvatar(cpu, simDt);
-      updateAvatar(cpuMate, simDt);
-      keepCpuLanes();
-      updateMate(simDt);
-      updateWing(mateWing, true, simDt);
-      updateWing(cpuWing, false, simDt);
+      if (!tutorialPlay.active) {
+        updateCpu(simDt);
+        updateCpuMate(simDt);
+        updateAvatar(cpu, simDt);
+        updateAvatar(cpuMate, simDt);
+        keepCpuLanes();
+        updateMate(simDt);
+        updateWing(mateWing, true, simDt);
+        updateWing(cpuWing, false, simDt);
+      }
       // Only the mannequin that just touched should snap its chest toward
       // the contact. Teammates keep their lane-facing posture, which avoids
       // the whole foreground team rotating together around a single ball.
@@ -4824,7 +4938,7 @@ function update(dt, t) {
   poseAvatar(cpuWing, t, poseDt);
   const timing = estimateBallLanding(ballGroup.position, ballState);
   const incomingTiming = state.screen === 'live' && ballGroup.position.y > .32 && Math.abs(ballState.vz) > .4;
-  ballRing.visible = !practice.active && !holdingServe();
+  ballRing.visible = tutorialPlay.active || (!practice.active && !holdingServe());
   ballRing.position.set(incomingTiming ? timing.x : ballGroup.position.x, .045, incomingTiming ? timing.z : ballGroup.position.z);
   ballRing.scale.setScalar(incomingTiming ? clamp(.12 + timing.time * .42, .14, 1.12) : 1 + Math.sin(t * 7) * .06);
   ballRing.material.opacity = incomingTiming ? .38 + .28 * Math.sin(t * 10) : .62;
@@ -4893,6 +5007,11 @@ window.addEventListener('keydown', e => {
   }
   keys[k] = true;
   if (!e.repeat) just[k] = true;
+  if (tutorialPlay.active && !e.repeat) {
+    if (['w', 'a', 's', 'd'].includes(k)) tutorialPlay.moved = true;
+    if (k === ' ' || k === 'space') tutorialPlay.jumped = true;
+    if (k === 'shift') tutorialPlay.dashed = true;
+  }
   if ([' ', 'space', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
   if (k === 'escape' && document.pointerLockElement === canvas) document.exitPointerLock?.();
   if (k === 'p' && !e.repeat && state.screen === 'live' && !practice.active) {
@@ -4902,10 +5021,11 @@ window.addEventListener('keydown', e => {
     updateHud();
     return;
   }
+  if (k === 'p' && !e.repeat && tutorialPlay.active) { exitTutorialMode(); return; }
   if (k === 'p' && !e.repeat && (state.screen === 'menu' || practice.active)) { setPracticeMode(!practice.active); return; }
   if (state.paused) return;
   if (!e.repeat && k === 'enter' && state.screen === 'live' && state.roundRally === 0 && !state.localCpuServeReady) { playerServe(); return; }
-  if (!e.repeat && k === 'r') resetGame();
+  if (!e.repeat && k === 'r') { if (tutorialPlay.active) startTutorialMode(); else resetGame(); }
   if (!e.repeat && k === 't' && practice.active) {
     const basis = getLookBasis(look.yaw, 0);
     ragdollImpulse(player, {
@@ -4957,11 +5077,11 @@ document.getElementById('end-courts')?.addEventListener('click', () => {
   frame.classList.remove('in-game'); updateHud();
 });
 document.getElementById('practice-btn')?.addEventListener('click', () => setPracticeMode(true));
-document.getElementById('tutorial-btn')?.addEventListener('click', () => setTutorialOpen(true));
+document.getElementById('tutorial-btn')?.addEventListener('click', () => startTutorialMode());
 document.getElementById('tutorial-close')?.addEventListener('click', () => setTutorialOpen(false));
 document.getElementById('tutorial-prev')?.addEventListener('click', () => advanceTutorial(-1));
 document.getElementById('tutorial-next')?.addEventListener('click', () => advanceTutorial(1));
-document.getElementById('practice-exit')?.addEventListener('click', e => { e.currentTarget.blur(); setPracticeMode(false); });
+document.getElementById('practice-exit')?.addEventListener('click', e => { e.currentTarget.blur(); if (tutorialPlay.active) exitTutorialMode(); else setPracticeMode(false); });
 document.querySelectorAll('[data-practice-adjust]').forEach(button => button.addEventListener('click', () => { button.blur(); adjustPractice(button.dataset.practiceAdjust, Number(button.dataset.delta)); }));
 
 applyMap(state.map);
